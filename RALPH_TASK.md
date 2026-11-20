@@ -1414,6 +1414,31 @@ New mob-proximity and context-triggered ambient lines. All would extend the exis
 - Pool split landed: [PetProximityReactionService.java:79-87](src/main/java/net/wcfcarolina13/GameAI/services/PetProximityReactionService.java#L79-L87) defines `ANIMAL_WELL_BEHAVED_LINES` (broad tamed-non-wolf trigger, 90s cooldown) and `MOUNT_QUALITY_LINES` ("That's a quality animal", mount-only trigger via `hasNearbyMountAnimal` at [lines 213-232](src/main/java/net/wcfcarolina13/GameAI/services/PetProximityReactionService.java#L213-L232) covering tamed `AbstractHorseEntity` / any `CamelEntity` / `LlamaEntity` & `TraderLlamaEntity` as `AbstractHorseEntity` subclasses).
 - Cooldown bumped: [line 36](src/main/java/net/wcfcarolina13/GameAI/services/PetProximityReactionService.java#L36) — `MOUNT_QUALITY_COOLDOWN_MS = 5L * 60_000L`.
 
+**Bradley's line requests (backlogged 2026-11-19).** Both lines are quoted as Bradley wrote them. Both should be
+scripted lines on the ambient lane, so they work with no model running. Neither has a voice clip yet, so each ships text
+only through `TextOnlyLinePolicy` until a clip exists (the 1.1.295 path).
+
+- [ ] **Forest ambient line** (Bradley, 2026-11-19): in any forest biome a fren may say "I have no mouth but I must
+  scream." What exists: `BotAmbientChatter` keeps per-bot biome state, but its biome-flavor lines run only in the Nether
+  and the End. `biomeFlavorSound` returns null for every Overworld biome, and the transition check only runs when
+  `isNether || isEnd`. So this needs a new Overworld branch, not just a new table entry. Open questions: which biomes
+  count as "forest" (all forest-type biomes, or also taiga, jungle, dark forest, pale garden; check the 1.21.11 biome
+  tags rather than hand-listing), whether it fires on entering a forest or as rare idle chatter while inside one, and the
+  cooldown (the existing biome cooldown is ~90 s, which is too often for a line like this). The Nether crimson and warped
+  forest lines stay as they are.
+- [ ] **Mineshaft armor line** (Bradley, 2026-11-19): "Nice armor you got there. It'd be a shame if
+  something...happened...to it." Conditions as written: in a mineshaft, dim light, only the player and that fren nearby,
+  the fren behind the player, the player wearing valuable armor. What exists: nothing in the mod checks whether a
+  position is inside a structure. The only mineshaft signal is `MiningHazardDetector`'s guess from rail, oak plank and oak
+  fence blocks ("I found a mineshaft!"). Use a real structure lookup for this line (verify the 1.21.11 API first).
+  `BotAmbientChatter` already reads block light (`isDark` = block light 4 or less, and `DARK_BLOCK_LIGHT_MAX` = 2 for
+  darkness events), and the codebase already does look-vector maths (`SafePositionService`, `FrensClient`) that a
+  "behind the player" test can follow: the fren is behind if the vector from player to fren points against the player's
+  look vector. Ambient chatter only runs while a bot is idle or following, with no active task, which fits this scene.
+  Open questions: the "dim light" threshold, the "nearby" radius and whether other bots or mobs within it block the line,
+  what counts as "valuable" armor (diamond or netherite, any enchanted piece, a full set or one piece), which player it
+  watches (the owner, or any player), and the cooldown (rare, once per mineshaft visit at most).
+
 ## Bot livestream — cinematic Twitch/YouTube feed (Backlogged 2026-10-13)
 
 Bradley wants a live feed of the bots living their lives, with cinematic camera angles. Plan discussed 2026-10-13:
@@ -1441,6 +1466,23 @@ and `3c548bd`) plus the motion-studio skill make a pipeline for showcase content
 - [ ] **A video that catches frens talking** (Bradley, 2026-11-13, "later on the roadmap"): baked-in scripted lines and
   soul chatter heard in play. The sandbox records muted, so this needs its sound turned on for that one recording.
   Destination for finished videos: Bradley's personal YouTube channel, embedded on the Modrinth page.
+- [ ] **Demo recording mode** (Bradley, 2026-11-19, big feature, scoping only, not started): while Bradley records,
+  a soul talks him through which Frens abilities to show next, and he talks back by mic. Related: "Showcase videos from
+  replays" above and "Bot livestream" further up.
+  - **What exists (read 2026-11-19):** souls take input only as typed chat and `/msg` whispers (`SoulChatRouter`). The
+    soul voice engines (Piper, Pocket TTS, Dreamsleeve under `GameAI/souls/voice/`) speak only. Nothing in the mod
+    captures audio or does speech-to-text (no `javax.sound` capture or speech code in `src/main/java`). The stream
+    director (separate private tools) tails the game log and drives a side panel. Its scripts have no model and no mic
+    input (grepped, not fully read). The skill list a guide would draw on is registered in `SkillManager`.
+  - **Open questions, in order:** (1) Is this a player-facing feature in the public mod, or Bradley's own recording
+    tooling that lives outside it? That decides everything below. (2) How does the guidance stay out of the recording:
+    chat and actionbar text and bot voices are all captured, so the guide probably needs a private channel (a separate
+    window, or audio routed away from the recording). (3) Where speech input lives: a client-side mic capture in the mod,
+    or an outside helper that transcribes locally and sends the text in as the player. (4) Which soul does the guiding,
+    and must it still work with no model (a fixed shot list would).
+  - **Smallest first version:** typed, no mic. A shot list built from the registered skills and `/bot` commands. The
+    guide offers the next item and the exact command, Bradley types "next" or "skip", and the list marks it shown.
+    Speech input comes after that works.
 
 ## Installer portability (Backlogged 2026-09-04 — only ever tested on the M2 Pro Mac)
 
