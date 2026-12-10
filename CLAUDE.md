@@ -24,6 +24,10 @@ JAR output: `build/libs/frens-*.jar`
 
 Never overwrite a JAR in a running game's `mods/` folder: the game crashes later with `ZipException`. Bump `mod_version` in `gradle.properties` for each deployed build. Cloud sessions don't deploy. On the Mac, the deploy steps are in `CLAUDE.local.md`.
 
+## Releases
+
+Bradley OKs the Modrinth notes and uploads each release himself. Agents prepare the notes and the jar and never publish to Modrinth. (Whether a release goes to Modrinth at all is his call; see `docs/GUARDRAILS.md`.)
+
 ## Repository Conventions
 
 - **`changelog.md`** — History and reasoning log. Add a concise entry after code changes on `main`. On a PR branch, see Parallel sessions.
