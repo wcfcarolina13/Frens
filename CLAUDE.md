@@ -24,6 +24,19 @@ JAR output: `build/libs/frens-*.jar`
 
 Never overwrite a JAR in a running game's `mods/` folder: the game crashes later with `ZipException`. Bump `mod_version` in `gradle.properties` for each deployed build. Cloud sessions don't deploy. On the Mac, the deploy steps are in `CLAUDE.local.md`.
 
+## Vocabulary and copy
+
+- fren / bot: one companion NPC. The player-facing word is "fren".
+- soul: a bot's conversation and memory layer (Souls, optional local LLM).
+- skill: an autonomous activity a bot runs. In this repo "skill" means the in-game kind unless the message is clearly about Claude skills.
+- field check: Bradley testing a build in real play. A sandbox run verifies a fix; a field check confirms it.
+- handoff: the session-to-session note at the top of `RALPH_TASK.md`.
+- Core bot behaviour works with no LLM at all. Never describe Frens as an "AI-powered mod" that needs a model to work, in copy, release notes or anywhere else.
+
+## Cloud sessions
+
+Cloud sessions can clone, build and run the unit tests, but can't run the game. In the cloud, `SoulStoreTest.persistCursorFailureAfterSuccessfulAppendDoesNotProduceDuplicateSequenceOnNextTurn` fails because the container runs as root; it passes on the Mac and is not a code bug. Cloud-only work ends in a PR, and a behaviour fix still needs a sandbox run.
+
 ## Releases
 
 Bradley OKs the Modrinth notes and uploads each release himself. Agents prepare the notes and the jar and never publish to Modrinth. (Whether a release goes to Modrinth at all is his call; see `docs/GUARDRAILS.md`.)
@@ -62,15 +75,17 @@ Several Claude sessions may work in this repo at once, in the cloud and on Bradl
 
 Training data lags behind real Minecraft and Fabric updates. Mob behavior, entity classes, item names, block properties, and Fabric API surface area all shift between versions, and Frens targets a specific Java/Fabric pair (Java 21, Minecraft 1.21.11, Fabric 0.18.4 — see top of this file). **Do not invent or recall these details from memory** for any non-trivial change.
 
-When the work touches vanilla mob/block/item behavior, item drops, biome rules, world generation, redstone mechanics, recipes, or any version-gated game feature, **use the Minecraft Wiki MCP first** where those tools are available. Concrete example: 1.21.11 added a rideable Nautilus mob; the wiki MCP returned its full spawn/taming/riding spec, none of which is in training data. Quote the wiki rather than asserting from memory. `WebFetch` against [https://minecraft.wiki](https://minecraft.wiki) is the fallback if the MCP is unavailable.
+When the work touches vanilla mob/block/item behavior, item drops, biome rules, world generation, redstone mechanics, recipes, or any version-gated game feature, check [https://minecraft.wiki](https://minecraft.wiki) and quote it rather than asserting from memory. Example: 1.21.11 added a rideable Nautilus mob, whose spawn, taming and riding spec is not in training data.
 
-When the work touches Fabric APIs, mixins, registries, networking, screen handlers, server lifecycle hooks, or any modding surface, **use the MCModding MCP first** where those tools are available. Its Parchment-mappings DB covers Minecraft 1.21.11 down to 1.16.5 with class/method/field names + documented signatures, so reach for it before falling back to:
+When the work touches Fabric APIs, mixins, registries, networking, screen handlers, server lifecycle hooks, or any modding surface, use:
 
 - [https://docs.fabricmc.net](https://docs.fabricmc.net) — Fabric developer guides (versioned, current).
 - Fabric Javadoc — accessible via `./gradlew genSources` then through the IDE, or online via the Fabric docs site.
 - The decompiled Yarn-mapped Minecraft source pulled into `~/.gradle/caches/fabric-loom/` after a build — search there for vanilla class behavior rather than guessing method signatures.
 
-If you propose a method, field, or entity class that isn't in the codebase, **grep the codebase first** (`grep -rn "ClassName" src/`), and if missing, verify it exists via the MCModding MCP or the deobfuscated jars (`find ~/.gradle/caches/fabric-loom -name "ClassName.class"`) before writing code that imports it.
+If you propose a method, field, or entity class that isn't in the codebase, **grep the codebase first** (`grep -rn "ClassName" src/`), and if missing, verify it exists in the deobfuscated jars (`find ~/.gradle/caches/fabric-loom -name "ClassName.class"`) before writing code that imports it.
+
+Local lookup tools on the maintainer's machine, if any, are described in the gitignored `CLAUDE.local.md`.
 
 ## Architecture
 
