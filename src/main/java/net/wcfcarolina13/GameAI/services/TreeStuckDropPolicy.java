@@ -122,6 +122,19 @@ public final class TreeStuckDropPolicy {
     public static final int SIDE_STEP_MAX_TICKS = 60;
 
     /**
+     * Ticks from the first side step (or leaf cleared for one) on this canopy after which the escape
+     * takes no more: each step has {@link #SIDE_STEP_MAX_TICKS}, but arriving starts a new one and a
+     * cleared leaf is not counted, so nothing stopped it stepping on. 10 s, the same as the last
+     * resort, leaves room for three steps.
+     */
+    public static final int SIDE_STEP_TOTAL_MAX_TICKS = 200;
+
+    /** @param firstSideStepTick the tick of the first side step on this canopy, or {@code null} before one */
+    public static boolean sideStepTimeLeft(Long firstSideStepTick, long now) {
+        return firstSideStepTick == null || now - firstSideStepTick <= SIDE_STEP_TOTAL_MAX_TICKS;
+    }
+
+    /**
      * Whether a follow plan requested at canopy-drop count {@code epochAtRequest} was planned from
      * the canopy the tree escape has since got the bot down from (the count moved on).
      */

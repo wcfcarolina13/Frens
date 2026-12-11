@@ -89,6 +89,8 @@ public final class TreeStuckEscapeService {
     private static final ConcurrentHashMap<UUID, BlockPos> SIDE_STEP_TARGET = new ConcurrentHashMap<>();
     /** Tick the side step started. */
     private static final ConcurrentHashMap<UUID, Long> SIDE_STEP_SET_TICK = new ConcurrentHashMap<>();
+    /** Tick of the first side step, or leaf cleared for one, on this canopy (the overall cap). */
+    private static final ConcurrentHashMap<UUID, Long> SIDE_STEP_FIRST_TICK = new ConcurrentHashMap<>();
     /** Cells this bot already failed to step onto while stuck on this canopy. */
     private static final ConcurrentHashMap<UUID, Set<BlockPos>> SIDE_STEP_TRIED = new ConcurrentHashMap<>();
     /**
@@ -190,10 +192,15 @@ public final class TreeStuckEscapeService {
             long stepAge = now - SIDE_STEP_SET_TICK.getOrDefault(botId, now);
             boolean arrived = bot.isOnGround() && bot.getBlockPos().equals(sideStep);
             boolean leftCanopy = bot.isOnGround() && bot.getBlockY() < sideStep.getY() - 1;
-            if (arrived || leftCanopy || stepAge > TreeStuckDropPolicy.SIDE_STEP_MAX_TICKS) {
+            boolean outOfTime = !TreeStuckDropPolicy.sideStepTimeLeft(SIDE_STEP_FIRST_TICK.get(botId), now);
+            if (arrived || leftCanopy || outOfTime || stepAge > TreeStuckDropPolicy.SIDE_STEP_MAX_TICKS) {
                 SIDE_STEP_TARGET.remove(botId);
                 SIDE_STEP_SET_TICK.remove(botId);
-                if (arrived) {
+                if (outOfTime && !arrived && !leftCanopy) {
+                    LOGGER.info("TreeStuck: {} out of time for side steps, giving up {}",
+                            bot.getName().getString(), sideStep.toShortString());
+                    LAST_TREE_ESCAPE_ATTEMPT_TICK.put(botId, 0L);
+                } else if (arrived) {
                     LOGGER.info("TreeStuck: {} stepped onto {}", bot.getName().getString(), sideStep.toShortString());
                     LAST_TREE_ESCAPE_ATTEMPT_TICK.put(botId, 0L); // evaluate here at once
                 } else if (!leftCanopy) {
@@ -329,7 +336,9 @@ public final class TreeStuckEscapeService {
         // a lower leaf over the 6-block terrace drop.
         int columnWorst = isLeaf(world, leafBelow) ? worstFallDown(world, leafBelow, SURVIVABLE_DROP_HEIGHT) : Integer.MAX_VALUE;
         boolean betterColumnBeside = false;
-        if (!TreeStuckDropPolicy.isSafeDrop(columnWorst) && isLeaf(world, leafBelow)) {
+        // Past the overall cap no more side steps, and none holds back the strategies below.
+        boolean sideStepTimeLeft = TreeStuckDropPolicy.sideStepTimeLeft(SIDE_STEP_FIRST_TICK.get(botId), now);
+        if (sideStepTimeLeft && !TreeStuckDropPolicy.isSafeDrop(columnWorst) && isLeaf(world, leafBelow)) {
             // ── Strategy 3a: step onto a leaf beside it whose column goes down by safer falls ──
             List<TreeStuckDropPolicy.SideStep> steps =
                     sideSteps(world, bot.getBlockPos(), SIDE_STEP_TRIED.getOrDefault(botId, Set.of()));
@@ -338,6 +347,7 @@ public final class TreeStuckEscapeService {
             // strategy below would break that column's leaves first (sandbox 2026-11-09, 6-block fall).
             betterColumnBeside = step == null && TreeStuckDropPolicy.chooseSideStep(steps, columnWorst, true, bot.getHealth()) != null;
             if (step != null) {
+                SIDE_STEP_FIRST_TICK.putIfAbsent(botId, now);
                 BlockPos target = bot.getBlockPos().add(step.dx(), step.dy(), step.dz());
                 // Head first: from the bot's eyes the ray to the feet-level leaf passes through the
                 // head-level cell, so a leaf there blocks the line of sight.
@@ -595,6 +605,7 @@ public final class TreeStuckEscapeService {
         WAITING_FOR_SAFE_WAY.remove(botId);
         SIDE_STEP_TARGET.remove(botId);
         SIDE_STEP_SET_TICK.remove(botId);
+        SIDE_STEP_FIRST_TICK.remove(botId);
         SIDE_STEP_TRIED.remove(botId);
         CANOPY_FEET_Y.remove(botId);
         OFF_LEAF_TICKS.remove(botId);

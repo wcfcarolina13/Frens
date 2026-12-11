@@ -187,4 +187,24 @@ class TreeStuckDropPolicyTest {
         assertTrue(escape.indexOf("CANOPY_DROP_EPOCH.merge(", drop) < escape.indexOf("FOLLOW_WAYPOINTS.remove(", drop),
                 "the count moves on every drop, waypoints or none");
     }
+
+    @Test
+    void sideStepsHaveAnOverallTimeLimit() throws Exception {
+        assertTrue(TreeStuckDropPolicy.sideStepTimeLeft(null, 5_000L), "no side step yet");
+        assertTrue(TreeStuckDropPolicy.sideStepTimeLeft(1_000L, 1_000L + TreeStuckDropPolicy.SIDE_STEP_TOTAL_MAX_TICKS));
+        assertFalse(TreeStuckDropPolicy.sideStepTimeLeft(1_000L, 1_001L + TreeStuckDropPolicy.SIDE_STEP_TOTAL_MAX_TICKS));
+        assertTrue(TreeStuckDropPolicy.SIDE_STEP_TOTAL_MAX_TICKS >= 3 * TreeStuckDropPolicy.SIDE_STEP_MAX_TICKS,
+                "room for three steps");
+
+        String src = Files.readString(Paths.get("src/main/java/net/wcfcarolina13/GameAI/services/TreeStuckEscapeService.java"));
+        assertTrue(src.contains("if (arrived || leftCanopy || outOfTime ||"), "a step under way is given up when time runs out");
+        assertTrue(src.contains("if (sideStepTimeLeft && !TreeStuckDropPolicy.isSafeDrop(columnWorst)"),
+                "no new step, and no hold on the trunk strategy, past the cap");
+        int strategy3a = src.indexOf("Strategy 3a: step onto a leaf beside it");
+        int start = src.indexOf("SIDE_STEP_FIRST_TICK.putIfAbsent(botId, now);");
+        assertTrue(start > strategy3a && start < src.indexOf("startLeafMine(bot, inTheWay, target);"),
+                "the clock starts at the first step or leaf cleared for one");
+        assertTrue(src.indexOf("SIDE_STEP_FIRST_TICK.remove(botId);") > src.indexOf("public static void clearState("),
+                "and resets once the bot is off the canopy");
+    }
 }
