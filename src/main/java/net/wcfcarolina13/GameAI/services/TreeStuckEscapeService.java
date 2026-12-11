@@ -89,8 +89,18 @@ public final class TreeStuckEscapeService {
     private static final ConcurrentHashMap<UUID, BlockPos> SIDE_STEP_TARGET = new ConcurrentHashMap<>();
     /** Tick the side step started. */
     private static final ConcurrentHashMap<UUID, Long> SIDE_STEP_SET_TICK = new ConcurrentHashMap<>();
+    /** Tick of the first side step, or leaf cleared for one, on this canopy (the overall cap). */
+    private static final ConcurrentHashMap<UUID, Long> SIDE_STEP_FIRST_TICK = new ConcurrentHashMap<>();
+    /** Bots whose side-step cap ran out on this canopy and was logged. */
+    private static final Set<UUID> SIDE_STEP_CAP_LOGGED = ConcurrentHashMap.newKeySet();
     /** Cells this bot already failed to step onto while stuck on this canopy. */
     private static final ConcurrentHashMap<UUID, Set<BlockPos>> SIDE_STEP_TRIED = new ConcurrentHashMap<>();
+    /**
+     * Counts the canopy-path drops per bot. Not cleared with the canopy state ({@link #clearState}): a
+     * follow plan compares the value at request and at commit, and a reset would make two drops look
+     * like none. Dropped when the bot leaves ({@link #forgetBot}) or the world stops ({@link #resetSession}).
+     */
+    private static final ConcurrentHashMap<UUID, Long> CANOPY_DROP_EPOCH = new ConcurrentHashMap<>();
     /** Horizontal scan radius for safe-drop search. */
     private static final int SAFE_DROP_SCAN_RADIUS = 3;
     /** Horizontal scan radius for trunk detection. */
@@ -185,10 +195,15 @@ public final class TreeStuckEscapeService {
             long stepAge = now - SIDE_STEP_SET_TICK.getOrDefault(botId, now);
             boolean arrived = bot.isOnGround() && bot.getBlockPos().equals(sideStep);
             boolean leftCanopy = bot.isOnGround() && bot.getBlockY() < sideStep.getY() - 1;
-            if (arrived || leftCanopy || stepAge > TreeStuckDropPolicy.SIDE_STEP_MAX_TICKS) {
+            boolean outOfTime = !sideStepTimeLeft(botId, now);
+            if (arrived || leftCanopy || outOfTime || stepAge > TreeStuckDropPolicy.SIDE_STEP_MAX_TICKS) {
                 SIDE_STEP_TARGET.remove(botId);
                 SIDE_STEP_SET_TICK.remove(botId);
-                if (arrived) {
+                if (outOfTime && !arrived && !leftCanopy) {
+                    LOGGER.info("TreeStuck: {} out of time for side steps, giving up {}",
+                            bot.getName().getString(), sideStep.toShortString());
+                    LAST_TREE_ESCAPE_ATTEMPT_TICK.put(botId, 0L);
+                } else if (arrived) {
                     LOGGER.info("TreeStuck: {} stepped onto {}", bot.getName().getString(), sideStep.toShortString());
                     LAST_TREE_ESCAPE_ATTEMPT_TICK.put(botId, 0L); // evaluate here at once
                 } else if (!leftCanopy) {
@@ -283,6 +298,10 @@ public final class TreeStuckEscapeService {
             // block and it hops back (sandbox 2026-11-09, commander one block away on the canopy).
             TREE_STUCK_SINCE_TICK.put(botId, now);
             LAST_TREE_ESCAPE_ATTEMPT_TICK.remove(botId);
+            // The stuck clock restarts here, so the side-step cap does too: left set, it read as spent for
+            // about 10 s after the commander left, with no side step and no hold on the trunk dig, which
+            // could then break the kept column's leaf (review of the cap, 2026-12-11).
+            resetSideStepCap(botId);
             return false;
         }
         boolean lastResort = stuckDuration >= LAST_RESORT_TICKS;
@@ -323,16 +342,23 @@ public final class TreeStuckEscapeService {
         // The worst fall on the whole way down this column, leaf by leaf: a safe first leaf can sit on
         // a lower leaf over the 6-block terrace drop.
         int columnWorst = isLeaf(world, leafBelow) ? worstFallDown(world, leafBelow, SURVIVABLE_DROP_HEIGHT) : Integer.MAX_VALUE;
-        boolean betterColumnBeside = false;
-        if (!TreeStuckDropPolicy.isSafeDrop(columnWorst) && isLeaf(world, leafBelow)) {
+        TreeStuckDropPolicy.SideStep heldColumn = null;
+        // Past the overall cap no more side steps, and none holds back the strategies below.
+        boolean sideStepTimeLeft = sideStepTimeLeft(botId, now);
+        if (!sideStepTimeLeft && SIDE_STEP_CAP_LOGGED.add(botId)) {
+            // Once per canopy: a cap reached between steps (leaves cleared for a step) is otherwise silent.
+            LOGGER.info("TreeStuck: {} out of time for side steps, no more on this canopy", bot.getName().getString());
+        }
+        if (sideStepTimeLeft && !TreeStuckDropPolicy.isSafeDrop(columnWorst) && isLeaf(world, leafBelow)) {
             // ── Strategy 3a: step onto a leaf beside it whose column goes down by safer falls ──
             List<TreeStuckDropPolicy.SideStep> steps =
                     sideSteps(world, bot.getBlockPos(), SIDE_STEP_TRIED.getOrDefault(botId, Set.of()));
             TreeStuckDropPolicy.SideStep step = TreeStuckDropPolicy.chooseSideStep(steps, columnWorst, lastResort, bot.getHealth());
             // A shallower but still costly column beside it waits for the last resort; the trunk
-            // strategy below would break that column's leaves first (sandbox 2026-11-09, 6-block fall).
-            betterColumnBeside = step == null && TreeStuckDropPolicy.chooseSideStep(steps, columnWorst, true, bot.getHealth()) != null;
+            // strategy below must not break that column's leaves first (sandbox 2026-11-09, 6-block fall).
+            heldColumn = step == null ? TreeStuckDropPolicy.chooseSideStep(steps, columnWorst, true, bot.getHealth()) : null;
             if (step != null) {
+                SIDE_STEP_FIRST_TICK.putIfAbsent(botId, now);
                 BlockPos target = bot.getBlockPos().add(step.dx(), step.dy(), step.dz());
                 // Head first: from the bot's eyes the ray to the feet-level leaf passes through the
                 // head-level cell, so a leaf there blocks the line of sight.
@@ -365,9 +391,16 @@ public final class TreeStuckEscapeService {
         }
 
         // ── Strategy 4: Break leaves toward trunk ──
-        BlockPos trunk = betterColumnBeside ? null : findNearbyTrunk(world, bot.getBlockPos());
+        BlockPos trunk = findNearbyTrunk(world, bot.getBlockPos());
         if (trunk != null) {
             BlockPos leafToBreak = findLeafTowardTrunk(world, bot.getBlockPos(), trunk, belowIsSafe);
+            if (leafToBreak != null && TreeStuckDropPolicy.breakSpoilsHeldColumn(heldColumn,
+                    leafToBreak.getX() - bot.getBlockX(), leafToBreak.getY() - bot.getBlockY(),
+                    leafToBreak.getZ() - bot.getBlockZ())) {
+                LOGGER.info("TreeStuck: {} keeping the leaf at {} toward the trunk: it holds the shallower fall for the last resort",
+                        bot.getName().getString(), leafToBreak.toShortString());
+                leafToBreak = null;
+            }
             if (leafToBreak != null) {
                 showDialogue(bot, LEAF_BREAK_LINE);
                 LOGGER.info("TreeStuck: {} breaking leaf at {} toward trunk at {}",
@@ -403,17 +436,9 @@ public final class TreeStuckEscapeService {
                 && world.getBlockState(support).isIn(BlockTags.LEAVES);
         // A hole broken as the last resort may be deeper than a safe drop: that is why it was broken.
         int maxDrop = belowFeet.equals(LAST_RESORT_HOLE.get(botId)) ? SURVIVABLE_DROP_HEIGHT : SAFE_DROP_HEIGHT;
-        int holeDrop = 0;
-        BlockPos probe = belowFeet;
-        while (holeDrop <= maxDrop && world.getBlockState(probe).isAir()) {
-            holeDrop++;
-            probe = probe.down();
-        }
-        if (!isSafeLanding(world, probe)) {
-            // Only air on the way down and a landing that does no harm: lava, fire, magma, cactus or
-            // a campfire under the hole is no way down (review of the canopy hole fix, 2026-11-09).
-            holeDrop = Integer.MAX_VALUE;
-        }
+        // Only open cells on the way down and a landing that does no harm: lava, fire, magma, cactus or
+        // a campfire under the hole is no way down (review of the canopy hole fix, 2026-11-09).
+        int holeDrop = belowOpen ? fallThroughLeaf(world, belowFeet, maxDrop) : 0;
         ServerPlayerEntity commander = resolveCommander(bot, server);
         Integer commanderY = commander == null ? null : commander.getBlockY();
         HoleNudge nudge = HOLE_NUDGE.get(botId);
@@ -444,13 +469,7 @@ public final class TreeStuckEscapeService {
      * (sandbox 2026-11-09: 1-3 HP lost in 3 of 6 runs).
      */
     private static int fallThroughLeaf(ServerWorld world, BlockPos leafPos, int maxFall) {
-        int fall = 1;
-        BlockPos probe = leafPos.down();
-        while (fall <= maxFall && world.getBlockState(probe).isAir()) {
-            fall++;
-            probe = probe.down();
-        }
-        return isSafeLanding(world, probe) ? fall : Integer.MAX_VALUE;
+        return TreeStuckDropPolicy.fallDepth(depth -> fallCell(world, leafPos.down(depth)), maxFall);
     }
 
     /**
@@ -462,20 +481,16 @@ public final class TreeStuckEscapeService {
         int worst = 0;
         BlockPos leaf = leafPos;
         for (int guard = 0; guard < 32; guard++) {
-            int fall = 1;
-            BlockPos probe = leaf.down();
-            while (fall <= maxFall && world.getBlockState(probe).isAir()) {
-                fall++;
-                probe = probe.down();
-            }
-            if (!isSafeLanding(world, probe)) {
+            int fall = fallThroughLeaf(world, leaf, maxFall);
+            if (fall == Integer.MAX_VALUE) {
                 return Integer.MAX_VALUE;
             }
             worst = Math.max(worst, fall);
-            if (!isLeaf(world, probe)) {
+            BlockPos landing = leaf.down(fall);
+            if (!isLeaf(world, landing)) {
                 return worst;
             }
-            leaf = probe;
+            leaf = landing;
         }
         return Integer.MAX_VALUE;
     }
@@ -520,6 +535,11 @@ public final class TreeStuckEscapeService {
         return out;
     }
 
+    private static boolean sideStepTimeLeft(UUID botId, long now) {
+        long lastResortTick = TREE_STUCK_SINCE_TICK.getOrDefault(botId, now) + LAST_RESORT_TICKS;
+        return TreeStuckDropPolicy.sideStepTimeLeft(SIDE_STEP_FIRST_TICK.get(botId), lastResortTick, now);
+    }
+
     /** Feet and head each open or a leaf. */
     private static boolean clearableCell(ServerWorld world, BlockPos feet) {
         return (isOpenCell(world, feet) || isLeaf(world, feet)) && (isOpenCell(world, feet.up()) || isLeaf(world, feet.up()));
@@ -546,9 +566,35 @@ public final class TreeStuckEscapeService {
      * trunk (sandbox 2026-11-09, 2 of 6 runs).
      */
     private static void dropCanopyWaypoints(ServerPlayerEntity bot) {
+        // A follow plan already in flight was planned from the canopy too: it checks this on commit.
+        CANOPY_DROP_EPOCH.merge(bot.getUuid(), 1L, Long::sum);
         if (FollowStateService.FOLLOW_WAYPOINTS.remove(bot.getUuid()) != null) {
             LOGGER.info("TreeStuck: {} off the canopy, dropping the follow path planned up there", bot.getName().getString());
         }
+    }
+
+    /**
+     * The cell at {@code pos} as a fall sees it. Grass or a flower on the ground is fallen through
+     * onto the block it grows on: it used to stop the walk-down, and a landing on it read as unsafe.
+     */
+    private static TreeStuckDropPolicy.Cell fallCell(ServerWorld world, BlockPos pos) {
+        BlockState state = world.getBlockState(pos);
+        if (state.isIn(BlockTags.LEAVES)) {
+            return TreeStuckDropPolicy.Cell.LEAF;
+        }
+        boolean plantLike = state.getBlock() instanceof net.minecraft.block.PlantBlock || state.isReplaceable();
+        boolean hurts = state.isIn(BlockTags.FIRE) || state.isOf(net.minecraft.block.Blocks.SWEET_BERRY_BUSH)
+                || state.isOf(net.minecraft.block.Blocks.WITHER_ROSE) || state.isOf(net.minecraft.block.Blocks.POWDER_SNOW);
+        if (TreeStuckDropPolicy.fallsThrough(state.isAir(), state.getCollisionShape(world, pos).isEmpty(),
+                state.getFluidState().isEmpty(), plantLike, hurts)) {
+            return TreeStuckDropPolicy.Cell.OPEN;
+        }
+        return isSafeLanding(world, pos) ? TreeStuckDropPolicy.Cell.SAFE : TreeStuckDropPolicy.Cell.UNSAFE;
+    }
+
+    /** How many times the canopy path was dropped for this bot; see {@link FollowPlannerService}. */
+    public static long canopyDropEpoch(UUID botId) {
+        return CANOPY_DROP_EPOCH.getOrDefault(botId, 0L);
     }
 
     private static boolean isSafeLanding(ServerWorld world, BlockPos pos) {
@@ -569,6 +615,54 @@ public final class TreeStuckEscapeService {
     private record HoleNudge(BlockPos column, long since) {}
 
     /**
+     * Restart the overall side-step cap: with the stuck clock (commander on the same tree), and when the
+     * bot enters or leaves follow (escape only runs in follow, so a bot that left it on a canopy and
+     * resumed there kept a spent cap).
+     */
+    public static void resetSideStepCap(UUID botId) {
+        if (botId == null) return;
+        SIDE_STEP_FIRST_TICK.remove(botId);
+        SIDE_STEP_CAP_LOGGED.remove(botId);
+    }
+
+    /**
+     * Forget a bot that left the server, the canopy-drop count included. A plan still in flight for
+     * it is not committed (the live bot is gone), so the count has nothing left to guard.
+     */
+    public static void forgetBot(UUID botId) {
+        if (botId == null) return;
+        clearState(botId);
+        LAST_TREE_STUCK_DIALOGUE_MS.remove(botId);
+        LAST_RESORT_HOLE.remove(botId);
+        CANOPY_DROP_EPOCH.remove(botId);
+    }
+
+    /**
+     * Called at SERVER_STOPPED: a singleplayer quit keeps static state, and the next world's ticks
+     * restart at 0 with the same bot UUIDs, so stuck clocks from this world would read as hours old.
+     */
+    public static void resetSession() {
+        TREE_STUCK_SINCE_TICK.clear();
+        LAST_TREE_ESCAPE_ATTEMPT_TICK.clear();
+        LAST_TREE_STUCK_DIALOGUE_MS.clear();
+        LEAF_MINE_INFLIGHT.clear();
+        ACTIVE_ESCAPE_TARGET.clear();
+        ESCAPE_TARGET_SET_TICK.clear();
+        SAFE_DROP_EXHAUSTED.clear();
+        HOLE_NUDGE.clear();
+        WAITING_FOR_SAFE_WAY.clear();
+        LAST_RESORT_HOLE.clear();
+        CANOPY_FEET_Y.clear();
+        OFF_LEAF_TICKS.clear();
+        SIDE_STEP_TARGET.clear();
+        SIDE_STEP_SET_TICK.clear();
+        SIDE_STEP_FIRST_TICK.clear();
+        SIDE_STEP_CAP_LOGGED.clear();
+        SIDE_STEP_TRIED.clear();
+        CANOPY_DROP_EPOCH.clear();
+    }
+
+    /**
      * Clear all per-bot state. Called when the bot is no longer on leaves.
      */
     public static void clearState(UUID botId) {
@@ -582,6 +676,8 @@ public final class TreeStuckEscapeService {
         WAITING_FOR_SAFE_WAY.remove(botId);
         SIDE_STEP_TARGET.remove(botId);
         SIDE_STEP_SET_TICK.remove(botId);
+        SIDE_STEP_FIRST_TICK.remove(botId);
+        SIDE_STEP_CAP_LOGGED.remove(botId);
         SIDE_STEP_TRIED.remove(botId);
         CANOPY_FEET_Y.remove(botId);
         OFF_LEAF_TICKS.remove(botId);
@@ -725,13 +821,15 @@ public final class TreeStuckEscapeService {
         CompletableFuture<String> future = MiningTool.mineBlock(bot, leafPos);
         LEAF_MINE_INFLIGHT.put(botId, future);
         future.whenComplete((result, error) -> {
-            LEAF_MINE_INFLIGHT.remove(botId, future);
+            // False after forgetBot/resetSession dropped it: then the cell is not marked tried for a state
+            // that is already gone.
+            boolean current = LEAF_MINE_INFLIGHT.remove(botId, future);
             if (error != null || (result != null && result.startsWith("\u26a0"))) {
                 // A refused break used to be silent: the trunk strategy repeated the same diagonal
                 // leaf four times while the 10 s clock ran out (sandbox 2026-11-09).
                 LOGGER.info("TreeStuck: {} leaf at {} not broken: {}", bot.getName().getString(),
                         leafPos.toShortString(), error != null ? error.toString() : result);
-                if (sideStepFeet != null) {
+                if (sideStepFeet != null && current) {
                     SIDE_STEP_TRIED.computeIfAbsent(botId, k -> ConcurrentHashMap.newKeySet()).add(sideStepFeet);
                 }
             }

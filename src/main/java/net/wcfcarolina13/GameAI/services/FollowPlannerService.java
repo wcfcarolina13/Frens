@@ -111,6 +111,8 @@ public final class FollowPlannerService {
         FOLLOW_LAST_PATH_TARGET.put(botId, targetPos);
 
         RegistryKey<World> worldKey = botWorld.getRegistryKey();
+        // A plan that lands after the tree escape dropped the canopy path was planned from up there.
+        final long canopyEpoch = TreeStuckEscapeService.canopyDropEpoch(botId);
 
         long lastLog = FOLLOW_LAST_PATH_LOG_MS.getOrDefault(botId, -1L);
         if (logger != null && (lastLog < 0 || (now - lastLog) >= 5_000L)) {
@@ -258,6 +260,9 @@ public final class FollowPlannerService {
                     if (st == null || st.mode != BotEventHandler.Mode.FOLLOW || st.followTargetUuid == null || !st.followTargetUuid.equals(targetId)) {
                         return;
                     }
+                    if (discardPlanFromCanopy(logger, liveBot, canopyEpoch)) {
+                        return;
+                    }
                     FOLLOW_WAYPOINTS.put(botId, new ArrayDeque<>(plannedWaypoints));
                     FOLLOW_DOOR_PLAN.remove(botId);
                     FOLLOW_LAST_DISTANCE_SQ.remove(botId);
@@ -362,6 +367,8 @@ public final class FollowPlannerService {
         FOLLOW_LAST_PATH_TARGET.put(botId, goalPos);
 
         RegistryKey<World> worldKey = botWorld.getRegistryKey();
+        // A plan that lands after the tree escape dropped the canopy path was planned from up there.
+        final long canopyEpoch = TreeStuckEscapeService.canopyDropEpoch(botId);
 
         long lastLog = FOLLOW_LAST_PATH_LOG_MS.getOrDefault(botId, -1L);
         if (logger != null && (lastLog < 0 || (now - lastLog) >= 5_000L)) {
@@ -478,6 +485,9 @@ public final class FollowPlannerService {
                     if (st == null || st.mode != BotEventHandler.Mode.FOLLOW || st.followFixedGoal == null || !st.followFixedGoal.equals(goalPos)) {
                         return;
                     }
+                    if (discardPlanFromCanopy(logger, liveBot, canopyEpoch)) {
+                        return;
+                    }
                     FOLLOW_WAYPOINTS.put(botId, new ArrayDeque<>(plannedWaypoints));
                     FOLLOW_DOOR_PLAN.remove(botId);
                     FOLLOW_LAST_DISTANCE_SQ.remove(botId);
@@ -510,6 +520,25 @@ public final class FollowPlannerService {
         FOLLOW_NO_PATH_STREAK.remove(botId);
         FOLLOW_LAST_NO_PATH_TICK.remove(botId);
         FOLLOW_NEXT_REGROUP_PROMPT_TICK.remove(botId);
+    }
+
+    /**
+     * A plan requested while the bot was on a tree canopy can land after the tree escape got it down
+     * and dropped the canopy path: committing it put back waypoints six blocks over its head. Such a
+     * plan is thrown away and the cooldown cleared, so follow plans again from the ground.
+     */
+    private static boolean discardPlanFromCanopy(Logger logger, ServerPlayerEntity liveBot, long canopyEpochAtRequest) {
+        UUID botId = liveBot.getUuid();
+        if (!TreeStuckDropPolicy.planOutlivedCanopyDrop(canopyEpochAtRequest, TreeStuckEscapeService.canopyDropEpoch(botId))) {
+            return false;
+        }
+        FOLLOW_LAST_PATH_PLAN_MS.remove(botId);
+        FOLLOW_LAST_PATH_TARGET.remove(botId);
+        if (logger != null) {
+            logger.info("Follow plan dropped: bot={} got down from a tree canopy while it was planned up there",
+                    liveBot.getName().getString());
+        }
+        return true;
     }
 
     private static List<BlockPos> tryVerticalSeparationFallbackPlan(Logger logger,

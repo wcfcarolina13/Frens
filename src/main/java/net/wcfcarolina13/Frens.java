@@ -996,6 +996,7 @@ public class Frens implements ModInitializer {
             net.wcfcarolina13.GameAI.services.BotFallSafetyService.resetSession();
             net.wcfcarolina13.GameAI.services.BotCombatCalloutService.resetSession();
             net.wcfcarolina13.GameAI.services.BotFleeService.resetSession();
+            net.wcfcarolina13.GameAI.services.TreeStuckEscapeService.resetSession();
             AutoFaceEntity.onServerStopped(server);
             // Integrated-server world reloads keep mod static state alive. Ensure task locks don't leak across reloads.
             net.wcfcarolina13.GameAI.services.TaskService.resetAll("§cServer stopped, clearing task state.");
@@ -1077,6 +1078,8 @@ public class Frens implements ModInitializer {
                 net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorService.clear(player.getUuid());
             }
             BotPersistenceService.onBotDisconnect(player);
+            // Tree-escape state is per bot; a real player's UUID is never in it, so no bot check.
+            net.wcfcarolina13.GameAI.services.TreeStuckEscapeService.forgetBot(player.getUuid());
             net.wcfcarolina13.network.ZoneNetworkManager.clearPendingCorner(player.getUuid());
             net.wcfcarolina13.GameAI.services.ZoneVisualizerService.onPlayerDisconnect(player.getUuid());
             net.wcfcarolina13.GameAI.services.LockableBlockService.clearLockMode(player.getUuid());
