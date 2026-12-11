@@ -121,6 +121,45 @@ public final class TreeStuckDropPolicy {
     /** Ticks the bot may take to step onto the chosen cell before it gives that cell up. */
     public static final int SIDE_STEP_MAX_TICKS = 60;
 
+    /** A cell on the way down a column, as the fall sees it. */
+    public enum Cell {
+        /** Air, or a plant the bot falls through (grass, a flower). */
+        OPEN,
+        LEAF,
+        /** Ground that does no harm to land on (solid, or water). */
+        SAFE,
+        UNSAFE
+    }
+
+    /**
+     * Whether a falling bot passes through this cell to the block under it. A plant with no
+     * collision and no fluid does not stop a fall, so the landing is the block it grows on: grass or
+     * a flower there used to make the column read as unsafe. A plant that hurts on contact (sweet
+     * berry bush, wither rose) and fire stay a stop.
+     *
+     * @param plantLike a plant, or a block that can be replaced by placing another (short grass, vines, snow layer)
+     */
+    public static boolean fallsThrough(boolean air, boolean noCollision, boolean noFluid, boolean plantLike,
+                                       boolean hurtsOnContact) {
+        return air || (noCollision && noFluid && plantLike && !hurtsOnContact);
+    }
+
+    /**
+     * How far the bot falls when the cell at depth 0 opens: that cell plus the open cells below,
+     * onto a leaf or safe ground; {@link Integer#MAX_VALUE} when the landing is unsafe or the fall is
+     * deeper than {@code maxFall}. The landing is the cell at depth {@code fall}.
+     *
+     * @param below the cell {@code depth} blocks under the one that opens (depth 1 and down)
+     */
+    public static int fallDepth(java.util.function.IntFunction<Cell> below, int maxFall) {
+        int fall = 1;
+        while (fall <= maxFall && below.apply(fall) == Cell.OPEN) {
+            fall++;
+        }
+        Cell landing = below.apply(fall);
+        return landing == Cell.LEAF || landing == Cell.SAFE ? fall : Integer.MAX_VALUE;
+    }
+
     /** Sideways speed on one axis that moves the centre {@code pos} toward the column centre {@code columnCentre}. */
     public static double edgeSpeed(double pos, double columnCentre) {
         double v = (columnCentre - pos) * 0.5D;

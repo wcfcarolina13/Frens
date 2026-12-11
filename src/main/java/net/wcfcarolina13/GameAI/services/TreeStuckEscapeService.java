@@ -403,17 +403,9 @@ public final class TreeStuckEscapeService {
                 && world.getBlockState(support).isIn(BlockTags.LEAVES);
         // A hole broken as the last resort may be deeper than a safe drop: that is why it was broken.
         int maxDrop = belowFeet.equals(LAST_RESORT_HOLE.get(botId)) ? SURVIVABLE_DROP_HEIGHT : SAFE_DROP_HEIGHT;
-        int holeDrop = 0;
-        BlockPos probe = belowFeet;
-        while (holeDrop <= maxDrop && world.getBlockState(probe).isAir()) {
-            holeDrop++;
-            probe = probe.down();
-        }
-        if (!isSafeLanding(world, probe)) {
-            // Only air on the way down and a landing that does no harm: lava, fire, magma, cactus or
-            // a campfire under the hole is no way down (review of the canopy hole fix, 2026-11-09).
-            holeDrop = Integer.MAX_VALUE;
-        }
+        // Only open cells on the way down and a landing that does no harm: lava, fire, magma, cactus or
+        // a campfire under the hole is no way down (review of the canopy hole fix, 2026-11-09).
+        int holeDrop = belowOpen ? fallThroughLeaf(world, belowFeet, maxDrop) : 0;
         ServerPlayerEntity commander = resolveCommander(bot, server);
         Integer commanderY = commander == null ? null : commander.getBlockY();
         HoleNudge nudge = HOLE_NUDGE.get(botId);
@@ -444,13 +436,7 @@ public final class TreeStuckEscapeService {
      * (sandbox 2026-11-09: 1-3 HP lost in 3 of 6 runs).
      */
     private static int fallThroughLeaf(ServerWorld world, BlockPos leafPos, int maxFall) {
-        int fall = 1;
-        BlockPos probe = leafPos.down();
-        while (fall <= maxFall && world.getBlockState(probe).isAir()) {
-            fall++;
-            probe = probe.down();
-        }
-        return isSafeLanding(world, probe) ? fall : Integer.MAX_VALUE;
+        return TreeStuckDropPolicy.fallDepth(depth -> fallCell(world, leafPos.down(depth)), maxFall);
     }
 
     /**
@@ -462,20 +448,16 @@ public final class TreeStuckEscapeService {
         int worst = 0;
         BlockPos leaf = leafPos;
         for (int guard = 0; guard < 32; guard++) {
-            int fall = 1;
-            BlockPos probe = leaf.down();
-            while (fall <= maxFall && world.getBlockState(probe).isAir()) {
-                fall++;
-                probe = probe.down();
-            }
-            if (!isSafeLanding(world, probe)) {
+            int fall = fallThroughLeaf(world, leaf, maxFall);
+            if (fall == Integer.MAX_VALUE) {
                 return Integer.MAX_VALUE;
             }
             worst = Math.max(worst, fall);
-            if (!isLeaf(world, probe)) {
+            BlockPos landing = leaf.down(fall);
+            if (!isLeaf(world, landing)) {
                 return worst;
             }
-            leaf = probe;
+            leaf = landing;
         }
         return Integer.MAX_VALUE;
     }
@@ -549,6 +531,25 @@ public final class TreeStuckEscapeService {
         if (FollowStateService.FOLLOW_WAYPOINTS.remove(bot.getUuid()) != null) {
             LOGGER.info("TreeStuck: {} off the canopy, dropping the follow path planned up there", bot.getName().getString());
         }
+    }
+
+    /**
+     * The cell at {@code pos} as a fall sees it. Grass or a flower on the ground is fallen through
+     * onto the block it grows on: it used to stop the walk-down, and a landing on it read as unsafe.
+     */
+    private static TreeStuckDropPolicy.Cell fallCell(ServerWorld world, BlockPos pos) {
+        BlockState state = world.getBlockState(pos);
+        if (state.isIn(BlockTags.LEAVES)) {
+            return TreeStuckDropPolicy.Cell.LEAF;
+        }
+        boolean plantLike = state.getBlock() instanceof net.minecraft.block.PlantBlock || state.isReplaceable();
+        boolean hurts = state.isIn(BlockTags.FIRE) || state.isOf(net.minecraft.block.Blocks.SWEET_BERRY_BUSH)
+                || state.isOf(net.minecraft.block.Blocks.WITHER_ROSE) || state.isOf(net.minecraft.block.Blocks.POWDER_SNOW);
+        if (TreeStuckDropPolicy.fallsThrough(state.isAir(), state.getCollisionShape(world, pos).isEmpty(),
+                state.getFluidState().isEmpty(), plantLike, hurts)) {
+            return TreeStuckDropPolicy.Cell.OPEN;
+        }
+        return isSafeLanding(world, pos) ? TreeStuckDropPolicy.Cell.SAFE : TreeStuckDropPolicy.Cell.UNSAFE;
     }
 
     private static boolean isSafeLanding(ServerWorld world, BlockPos pos) {

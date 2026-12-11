@@ -140,4 +140,31 @@ class TreeStuckDropPolicyTest {
                         < src.indexOf("// If not on ground and no active target, just wait to land."),
                 "the step is steered before the airborne wait and the off-leaf handling");
     }
+
+    private static int fall(int maxFall, TreeStuckDropPolicy.Cell... below) {
+        // below[0] is depth 1; past the array is solid ground.
+        return TreeStuckDropPolicy.fallDepth(d -> d - 1 < below.length ? below[d - 1] : TreeStuckDropPolicy.Cell.SAFE, maxFall);
+    }
+
+    @Test
+    void grassOrAFlowerOnTheGroundIsFallenThroughOntoTheBlockUnderIt() {
+        var open = TreeStuckDropPolicy.Cell.OPEN;
+        var safe = TreeStuckDropPolicy.Cell.SAFE;
+        assertEquals(3, fall(3, open, open, safe), "two air cells onto dirt");
+        assertEquals(3, fall(3, open, open), "the grass cell counts as part of the fall, the dirt under it is the landing");
+        assertEquals(4, fall(3, open, open, open), "one past the cap is still measured; isSafeDrop refuses it");
+        assertEquals(Integer.MAX_VALUE, fall(3, open, open, open, open), "deeper than that is not measured");
+        assertEquals(Integer.MAX_VALUE, fall(3, open, TreeStuckDropPolicy.Cell.UNSAFE), "lava or magma");
+        assertEquals(2, fall(8, open, TreeStuckDropPolicy.Cell.LEAF), "onto the next leaf");
+    }
+
+    @Test
+    void onlyHarmlessPlantsWithoutCollisionAreFallenThrough() {
+        assertTrue(TreeStuckDropPolicy.fallsThrough(true, true, true, false, false), "air");
+        assertTrue(TreeStuckDropPolicy.fallsThrough(false, true, true, true, false), "short grass, a dandelion");
+        assertFalse(TreeStuckDropPolicy.fallsThrough(false, true, true, true, true), "sweet berry bush, wither rose, fire");
+        assertFalse(TreeStuckDropPolicy.fallsThrough(false, true, false, true, false), "seagrass: water is its own landing");
+        assertFalse(TreeStuckDropPolicy.fallsThrough(false, false, true, true, false), "a lily pad holds the bot up");
+        assertFalse(TreeStuckDropPolicy.fallsThrough(false, true, true, false, false), "a pressure plate, a rail: not a plant");
+    }
 }
