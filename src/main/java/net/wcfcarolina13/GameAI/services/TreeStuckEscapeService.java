@@ -335,7 +335,7 @@ public final class TreeStuckEscapeService {
         // The worst fall on the whole way down this column, leaf by leaf: a safe first leaf can sit on
         // a lower leaf over the 6-block terrace drop.
         int columnWorst = isLeaf(world, leafBelow) ? worstFallDown(world, leafBelow, SURVIVABLE_DROP_HEIGHT) : Integer.MAX_VALUE;
-        boolean betterColumnBeside = false;
+        TreeStuckDropPolicy.SideStep heldColumn = null;
         // Past the overall cap no more side steps, and none holds back the strategies below.
         boolean sideStepTimeLeft = TreeStuckDropPolicy.sideStepTimeLeft(SIDE_STEP_FIRST_TICK.get(botId), now);
         if (sideStepTimeLeft && !TreeStuckDropPolicy.isSafeDrop(columnWorst) && isLeaf(world, leafBelow)) {
@@ -344,8 +344,8 @@ public final class TreeStuckEscapeService {
                     sideSteps(world, bot.getBlockPos(), SIDE_STEP_TRIED.getOrDefault(botId, Set.of()));
             TreeStuckDropPolicy.SideStep step = TreeStuckDropPolicy.chooseSideStep(steps, columnWorst, lastResort, bot.getHealth());
             // A shallower but still costly column beside it waits for the last resort; the trunk
-            // strategy below would break that column's leaves first (sandbox 2026-11-09, 6-block fall).
-            betterColumnBeside = step == null && TreeStuckDropPolicy.chooseSideStep(steps, columnWorst, true, bot.getHealth()) != null;
+            // strategy below must not break that column's leaves first (sandbox 2026-11-09, 6-block fall).
+            heldColumn = step == null ? TreeStuckDropPolicy.chooseSideStep(steps, columnWorst, true, bot.getHealth()) : null;
             if (step != null) {
                 SIDE_STEP_FIRST_TICK.putIfAbsent(botId, now);
                 BlockPos target = bot.getBlockPos().add(step.dx(), step.dy(), step.dz());
@@ -380,9 +380,16 @@ public final class TreeStuckEscapeService {
         }
 
         // ── Strategy 4: Break leaves toward trunk ──
-        BlockPos trunk = betterColumnBeside ? null : findNearbyTrunk(world, bot.getBlockPos());
+        BlockPos trunk = findNearbyTrunk(world, bot.getBlockPos());
         if (trunk != null) {
             BlockPos leafToBreak = findLeafTowardTrunk(world, bot.getBlockPos(), trunk, belowIsSafe);
+            if (leafToBreak != null && TreeStuckDropPolicy.breakSpoilsHeldColumn(heldColumn,
+                    leafToBreak.getX() - bot.getBlockX(), leafToBreak.getY() - bot.getBlockY(),
+                    leafToBreak.getZ() - bot.getBlockZ())) {
+                LOGGER.info("TreeStuck: {} keeping the leaf at {} toward the trunk: it holds the shallower fall for the last resort",
+                        bot.getName().getString(), leafToBreak.toShortString());
+                leafToBreak = null;
+            }
             if (leafToBreak != null) {
                 showDialogue(bot, LEAF_BREAK_LINE);
                 LOGGER.info("TreeStuck: {} breaking leaf at {} toward trunk at {}",

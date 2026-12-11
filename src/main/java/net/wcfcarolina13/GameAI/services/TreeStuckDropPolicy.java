@@ -114,6 +114,16 @@ public final class TreeStuckDropPolicy {
         return lastResort && best.fall() < belowFall && survivable ? best : null;
     }
 
+    /**
+     * Whether breaking the leaf at offset {@code dx,dy,dz} from the bot spoils the column of
+     * {@code held}, the shallower but costly step kept for the last resort: that leaf is the one
+     * the step would stand on, or one under it. The trunk strategy broke it first and left only the
+     * 6-block fall (sandbox 2026-11-09); any other leaf toward the trunk is fair game.
+     */
+    public static boolean breakSpoilsHeldColumn(SideStep held, int dx, int dy, int dz) {
+        return held != null && dx == held.dx() && dz == held.dz() && dy < held.dy();
+    }
+
     private static int rank(SideStep s) {
         return s.breaks() * 4 + (s.diagonal() ? 2 : 0) + Math.abs(s.dy());
     }

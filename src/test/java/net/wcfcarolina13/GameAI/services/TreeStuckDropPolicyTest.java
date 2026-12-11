@@ -207,4 +207,21 @@ class TreeStuckDropPolicyTest {
         assertTrue(src.indexOf("SIDE_STEP_FIRST_TICK.remove(botId);") > src.indexOf("public static void clearState("),
                 "and resets once the bot is off the canopy");
     }
+
+    @Test
+    void theTrunkDigIsHeldBackOnlyForTheLeafUnderTheKeptColumn() throws Exception {
+        var level = step(-1, 0, 0, 5);
+        assertTrue(TreeStuckDropPolicy.breakSpoilsHeldColumn(level, -1, -1, 0), "the leaf the step would stand on");
+        assertFalse(TreeStuckDropPolicy.breakSpoilsHeldColumn(level, -1, 0, 0), "the leaf in its feet cell is in the way anyway");
+        assertFalse(TreeStuckDropPolicy.breakSpoilsHeldColumn(level, 1, -1, 0), "the trunk on the other side");
+        assertFalse(TreeStuckDropPolicy.breakSpoilsHeldColumn(level, -1, -1, 1), "the diagonal beside it");
+        var up = step(0, 1, 1, 5);
+        assertTrue(TreeStuckDropPolicy.breakSpoilsHeldColumn(up, 0, 0, 1), "a step up stands on the leaf level with the bot's feet");
+        assertTrue(TreeStuckDropPolicy.breakSpoilsHeldColumn(up, 0, -1, 1));
+        assertFalse(TreeStuckDropPolicy.breakSpoilsHeldColumn(null, -1, -1, 0), "no column kept");
+
+        String src = Files.readString(Paths.get("src/main/java/net/wcfcarolina13/GameAI/services/TreeStuckEscapeService.java"));
+        assertFalse(src.contains("betterColumnBeside ? null : findNearbyTrunk"), "a kept column no longer stops the whole trunk strategy");
+        assertTrue(src.indexOf("breakSpoilsHeldColumn(heldColumn,") > src.indexOf("findLeafTowardTrunk(world, bot.getBlockPos(), trunk, belowIsSafe)"));
+    }
 }
