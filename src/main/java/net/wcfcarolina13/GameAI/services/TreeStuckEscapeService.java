@@ -94,8 +94,9 @@ public final class TreeStuckEscapeService {
     /** Cells this bot already failed to step onto while stuck on this canopy. */
     private static final ConcurrentHashMap<UUID, Set<BlockPos>> SIDE_STEP_TRIED = new ConcurrentHashMap<>();
     /**
-     * Counts the canopy-path drops per bot. Never cleared with the rest of the state: a follow plan
-     * compares the value at request and at commit, and a reset would make two drops look like none.
+     * Counts the canopy-path drops per bot. Not cleared with the canopy state ({@link #clearState}): a
+     * follow plan compares the value at request and at commit, and a reset would make two drops look
+     * like none. Dropped when the bot leaves ({@link #forgetBot}) or the world stops ({@link #resetSession}).
      */
     private static final ConcurrentHashMap<UUID, Long> CANOPY_DROP_EPOCH = new ConcurrentHashMap<>();
     /** Horizontal scan radius for safe-drop search. */
@@ -602,6 +603,42 @@ public final class TreeStuckEscapeService {
     }
 
     private record HoleNudge(BlockPos column, long since) {}
+
+    /**
+     * Forget a bot that left the server, the canopy-drop count included. A plan still in flight for
+     * it is not committed (the live bot is gone), so the count has nothing left to guard.
+     */
+    public static void forgetBot(UUID botId) {
+        if (botId == null) return;
+        clearState(botId);
+        LAST_TREE_STUCK_DIALOGUE_MS.remove(botId);
+        LAST_RESORT_HOLE.remove(botId);
+        CANOPY_DROP_EPOCH.remove(botId);
+    }
+
+    /**
+     * Called at SERVER_STOPPED: a singleplayer quit keeps static state, and the next world's ticks
+     * restart at 0 with the same bot UUIDs, so stuck clocks from this world would read as hours old.
+     */
+    public static void resetSession() {
+        TREE_STUCK_SINCE_TICK.clear();
+        LAST_TREE_ESCAPE_ATTEMPT_TICK.clear();
+        LAST_TREE_STUCK_DIALOGUE_MS.clear();
+        LEAF_MINE_INFLIGHT.clear();
+        ACTIVE_ESCAPE_TARGET.clear();
+        ESCAPE_TARGET_SET_TICK.clear();
+        SAFE_DROP_EXHAUSTED.clear();
+        HOLE_NUDGE.clear();
+        WAITING_FOR_SAFE_WAY.clear();
+        LAST_RESORT_HOLE.clear();
+        CANOPY_FEET_Y.clear();
+        OFF_LEAF_TICKS.clear();
+        SIDE_STEP_TARGET.clear();
+        SIDE_STEP_SET_TICK.clear();
+        SIDE_STEP_FIRST_TICK.clear();
+        SIDE_STEP_TRIED.clear();
+        CANOPY_DROP_EPOCH.clear();
+    }
 
     /**
      * Clear all per-bot state. Called when the bot is no longer on leaves.

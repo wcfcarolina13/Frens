@@ -230,4 +230,24 @@ class TreeStuckDropPolicyTest {
         assertFalse(src.contains("betterColumnBeside ? null : findNearbyTrunk"), "a kept column no longer stops the whole trunk strategy");
         assertTrue(src.indexOf("breakSpoilsHeldColumn(heldColumn,") > src.indexOf("findLeafTowardTrunk(world, bot.getBlockPos(), trunk, belowIsSafe)"));
     }
+
+    @Test
+    void theCanopyDropCountIsDroppedWhenTheBotLeavesOrTheWorldStops() throws Exception {
+        String frens = Files.readString(Paths.get("src/main/java/net/wcfcarolina13/Frens.java"));
+        int stopped = frens.indexOf("ServerLifecycleEvents.SERVER_STOPPED.register(");
+        int disconnect = frens.indexOf("ServerPlayConnectionEvents.DISCONNECT.register(");
+        int reset = frens.indexOf("TreeStuckEscapeService.resetSession();");
+        int forget = frens.indexOf("TreeStuckEscapeService.forgetBot(player.getUuid());");
+        assertTrue(reset > stopped && reset < disconnect, "world stop");
+        assertTrue(forget > disconnect, "bot leaves");
+        String escape = Files.readString(Paths.get("src/main/java/net/wcfcarolina13/GameAI/services/TreeStuckEscapeService.java"));
+        int forgetBody = escape.indexOf("public static void forgetBot(");
+        int resetBody = escape.indexOf("public static void resetSession(");
+        assertTrue(escape.indexOf("CANOPY_DROP_EPOCH.remove(botId);", forgetBody) > forgetBody);
+        assertTrue(escape.indexOf("CANOPY_DROP_EPOCH.clear();", resetBody) > resetBody);
+        int clearState = escape.indexOf("public static void clearState(");
+        int clearEnd = escape.indexOf("\n    }\n", clearState);
+        assertFalse(escape.substring(clearState, clearEnd).contains("CANOPY_DROP_EPOCH"),
+                "getting off a canopy keeps the count, or an in-flight plan would miss the drop");
+    }
 }
