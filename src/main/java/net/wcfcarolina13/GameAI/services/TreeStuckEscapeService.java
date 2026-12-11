@@ -298,6 +298,10 @@ public final class TreeStuckEscapeService {
             // block and it hops back (sandbox 2026-11-09, commander one block away on the canopy).
             TREE_STUCK_SINCE_TICK.put(botId, now);
             LAST_TREE_ESCAPE_ATTEMPT_TICK.remove(botId);
+            // The stuck clock restarts here, so the side-step cap does too: left set, it read as spent for
+            // about 10 s after the commander left, with no side step and no hold on the trunk dig, which
+            // could then break the kept column's leaf (review of the cap, 2026-12-11).
+            resetSideStepCap(botId);
             return false;
         }
         boolean lastResort = stuckDuration >= LAST_RESORT_TICKS;
@@ -611,6 +615,17 @@ public final class TreeStuckEscapeService {
     private record HoleNudge(BlockPos column, long since) {}
 
     /**
+     * Restart the overall side-step cap: with the stuck clock (commander on the same tree), and when the
+     * bot enters or leaves follow (escape only runs in follow, so a bot that left it on a canopy and
+     * resumed there kept a spent cap).
+     */
+    public static void resetSideStepCap(UUID botId) {
+        if (botId == null) return;
+        SIDE_STEP_FIRST_TICK.remove(botId);
+        SIDE_STEP_CAP_LOGGED.remove(botId);
+    }
+
+    /**
      * Forget a bot that left the server, the canopy-drop count included. A plan still in flight for
      * it is not committed (the live bot is gone), so the count has nothing left to guard.
      */
@@ -806,13 +821,15 @@ public final class TreeStuckEscapeService {
         CompletableFuture<String> future = MiningTool.mineBlock(bot, leafPos);
         LEAF_MINE_INFLIGHT.put(botId, future);
         future.whenComplete((result, error) -> {
-            LEAF_MINE_INFLIGHT.remove(botId, future);
+            // False after forgetBot/resetSession dropped it: then the cell is not marked tried for a state
+            // that is already gone.
+            boolean current = LEAF_MINE_INFLIGHT.remove(botId, future);
             if (error != null || (result != null && result.startsWith("\u26a0"))) {
                 // A refused break used to be silent: the trunk strategy repeated the same diagonal
                 // leaf four times while the 10 s clock ran out (sandbox 2026-11-09).
                 LOGGER.info("TreeStuck: {} leaf at {} not broken: {}", bot.getName().getString(),
                         leafPos.toShortString(), error != null ? error.toString() : result);
-                if (sideStepFeet != null) {
+                if (sideStepFeet != null && current) {
                     SIDE_STEP_TRIED.computeIfAbsent(botId, k -> ConcurrentHashMap.newKeySet()).add(sideStepFeet);
                 }
             }

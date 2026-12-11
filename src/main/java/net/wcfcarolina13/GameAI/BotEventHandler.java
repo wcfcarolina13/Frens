@@ -45,6 +45,7 @@ import net.wcfcarolina13.GameAI.services.SurvivalRecruitmentService;
 import net.wcfcarolina13.GameAI.services.CompanionOverheadDialogueService;
 import net.wcfcarolina13.GameAI.services.ElytraFlightService;
 import net.wcfcarolina13.GameAI.services.TreeStuckEscapeService;
+import net.wcfcarolina13.GameAI.services.TreeStuckDropPolicy;
 import net.wcfcarolina13.GameAI.services.BotLifecycleService;
 import net.wcfcarolina13.GameAI.services.BotRegistry;
 import net.wcfcarolina13.GameAI.services.RespawnHandlingTracker;
@@ -307,8 +308,15 @@ public class BotEventHandler {
 
     private static void setMode(ServerPlayerEntity bot, Mode mode) {
         BotCommandStateService.State state = stateFor(bot);
+        Mode previous = state != null ? state.mode : null;
         if (state != null) {
             state.mode = mode;
+        }
+        // Tree escape runs only in follow: entering or leaving it restarts the side-step cap, so a bot that
+        // left follow on a canopy and resumes there does not start with a spent cap. Not on FOLLOW -> FOLLOW:
+        // come and resume calls re-set it while following, and that must not keep the cap from running out.
+        if (bot != null && TreeStuckDropPolicy.followChangeResetsSideStepCap(previous == Mode.FOLLOW, mode == Mode.FOLLOW)) {
+            TreeStuckEscapeService.resetSideStepCap(bot.getUuid());
         }
         // Any mode change means an active command — break free from shelter if needed
         if (bot != null) {

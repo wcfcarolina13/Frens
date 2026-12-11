@@ -210,7 +210,8 @@ class TreeStuckDropPolicyTest {
         int start = src.indexOf("SIDE_STEP_FIRST_TICK.putIfAbsent(botId, now);");
         assertTrue(start > strategy3a && start < src.indexOf("startLeafMine(bot, inTheWay, target);"),
                 "the clock starts at the first step or leaf cleared for one");
-        assertTrue(src.indexOf("SIDE_STEP_FIRST_TICK.remove(botId);") > src.indexOf("public static void clearState("),
+        int clearState = src.indexOf("public static void clearState(");
+        assertTrue(src.indexOf("SIDE_STEP_FIRST_TICK.remove(botId);", clearState) > clearState,
                 "and resets once the bot is off the canopy");
     }
 
@@ -249,5 +250,79 @@ class TreeStuckDropPolicyTest {
         int clearEnd = escape.indexOf("\n    }\n", clearState);
         assertFalse(escape.substring(clearState, clearEnd).contains("CANOPY_DROP_EPOCH"),
                 "getting off a canopy keeps the count, or an in-flight plan would miss the drop");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T field(String name) throws Exception {
+        var f = TreeStuckEscapeService.class.getDeclaredField(name);
+        f.setAccessible(true);
+        return (T) f.get(null);
+    }
+
+    private static void spendCap(java.util.UUID id) throws Exception {
+        TreeStuckDropPolicyTest.<java.util.Map<java.util.UUID, Long>>field("SIDE_STEP_FIRST_TICK").put(id, 30L);
+        TreeStuckDropPolicyTest.<java.util.Set<java.util.UUID>>field("SIDE_STEP_CAP_LOGGED").add(id);
+    }
+
+    private static boolean capSet(java.util.UUID id) throws Exception {
+        return TreeStuckDropPolicyTest.<java.util.Map<java.util.UUID, Long>>field("SIDE_STEP_FIRST_TICK").containsKey(id)
+                || TreeStuckDropPolicyTest.<java.util.Set<java.util.UUID>>field("SIDE_STEP_CAP_LOGGED").contains(id);
+    }
+
+    @Test
+    void theResetPathsReallyClearTheSideStepCap() throws Exception {
+        var a = java.util.UUID.randomUUID();
+        var b = java.util.UUID.randomUUID();
+        spendCap(a);
+        spendCap(b);
+        TreeStuckEscapeService.resetSideStepCap(a);
+        assertFalse(capSet(a), "resetSideStepCap");
+        assertTrue(capSet(b), "only that bot");
+        TreeStuckEscapeService.forgetBot(b);
+        assertFalse(capSet(b), "forgetBot");
+        spendCap(a);
+        TreeStuckEscapeService.clearState(a);
+        assertFalse(capSet(a), "clearState (off the canopy)");
+        spendCap(a);
+        TreeStuckDropPolicyTest.<java.util.Map<java.util.UUID, Long>>field("CANOPY_DROP_EPOCH").put(a, 3L);
+        TreeStuckEscapeService.resetSession();
+        assertFalse(capSet(a), "resetSession");
+        assertEquals(0L, TreeStuckEscapeService.canopyDropEpoch(a));
+    }
+
+    @Test
+    void theCommanderOnTheSameTreeRestartsTheCapWithTheStuckClock() throws Exception {
+        String src = Files.readString(Paths.get("src/main/java/net/wcfcarolina13/GameAI/services/TreeStuckEscapeService.java"));
+        int branch = src.indexOf("if (commanderOnSameTree) {");
+        int end = src.indexOf("return false;", branch);
+        String body = src.substring(branch, end);
+        assertTrue(body.contains("TREE_STUCK_SINCE_TICK.put(botId, now);") && body.contains("resetSideStepCap(botId);"),
+                "a spent cap after the commander leaves would drop the hold on the trunk dig (2a315114 again)");
+    }
+
+    @Test
+    void enteringOrLeavingFollowRestartsTheCapButStayingInFollowDoesNot() throws Exception {
+        assertTrue(TreeStuckDropPolicy.followChangeResetsSideStepCap(false, true), "resumes follow");
+        assertTrue(TreeStuckDropPolicy.followChangeResetsSideStepCap(true, false), "leaves follow");
+        assertFalse(TreeStuckDropPolicy.followChangeResetsSideStepCap(true, true),
+                "come/resume calls re-set FOLLOW while following: the cap must still run out");
+        assertFalse(TreeStuckDropPolicy.followChangeResetsSideStepCap(false, false));
+
+        String handler = Files.readString(Paths.get("src/main/java/net/wcfcarolina13/GameAI/BotEventHandler.java"));
+        int setMode = handler.indexOf("private static void setMode(ServerPlayerEntity bot, Mode mode) {");
+        int next = handler.indexOf("private static Mode getMode(", setMode);
+        String body = handler.substring(setMode, next);
+        assertTrue(body.indexOf("Mode previous = state != null ? state.mode : null;") < body.indexOf("state.mode = mode;"),
+                "the old mode is read before it is overwritten");
+        assertTrue(body.contains("followChangeResetsSideStepCap(previous == Mode.FOLLOW, mode == Mode.FOLLOW)")
+                && body.contains("TreeStuckEscapeService.resetSideStepCap(bot.getUuid())"));
+        assertFalse(handler.replace(body, "").contains("state.mode = Mode.FOLLOW"), "no other way into follow");
+    }
+
+    @Test
+    void aLeafMineThatOutlivesAResetDoesNotMarkACellTried() throws Exception {
+        String src = Files.readString(Paths.get("src/main/java/net/wcfcarolina13/GameAI/services/TreeStuckEscapeService.java"));
+        assertTrue(src.contains("boolean current = LEAF_MINE_INFLIGHT.remove(botId, future);"));
+        assertTrue(src.contains("if (sideStepFeet != null && current) {"));
     }
 }

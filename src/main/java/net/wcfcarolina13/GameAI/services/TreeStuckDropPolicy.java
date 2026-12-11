@@ -160,6 +160,11 @@ public final class TreeStuckDropPolicy {
         return epochNow != epochAtRequest;
     }
 
+    /** Whether a mode change restarts the side-step cap: only entering or leaving follow. */
+    public static boolean followChangeResetsSideStepCap(boolean wasFollow, boolean isFollow) {
+        return wasFollow != isFollow;
+    }
+
     /** A cell on the way down a column, as the fall sees it. */
     public enum Cell {
         /** Air, or a plant the bot falls through (grass, a flower). */
