@@ -190,11 +190,17 @@ class TreeStuckDropPolicyTest {
 
     @Test
     void sideStepsHaveAnOverallTimeLimit() throws Exception {
-        assertTrue(TreeStuckDropPolicy.sideStepTimeLeft(null, 5_000L), "no side step yet");
-        assertTrue(TreeStuckDropPolicy.sideStepTimeLeft(1_000L, 1_000L + TreeStuckDropPolicy.SIDE_STEP_TOTAL_MAX_TICKS));
-        assertFalse(TreeStuckDropPolicy.sideStepTimeLeft(1_000L, 1_001L + TreeStuckDropPolicy.SIDE_STEP_TOTAL_MAX_TICKS));
-        assertTrue(TreeStuckDropPolicy.SIDE_STEP_TOTAL_MAX_TICKS >= 3 * TreeStuckDropPolicy.SIDE_STEP_MAX_TICKS,
-                "room for three steps");
+        long cap = TreeStuckDropPolicy.SIDE_STEP_TOTAL_MAX_TICKS;
+        // Stuck since tick 0: last resort at 200.
+        assertTrue(TreeStuckDropPolicy.sideStepTimeLeft(null, 200L, 5_000L), "no side step yet");
+        assertTrue(TreeStuckDropPolicy.sideStepTimeLeft(30L, 200L, 150L));
+        assertTrue(TreeStuckDropPolicy.sideStepTimeLeft(30L, 200L, 210L), "a safe step at 1.5 s leaves the costly step its time");
+        assertTrue(TreeStuckDropPolicy.sideStepTimeLeft(30L, 200L, 200L + cap));
+        assertFalse(TreeStuckDropPolicy.sideStepTimeLeft(30L, 200L, 201L + cap), "nothing after that");
+        assertTrue(TreeStuckDropPolicy.sideStepTimeLeft(250L, 200L, 250L + cap), "first step after the last resort");
+        assertFalse(TreeStuckDropPolicy.sideStepTimeLeft(250L, 200L, 251L + cap));
+        // Stuck clock far off (it never got near the last resort) still caps from the first step.
+        assertFalse(TreeStuckDropPolicy.sideStepTimeLeft(30L, 10_000L, 31L + cap));
 
         String src = Files.readString(Paths.get("src/main/java/net/wcfcarolina13/GameAI/services/TreeStuckEscapeService.java"));
         assertTrue(src.contains("if (arrived || leftCanopy || outOfTime ||"), "a step under way is given up when time runs out");

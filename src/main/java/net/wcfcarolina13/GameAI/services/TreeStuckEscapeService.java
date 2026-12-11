@@ -192,7 +192,7 @@ public final class TreeStuckEscapeService {
             long stepAge = now - SIDE_STEP_SET_TICK.getOrDefault(botId, now);
             boolean arrived = bot.isOnGround() && bot.getBlockPos().equals(sideStep);
             boolean leftCanopy = bot.isOnGround() && bot.getBlockY() < sideStep.getY() - 1;
-            boolean outOfTime = !TreeStuckDropPolicy.sideStepTimeLeft(SIDE_STEP_FIRST_TICK.get(botId), now);
+            boolean outOfTime = !sideStepTimeLeft(botId, now);
             if (arrived || leftCanopy || outOfTime || stepAge > TreeStuckDropPolicy.SIDE_STEP_MAX_TICKS) {
                 SIDE_STEP_TARGET.remove(botId);
                 SIDE_STEP_SET_TICK.remove(botId);
@@ -337,7 +337,7 @@ public final class TreeStuckEscapeService {
         int columnWorst = isLeaf(world, leafBelow) ? worstFallDown(world, leafBelow, SURVIVABLE_DROP_HEIGHT) : Integer.MAX_VALUE;
         TreeStuckDropPolicy.SideStep heldColumn = null;
         // Past the overall cap no more side steps, and none holds back the strategies below.
-        boolean sideStepTimeLeft = TreeStuckDropPolicy.sideStepTimeLeft(SIDE_STEP_FIRST_TICK.get(botId), now);
+        boolean sideStepTimeLeft = sideStepTimeLeft(botId, now);
         if (sideStepTimeLeft && !TreeStuckDropPolicy.isSafeDrop(columnWorst) && isLeaf(world, leafBelow)) {
             // ── Strategy 3a: step onto a leaf beside it whose column goes down by safer falls ──
             List<TreeStuckDropPolicy.SideStep> steps =
@@ -522,6 +522,11 @@ public final class TreeStuckEscapeService {
             }
         }
         return out;
+    }
+
+    private static boolean sideStepTimeLeft(UUID botId, long now) {
+        long lastResortTick = TREE_STUCK_SINCE_TICK.getOrDefault(botId, now) + LAST_RESORT_TICKS;
+        return TreeStuckDropPolicy.sideStepTimeLeft(SIDE_STEP_FIRST_TICK.get(botId), lastResortTick, now);
     }
 
     /** Feet and head each open or a leaf. */

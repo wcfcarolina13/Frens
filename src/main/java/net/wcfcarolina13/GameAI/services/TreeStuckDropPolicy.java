@@ -132,16 +132,24 @@ public final class TreeStuckDropPolicy {
     public static final int SIDE_STEP_MAX_TICKS = 60;
 
     /**
-     * Ticks from the first side step (or leaf cleared for one) on this canopy after which the escape
-     * takes no more: each step has {@link #SIDE_STEP_MAX_TICKS}, but arriving starts a new one and a
-     * cleared leaf is not counted, so nothing stopped it stepping on. 10 s, the same as the last
-     * resort, leaves room for three steps.
+     * Ticks the escape may keep side-stepping: each step has {@link #SIDE_STEP_MAX_TICKS}, but
+     * arriving starts a new one and a leaf cleared for a step is not timed, so nothing stopped it
+     * stepping on. Counted from the first step (or leaf cleared for one) on this canopy, and again
+     * from the last resort: a costly step is only allowed from then, and a cap that ran from a safe
+     * step at 1.5 s would close 30 ticks after it opened.
      */
     public static final int SIDE_STEP_TOTAL_MAX_TICKS = 200;
 
-    /** @param firstSideStepTick the tick of the first side step on this canopy, or {@code null} before one */
-    public static boolean sideStepTimeLeft(Long firstSideStepTick, long now) {
-        return firstSideStepTick == null || now - firstSideStepTick <= SIDE_STEP_TOTAL_MAX_TICKS;
+    /**
+     * @param firstSideStepTick the tick of the first side step on this canopy, or {@code null} before one
+     * @param lastResortTick the tick the stuck clock reaches the last resort
+     */
+    public static boolean sideStepTimeLeft(Long firstSideStepTick, long lastResortTick, long now) {
+        if (firstSideStepTick == null) {
+            return true;
+        }
+        long start = now >= lastResortTick ? Math.max(firstSideStepTick, lastResortTick) : firstSideStepTick;
+        return now - start <= SIDE_STEP_TOTAL_MAX_TICKS;
     }
 
     /**
