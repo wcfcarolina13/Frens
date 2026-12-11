@@ -91,6 +91,8 @@ public final class TreeStuckEscapeService {
     private static final ConcurrentHashMap<UUID, Long> SIDE_STEP_SET_TICK = new ConcurrentHashMap<>();
     /** Tick of the first side step, or leaf cleared for one, on this canopy (the overall cap). */
     private static final ConcurrentHashMap<UUID, Long> SIDE_STEP_FIRST_TICK = new ConcurrentHashMap<>();
+    /** Bots whose side-step cap ran out on this canopy and was logged. */
+    private static final Set<UUID> SIDE_STEP_CAP_LOGGED = ConcurrentHashMap.newKeySet();
     /** Cells this bot already failed to step onto while stuck on this canopy. */
     private static final ConcurrentHashMap<UUID, Set<BlockPos>> SIDE_STEP_TRIED = new ConcurrentHashMap<>();
     /**
@@ -339,6 +341,10 @@ public final class TreeStuckEscapeService {
         TreeStuckDropPolicy.SideStep heldColumn = null;
         // Past the overall cap no more side steps, and none holds back the strategies below.
         boolean sideStepTimeLeft = sideStepTimeLeft(botId, now);
+        if (!sideStepTimeLeft && SIDE_STEP_CAP_LOGGED.add(botId)) {
+            // Once per canopy: a cap reached between steps (leaves cleared for a step) is otherwise silent.
+            LOGGER.info("TreeStuck: {} out of time for side steps, no more on this canopy", bot.getName().getString());
+        }
         if (sideStepTimeLeft && !TreeStuckDropPolicy.isSafeDrop(columnWorst) && isLeaf(world, leafBelow)) {
             // ── Strategy 3a: step onto a leaf beside it whose column goes down by safer falls ──
             List<TreeStuckDropPolicy.SideStep> steps =
@@ -636,6 +642,7 @@ public final class TreeStuckEscapeService {
         SIDE_STEP_TARGET.clear();
         SIDE_STEP_SET_TICK.clear();
         SIDE_STEP_FIRST_TICK.clear();
+        SIDE_STEP_CAP_LOGGED.clear();
         SIDE_STEP_TRIED.clear();
         CANOPY_DROP_EPOCH.clear();
     }
@@ -655,6 +662,7 @@ public final class TreeStuckEscapeService {
         SIDE_STEP_TARGET.remove(botId);
         SIDE_STEP_SET_TICK.remove(botId);
         SIDE_STEP_FIRST_TICK.remove(botId);
+        SIDE_STEP_CAP_LOGGED.remove(botId);
         SIDE_STEP_TRIED.remove(botId);
         CANOPY_FEET_Y.remove(botId);
         OFF_LEAF_TICKS.remove(botId);
