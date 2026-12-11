@@ -121,6 +121,14 @@ public final class TreeStuckDropPolicy {
     /** Ticks the bot may take to step onto the chosen cell before it gives that cell up. */
     public static final int SIDE_STEP_MAX_TICKS = 60;
 
+    /**
+     * Whether a follow plan requested at canopy-drop count {@code epochAtRequest} was planned from
+     * the canopy the tree escape has since got the bot down from (the count moved on).
+     */
+    public static boolean planOutlivedCanopyDrop(long epochAtRequest, long epochNow) {
+        return epochNow != epochAtRequest;
+    }
+
     /** A cell on the way down a column, as the fall sees it. */
     public enum Cell {
         /** Air, or a plant the bot falls through (grass, a flower). */

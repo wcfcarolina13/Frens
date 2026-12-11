@@ -167,4 +167,24 @@ class TreeStuckDropPolicyTest {
         assertFalse(TreeStuckDropPolicy.fallsThrough(false, false, true, true, false), "a lily pad holds the bot up");
         assertFalse(TreeStuckDropPolicy.fallsThrough(false, true, true, false, false), "a pressure plate, a rail: not a plant");
     }
+
+    @Test
+    void aFollowPlanFromTheCanopyIsDroppedWhenTheBotGotDownWhileItWasPlanned() throws Exception {
+        assertFalse(TreeStuckDropPolicy.planOutlivedCanopyDrop(0, 0));
+        assertTrue(TreeStuckDropPolicy.planOutlivedCanopyDrop(0, 1));
+        assertTrue(TreeStuckDropPolicy.planOutlivedCanopyDrop(1, 3), "two drops while it was planned");
+
+        String src = Files.readString(Paths.get("src/main/java/net/wcfcarolina13/GameAI/services/FollowPlannerService.java"));
+        int first = src.indexOf("FOLLOW_WAYPOINTS.put(botId");
+        int second = src.indexOf("FOLLOW_WAYPOINTS.put(botId", first + 1);
+        assertTrue(first > 0 && second > 0 && src.indexOf("FOLLOW_WAYPOINTS.put(botId", second + 1) < 0, "two commit sites");
+        int check1 = src.indexOf("discardPlanFromCanopy(logger, liveBot, canopyEpoch)");
+        int check2 = src.indexOf("discardPlanFromCanopy(logger, liveBot, canopyEpoch)", check1 + 1);
+        assertTrue(check1 > 0 && check1 < first && check2 > first && check2 < second,
+                "each commit checks the canopy drop count before it puts the waypoints back");
+        String escape = Files.readString(Paths.get("src/main/java/net/wcfcarolina13/GameAI/services/TreeStuckEscapeService.java"));
+        int drop = escape.indexOf("private static void dropCanopyWaypoints(");
+        assertTrue(escape.indexOf("CANOPY_DROP_EPOCH.merge(", drop) < escape.indexOf("FOLLOW_WAYPOINTS.remove(", drop),
+                "the count moves on every drop, waypoints or none");
+    }
 }

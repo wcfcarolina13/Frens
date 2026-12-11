@@ -91,6 +91,11 @@ public final class TreeStuckEscapeService {
     private static final ConcurrentHashMap<UUID, Long> SIDE_STEP_SET_TICK = new ConcurrentHashMap<>();
     /** Cells this bot already failed to step onto while stuck on this canopy. */
     private static final ConcurrentHashMap<UUID, Set<BlockPos>> SIDE_STEP_TRIED = new ConcurrentHashMap<>();
+    /**
+     * Counts the canopy-path drops per bot. Never cleared with the rest of the state: a follow plan
+     * compares the value at request and at commit, and a reset would make two drops look like none.
+     */
+    private static final ConcurrentHashMap<UUID, Long> CANOPY_DROP_EPOCH = new ConcurrentHashMap<>();
     /** Horizontal scan radius for safe-drop search. */
     private static final int SAFE_DROP_SCAN_RADIUS = 3;
     /** Horizontal scan radius for trunk detection. */
@@ -528,6 +533,8 @@ public final class TreeStuckEscapeService {
      * trunk (sandbox 2026-11-09, 2 of 6 runs).
      */
     private static void dropCanopyWaypoints(ServerPlayerEntity bot) {
+        // A follow plan already in flight was planned from the canopy too: it checks this on commit.
+        CANOPY_DROP_EPOCH.merge(bot.getUuid(), 1L, Long::sum);
         if (FollowStateService.FOLLOW_WAYPOINTS.remove(bot.getUuid()) != null) {
             LOGGER.info("TreeStuck: {} off the canopy, dropping the follow path planned up there", bot.getName().getString());
         }
@@ -550,6 +557,11 @@ public final class TreeStuckEscapeService {
             return TreeStuckDropPolicy.Cell.OPEN;
         }
         return isSafeLanding(world, pos) ? TreeStuckDropPolicy.Cell.SAFE : TreeStuckDropPolicy.Cell.UNSAFE;
+    }
+
+    /** How many times the canopy path was dropped for this bot; see {@link FollowPlannerService}. */
+    public static long canopyDropEpoch(UUID botId) {
+        return CANOPY_DROP_EPOCH.getOrDefault(botId, 0L);
     }
 
     private static boolean isSafeLanding(ServerWorld world, BlockPos pos) {
