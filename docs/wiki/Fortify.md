@@ -94,7 +94,7 @@ The moat is not part of the normal build. Run **Fortify Moat** or `/bot fortify 
 
 It digs a ditch starting three blocks out from the wall, with a stone-lined inner wall two blocks out and a one-block strip of ground between that lining and the wall. The outer side is cleared up to 4 blocks above ground, removing trees and leaves, and the ditch is 2 blocks deep once the floor is laid. The moat stays dry.
 
-When the fren carries masonry blocks (stone bricks, cobblestone or cobbled deepslate), it digs out the natural ground for the cobblestone floor, the stone brick inner face and the inner lip first, then places them bottom-up once digging finishes. Re-running Fortify Moat leaves finished masonry lining in place and only fills open gaps. Without masonry blocks it digs the ditch and only fills already-open gaps. If gaps stay open, for example because it ran out of building blocks, the report says how many.
+Once the ditch is dug, if the fren carries masonry blocks (stone bricks, cobblestone or cobbled deepslate), it excavates only as many unlined lining cells as its masonry stock can cover (floor, then inner face, then inner lip) and places them bottom-up using masonry only. Re-running Fortify Moat leaves finished masonry lining in place and finishes the rest once you give it more masonry blocks. Without masonry blocks it digs the ditch and leaves the natural inner bank intact. If open lining gaps remain, the report says how many.
 
 The ditch isn't dug in front of the gate, so the ground there stays intact as the crossing. Move chests and anything else you want to keep off the moat line first.
 

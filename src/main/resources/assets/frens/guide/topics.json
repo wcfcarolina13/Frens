@@ -576,7 +576,7 @@
         "Finds villagers, beds and workstations within 64 blocks, draws an outline around them and builds 12 blocks outside it.",
         "The wall is one block thick and about three and a half blocks high, with a tower at each corner and a gate on the longest side.",
         "Builds only from its own inventory: stone bricks, cobblestone, stone, cobbled deepslate, andesite or dirt. Planks can't be used.",
-        "The moat is a separate step (Fortify Moat). With stone bricks or cobblestone in its pack it digs the ditch and lays a cobblestone floor and stone brick inner lining. Without masonry blocks it only digs the ditch and fills open gaps.",
+        "The moat is a separate step (Fortify Moat). With stone bricks, cobblestone or cobbled deepslate in its pack it digs the ditch and lays a cobblestone floor and stone brick inner lining for as many cells as it carries. Without masonry blocks it only digs the ditch.",
         "The finish report counts the wall, towers and gatehouse only. Below 85% it says Partial, and patch fills the gaps.",
         "Resume skips towers. Patch finishes them and fixes damage.",
         "dry_run: preview the layout with particles. status: per-side progress, missing blocks shown in red.",

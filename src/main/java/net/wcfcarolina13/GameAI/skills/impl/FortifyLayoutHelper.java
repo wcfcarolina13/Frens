@@ -42,6 +42,17 @@ final class FortifyLayoutHelper {
             Items.COBBLESTONE, Items.COBBLED_DEEPSLATE, Items.STONE_BRICKS, Items.STONE, Items.DIRT
     );
 
+    /**
+     * Masonry-only placement fallbacks for moat lining (matches {@link MoatLiningPolicy}).
+     * Never falls back to natural stone, andesite, or dirt, preventing infinite dig/replace churn.
+     */
+    static final List<Item> MOAT_FLOOR_MASONRY_FALLBACKS = List.of(
+            Items.COBBLESTONE, Items.COBBLED_DEEPSLATE, Items.STONE_BRICKS
+    );
+    static final List<Item> MOAT_WALL_MASONRY_FALLBACKS = List.of(
+            Items.STONE_BRICKS, Items.COBBLESTONE, Items.COBBLED_DEEPSLATE
+    );
+
     /** Union of the five fallback lists: every item a wall build or patch can place. */
     private static final Set<Item> PLACEABLE_BUILD_ITEMS;
     static {
@@ -89,6 +100,20 @@ final class FortifyLayoutHelper {
         list.add(Items.COBBLESTONE);
         list.add(Items.DIRT);
         return list;
+    }
+
+    /**
+     * Masonry-only candidates for moat lining block types ({@code MOAT_FLOOR},
+     * {@code MOAT_INNER_FACE}, {@code MOAT_OVERHANG}). Never includes stone, andesite, or dirt.
+     */
+    List<Item> buildMoatLiningCandidateList(WallBlockType type) {
+        if (type == WallBlockType.MOAT_FLOOR) {
+            return new ArrayList<>(MOAT_FLOOR_MASONRY_FALLBACKS);
+        }
+        if (type == WallBlockType.MOAT_INNER_FACE || type == WallBlockType.MOAT_OVERHANG) {
+            return new ArrayList<>(MOAT_WALL_MASONRY_FALLBACKS);
+        }
+        return List.of();
     }
 
     // ── Block satisfaction ────────────────────────────────────────

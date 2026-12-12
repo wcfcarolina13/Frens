@@ -1,12 +1,13 @@
 package net.wcfcarolina13.GameAI.skills.impl;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
 /**
  * Pure moat-lining rules for {@link FortifyVillageSkill}.
  * Kept free of {@code net.minecraft.*} types so unit tests can verify natural-terrain replacement,
- * masonry preservation, and idempotent re-runs directly.
+ * masonry-only placement candidates, budgeted excavation, and idempotent re-runs directly.
  */
 final class MoatLiningPolicy {
 
@@ -32,8 +33,29 @@ final class MoatLiningPolicy {
     );
 
     /**
+     * Masonry-only placement candidate order for {@code MOAT_FLOOR}.
+     * Every candidate must satisfy {@link #isMasonryLined(String)} so placement can never
+     * place natural stone/andesite/dirt that a subsequent moat run would dig back out.
+     */
+    static final List<String> MOAT_FLOOR_CANDIDATE_IDS = List.of(
+            "cobblestone",
+            "cobbled_deepslate",
+            "stone_bricks"
+    );
+
+    /**
+     * Masonry-only placement candidate order for {@code MOAT_INNER_FACE} and {@code MOAT_OVERHANG}.
+     * Every candidate must satisfy {@link #isMasonryLined(String)}.
+     */
+    static final List<String> MOAT_WALL_CANDIDATE_IDS = List.of(
+            "stone_bricks",
+            "cobblestone",
+            "cobbled_deepslate"
+    );
+
+    /**
      * Inventory item paths the moat placement fallbacks actually place as masonry lining
-     * (matches the masonry prefix of {@code STONE_BRICK_FALLBACKS} and {@code COBBLE_FALLBACKS}).
+     * (union of {@link #MOAT_FLOOR_CANDIDATE_IDS} and {@link #MOAT_WALL_CANDIDATE_IDS}).
      */
     private static final Set<String> PLACEABLE_MOAT_MASONRY_ITEMS = Set.of(
             "stone_bricks",
@@ -64,16 +86,52 @@ final class MoatLiningPolicy {
     }
 
     /**
-     * Whether a planned moat lining cell should be excavated during the moat dig phase before
-     * placement starts. Solid unlined cells (natural dirt/grass/stone) are queued only when the
-     * bot carries placeable masonry blocks so an empty-handed dig does not tear out the inner bank.
+     * Masonry-only candidate registry paths for the given moat lining type name.
+     * Returns an empty list for non-lining types.
+     */
+    static List<String> liningCandidateIds(String wallBlockTypeName) {
+        if (wallBlockTypeName == null) {
+            return List.of();
+        }
+        return switch (wallBlockTypeName) {
+            case "MOAT_FLOOR" -> MOAT_FLOOR_CANDIDATE_IDS;
+            case "MOAT_INNER_FACE", "MOAT_OVERHANG" -> MOAT_WALL_CANDIDATE_IDS;
+            default -> List.of();
+        };
+    }
+
+    /**
+     * Maximum number of solid unlined lining cells to excavate in Phase 2, budgeted by available
+     * masonry stock minus already-open unlined lining cells that will consume masonry first.
+     */
+    static int liningDigBudget(int masonryCount, int openUnlinedLiningCount) {
+        if (masonryCount <= 0) {
+            return 0;
+        }
+        int open = Math.max(0, openUnlinedLiningCount);
+        return Math.max(0, masonryCount - open);
+    }
+
+    /**
+     * Guard against moat lining overlapping or undercutting active wall/tower/gate blocks
+     * (including a cell directly beneath an active block at {@code pos.up()}) or colliding with
+     * permanent ditch dig targets.
+     */
+    static boolean isSafeLiningTarget(boolean inActiveWall, boolean aboveInActiveWall, boolean inPermanentDig) {
+        return !inActiveWall && !aboveInActiveWall && !inPermanentDig;
+    }
+
+    /**
+     * Whether a planned moat lining cell should be excavated during Phase 2 before placement starts.
+     * Solid unlined cells (natural dirt/grass/stone) are queued only when the bot carries placeable
+     * masonry blocks so an empty-handed dig does not tear out the inner bank.
      */
     static boolean needsLiningDig(boolean isLining, boolean open, boolean lined, boolean hasMasonryBlocks) {
         return isLining && !open && !lined && hasMasonryBlocks;
     }
 
     /**
-     * Whether a planned moat lining cell should be placed during the moat placement phase.
+     * Whether a planned moat lining cell should be placed during Phase 3.
      * Already-open cells (either freshly dug or natural gaps) need placement unless masonry-lined.
      */
     static boolean needsLiningPlace(boolean isLining, boolean open, boolean lined) {

@@ -2,6 +2,8 @@ package net.wcfcarolina13.GameAI.skills.impl;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class MoatLiningPolicyTest {
@@ -35,7 +37,48 @@ class MoatLiningPolicyTest {
         assertTrue(MoatLiningPolicy.isPlaceableMoatMasonry("cobbled_deepslate"));
         assertFalse(MoatLiningPolicy.isPlaceableMoatMasonry("dirt"));
         assertFalse(MoatLiningPolicy.isPlaceableMoatMasonry("stone"));
+        assertFalse(MoatLiningPolicy.isPlaceableMoatMasonry("andesite"));
         assertFalse(MoatLiningPolicy.isPlaceableMoatMasonry("oak_planks"));
+    }
+
+    @Test
+    void everyMoatLiningCandidateSatisfiesIsMasonryLinedAndExcludesNaturalFallbacks() {
+        for (String type : new String[] {"MOAT_FLOOR", "MOAT_INNER_FACE", "MOAT_OVERHANG"}) {
+            List<String> candidates = MoatLiningPolicy.liningCandidateIds(type);
+            assertFalse(candidates.isEmpty(), type + " must have masonry candidates");
+            for (String candidate : candidates) {
+                assertTrue(MoatLiningPolicy.isMasonryLined(candidate),
+                        type + " candidate " + candidate + " must satisfy isMasonryLined to prevent churn");
+                assertTrue(MoatLiningPolicy.isPlaceableMoatMasonry(candidate),
+                        type + " candidate " + candidate + " must be counted as placeable moat masonry");
+            }
+            assertFalse(candidates.contains("stone"), type + " must exclude natural stone");
+            assertFalse(candidates.contains("andesite"), type + " must exclude andesite");
+            assertFalse(candidates.contains("dirt"), type + " must exclude dirt");
+        }
+        assertTrue(MoatLiningPolicy.liningCandidateIds("WALL").isEmpty());
+        assertTrue(MoatLiningPolicy.liningCandidateIds(null).isEmpty());
+    }
+
+    @Test
+    void liningDigBudgetCapsExcavationToSpareMasonryStock() {
+        assertEquals(0, MoatLiningPolicy.liningDigBudget(0, 0));
+        assertEquals(1, MoatLiningPolicy.liningDigBudget(1, 0));
+        assertEquals(0, MoatLiningPolicy.liningDigBudget(1, 2));
+        assertEquals(15, MoatLiningPolicy.liningDigBudget(20, 5));
+        assertEquals(0, MoatLiningPolicy.liningDigBudget(-3, 0));
+        assertEquals(4, MoatLiningPolicy.liningDigBudget(4, -2));
+    }
+
+    @Test
+    void safeLiningTargetRejectsActiveWallUndercutAndPermanentDig() {
+        assertTrue(MoatLiningPolicy.isSafeLiningTarget(false, false, false));
+        assertFalse(MoatLiningPolicy.isSafeLiningTarget(true, false, false),
+                "cannot overlap active wall/tower/gate block");
+        assertFalse(MoatLiningPolicy.isSafeLiningTarget(false, true, false),
+                "cannot undercut active wall/tower/gate block at pos.up()");
+        assertFalse(MoatLiningPolicy.isSafeLiningTarget(false, false, true),
+                "cannot collide with permanent ditch dig cell");
     }
 
     @Test

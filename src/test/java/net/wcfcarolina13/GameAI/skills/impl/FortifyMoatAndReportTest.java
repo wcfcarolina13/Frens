@@ -107,20 +107,40 @@ class FortifyMoatAndReportTest {
     }
 
     @Test
-    void executeMoatDigsUnlinedLiningBeforePlacementAndGuardsActiveWalls() throws IOException {
+    void executeMoatDigsDitchBeforeBudgetedLiningAndUsesMasonryOnlyCandidates() throws IOException {
         String src = Files.readString(SKILL);
         int at = src.indexOf("public SkillExecutionResult executeMoat(");
         String body = src.substring(at, src.indexOf("\n    private SkillExecutionResult handleList(", at));
+
+        int ditchDoneReturn = body.indexOf("if (remainingDitchDig > 0)");
+        int liningDigQuery = body.indexOf("MoatLiningPolicy.liningDigBudget(");
+        assertTrue(ditchDoneReturn > 0 && liningDigQuery > ditchDoneReturn,
+                "Phase 1 ditch dig must finish and exit on remainingDitchDig > 0 before Phase 2 queues solid lining cells");
         assertTrue(body.contains("MoatLiningPolicy.needsLiningDig("),
                 "executeMoat must queue unlined solid lining cells via MoatLiningPolicy");
-        assertTrue(body.contains("activeWallPositions.contains(pos)"),
-                "executeMoat must never enqueue wall, tower, or gate pillar positions for moat digging");
-        assertTrue(body.contains("this.activeMoatLiningDigPositions = Set.of()"),
-                "executeMoat must clear activeMoatLiningDigPositions after digging and on exit");
+        assertTrue(body.contains("activeWallPositions.contains(pos)")
+                        && body.contains("activeWallPositions.contains(pos.up())"),
+                "executeMoat must guard against overlapping and undercutting active wall/tower/gate blocks");
+        assertTrue(body.contains("setActiveMoatLiningDigPositions(Set.of())"),
+                "executeMoat must clear activeMoatLiningDigPositions after Phase 2 and on exit");
 
         int bblAt = src.indexOf("private int buildBlockList(");
         String bblBody = src.substring(bblAt, src.indexOf("\n    }\n", bblAt));
         assertTrue(bblBody.contains("MoatLiningPolicy.shouldSkipPlacement("),
                 "buildBlockList must skip solid and already-masonry-lined cells");
+        assertTrue(bblBody.contains("buildMoatLiningCandidateList("),
+                "buildBlockList must use masonry-only candidates for moat lining types");
+
+        String helperSrc = Files.readString(LAYOUT_HELPER);
+        int floorConst = helperSrc.indexOf("MOAT_FLOOR_MASONRY_FALLBACKS");
+        String masonryBlock = helperSrc.substring(floorConst, helperSrc.indexOf("PLACEABLE_BUILD_ITEMS", floorConst));
+        assertFalse(masonryBlock.contains("Items.STONE,") || masonryBlock.contains("Items.STONE)")
+                        || masonryBlock.contains("Items.ANDESITE") || masonryBlock.contains("Items.DIRT"),
+                "moat masonry fallback lists must exclude stone, andesite, and dirt");
+
+        int pdpAt = src.indexOf("private Set<BlockPos> plannedDigPositions()");
+        String pdpBody = src.substring(pdpAt, src.indexOf("\n    }\n", pdpAt));
+        assertFalse(pdpBody.contains("new HashSet"),
+                "plannedDigPositions() must return the cached combined set instead of allocating per call");
     }
 }

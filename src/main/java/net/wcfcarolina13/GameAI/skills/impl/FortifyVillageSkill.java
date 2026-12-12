@@ -484,7 +484,7 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         // or overwrite walls, corner towers, or gatehouse pillars (even at sharp hull corners).
         Set<BlockPos> activeWallPositions = new HashSet<>();
         Set<BlockPos> permanentDigPositions = new HashSet<>();
-        List<ProceduralWallBlock> allDigBlocks = new ArrayList<>();
+        List<ProceduralWallBlock> ditchDigBlocks = new ArrayList<>();
         Set<BlockPos> wallPositions = new HashSet<>();
         for (ProceduralWallBlock b : layout.allBlocks()) {
             if (isActiveFortifyBlock(b)) {
@@ -499,52 +499,24 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         for (ProceduralWallBlock b : layout.allBlocks()) {
             if ((b.type() == WallBlockType.MOAT_DIG || b.type() == WallBlockType.EXTERIOR_CLEAR)
                     && !activeWallPositions.contains(b.worldPos())) {
-                allDigBlocks.add(b);
+                ditchDigBlocks.add(b);
             }
         }
 
-        // Filter out already-air dig blocks, densify MOAT_DIG diagonals, filter again.
-        allDigBlocks.removeIf(b -> world.getBlockState(b.worldPos()).isAir());
-        allDigBlocks = densifyMoatDigTargets(allDigBlocks, wallPositions);
-        allDigBlocks.removeIf(b -> world.getBlockState(b.worldPos()).isAir());
-
-        // Enqueue unlined solid lining cells (MOAT_FLOOR, MOAT_INNER_FACE, MOAT_OVERHANG) for
-        // excavation BEFORE any placement starts when the bot carries placeable masonry blocks.
-        // Digging all lining cells first avoids FortifyMiningPolicy refusal on dirt/stone fallbacks
-        // and VillageStructureProtectionService self-blocking next to freshly placed stone bricks.
-        boolean hasMasonryBlocks = countMoatMasonryBlocks(bot) > 0;
-        Set<BlockPos> liningDigPosSet = new HashSet<>();
-        List<ProceduralWallBlock> liningDigBlocks = new ArrayList<>();
-        for (ProceduralWallBlock b : layout.allBlocks()) {
-            boolean isLining = isMoatLiningType(b.type());
-            if (!isLining) {
-                continue;
-            }
-            BlockPos pos = b.worldPos();
-            if (activeWallPositions.contains(pos) || permanentDigPositions.contains(pos)) {
-                continue;
-            }
-            BlockState now = world.getBlockState(pos);
-            boolean open = now.isAir() || now.isReplaceable();
-            boolean lined = isMasonryLinedState(now);
-            if (MoatLiningPolicy.needsLiningDig(isLining, open, lined, hasMasonryBlocks)
-                    && liningDigPosSet.add(pos.toImmutable())) {
-                liningDigBlocks.add(b);
-            }
-        }
-        allDigBlocks.addAll(liningDigBlocks);
-        this.activeMoatLiningDigPositions = liningDigPosSet.isEmpty()
-                ? Set.of()
-                : Collections.unmodifiableSet(liningDigPosSet);
-        this.scaffoldKeepView = null;
+        // ── Phase 1: Ditch dig only (MOAT_DIG + EXTERIOR_CLEAR) ─────────
+        // Keep the natural +2 inner bank untouched until the ditch itself finishes cleanly.
+        setActiveMoatLiningDigPositions(Set.of());
+        ditchDigBlocks.removeIf(b -> world.getBlockState(b.worldPos()).isAir());
+        ditchDigBlocks = densifyMoatDigTargets(ditchDigBlocks, wallPositions);
+        ditchDigBlocks.removeIf(b -> world.getBlockState(b.worldPos()).isAir());
 
         int totalDug = 0;
-        int remainingAfterDig = 0;
-        if (!allDigBlocks.isEmpty()) {
-            showOverhead(bot, "Digging moat (" + allDigBlocks.size() + " blocks)...");
+        int remainingDitchDig = 0;
+        if (!ditchDigBlocks.isEmpty()) {
+            showOverhead(bot, "Digging moat (" + ditchDigBlocks.size() + " blocks)...");
 
             Set<Long> moatWalkBlockedColumns = new HashSet<>();
-            for (ProceduralWallBlock block : allDigBlocks) {
+            for (ProceduralWallBlock block : ditchDigBlocks) {
                 BlockPos pos = block.worldPos();
                 moatWalkBlockedColumns.add(packXZ(pos.getX(), pos.getZ()));
             }
@@ -556,38 +528,181 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
                     source,
                     bot,
                     world,
-                    allDigBlocks,
+                    ditchDigBlocks,
                     referenceSurfaceY,
                     surfaceProfile,
                     path
             );
-            totalDug = moatDigResult.dugCount();
-            remainingAfterDig = countRemainingDigTargets(bot, world, allDigBlocks);
-            LOGGER.info("[Fortify] Moat dig phase complete: {} blocks cleared, {} remaining",
-                    totalDug, remainingAfterDig);
+            totalDug += moatDigResult.dugCount();
+            remainingDitchDig = countRemainingDigTargets(bot, world, ditchDigBlocks);
+            LOGGER.info("[Fortify] Moat Phase 1 (ditch dig) complete: {} blocks cleared, {} remaining",
+                    totalDug, remainingDitchDig);
 
             if (SkillManager.shouldAbortSkill(bot)) {
                 ChatUtils.sendChatMessages(source, "§e[Fortify] Moat aborted after dig phase. " + totalDug + " blocks cleared.");
                 return SkillExecutionResult.success("Moat aborted after dig phase. " + totalDug + " blocks cleared.");
             }
         } else {
-            ChatUtils.sendChatMessages(source, "§a[Fortify] No moat blocks to dig, moat already clear.");
+            ChatUtils.sendChatMessages(source, "§a[Fortify] No moat ditch blocks to dig, ditch already clear.");
         }
 
-        // Dig phase finished: stop exposing lining cells as dig targets so placed masonry is
-        // protected by FortifyMiningPolicy and scaffoldKeepBlocks during placement and teardown.
-        this.activeMoatLiningDigPositions = Set.of();
-        this.scaffoldKeepView = null;
+        // If Phase 1 left ditch cells undug, stop before Phase 2 so the natural +2 bank stays intact.
+        if (remainingDitchDig > 0) {
+            ChatUtils.sendSystemMessage(source, "§e[Fortify] Skipping moat lining until ditch dig finishes ("
+                    + remainingDitchDig + " blocks still need digging).");
+            FortificationPersistenceService.setMoatComplete(server, worldKey, effectiveWallName, false);
+            String partialSummary = String.format("Moat partially complete for '%s'. %d blocks dug, %d remaining, 0 blocks placed.",
+                    effectiveWallName, totalDug, remainingDitchDig);
+            ChatUtils.sendChatMessages(source, "§e[Fortify] " + partialSummary);
+            showOverhead(bot, "Moat partial: " + remainingDitchDig + " left");
+            return SkillExecutionResult.success(partialSummary);
+        }
 
-        // Place moat structural blocks: MOAT_FLOOR, MOAT_INNER_FACE, MOAT_OVERHANG
-        List<ProceduralWallBlock> moatPlaceBlocks = new ArrayList<>();
+        // ── Phase 2: Budgeted lining dig (only after ditch dig is 100% clear) ──
+        // Excavate at most (masonryCount - openUnlinedLiningCount) solid unlined lining cells BEFORE
+        // placing any masonry, avoiding FortifyMiningPolicy refusal and VillageStructureProtectionService
+        // self-blocking next to freshly placed stone bricks, and never stripping more bank than we can line.
+        int masonryCount = countMoatMasonryBlocks(bot);
+        int openUnlinedLiningCount = 0;
+        Set<BlockPos> seenLiningPositions = new HashSet<>();
+        Map<Integer, List<ProceduralWallBlock>> solidUnlinedByEdge = new HashMap<>();
         for (ProceduralWallBlock b : layout.allBlocks()) {
             boolean isLining = isMoatLiningType(b.type());
             if (!isLining) {
                 continue;
             }
             BlockPos pos = b.worldPos();
-            if (activeWallPositions.contains(pos) || permanentDigPositions.contains(pos)) {
+            if (!MoatLiningPolicy.isSafeLiningTarget(
+                    activeWallPositions.contains(pos),
+                    activeWallPositions.contains(pos.up()),
+                    permanentDigPositions.contains(pos))) {
+                continue;
+            }
+            if (!seenLiningPositions.add(pos.toImmutable())) {
+                continue;
+            }
+            BlockState now = world.getBlockState(pos);
+            boolean open = now.isAir() || now.isReplaceable();
+            boolean lined = isMasonryLinedState(now);
+            if (MoatLiningPolicy.needsLiningPlace(isLining, open, lined)) {
+                openUnlinedLiningCount++;
+            } else if (MoatLiningPolicy.needsLiningDig(isLining, open, lined, masonryCount > 0)) {
+                solidUnlinedByEdge.computeIfAbsent(b.edgeIndex(), k -> new ArrayList<>()).add(b);
+            }
+        }
+
+        int digBudget = MoatLiningPolicy.liningDigBudget(masonryCount, openUnlinedLiningCount);
+        List<ProceduralWallBlock> liningDigBlocks = new ArrayList<>();
+        Set<BlockPos> liningDigPosSet = new HashSet<>();
+        if (digBudget > 0 && !solidUnlinedByEdge.isEmpty()) {
+            // Order nearest edge first, and within each edge bottom-up:
+            // MOAT_FLOOR (0) -> MOAT_INNER_FACE (1) -> MOAT_OVERHANG (6), then Y ascending, then alongEdge.
+            Set<Integer> liningDigEdgesDone = new HashSet<>();
+            for (int ei = 0; ei < layout.edges().size(); ei++) {
+                if (!solidUnlinedByEdge.containsKey(ei)) {
+                    liningDigEdgesDone.add(ei);
+                }
+            }
+            int digEdge;
+            while (liningDigBlocks.size() < digBudget
+                    && (digEdge = layoutHelper.pickNearestRemainingEdge(bot, layout, liningDigEdgesDone)) >= 0) {
+                liningDigEdgesDone.add(digEdge);
+                List<ProceduralWallBlock> candidates = solidUnlinedByEdge.get(digEdge);
+                WallEdge edge = layout.edges().get(digEdge);
+                candidates.sort(Comparator
+                        .comparingInt((ProceduralWallBlock b) -> placePriority(b.type()))
+                        .thenComparingInt(b -> b.worldPos().getY())
+                        .thenComparingDouble(b -> alongEdge(edge, b.worldPos())));
+                for (ProceduralWallBlock b : candidates) {
+                    if (liningDigBlocks.size() >= digBudget) {
+                        break;
+                    }
+                    if (liningDigPosSet.add(b.worldPos().toImmutable())) {
+                        liningDigBlocks.add(b);
+                    }
+                }
+            }
+            if (liningDigBlocks.size() < digBudget) {
+                List<ProceduralWallBlock> unassignedDig = new ArrayList<>();
+                for (Map.Entry<Integer, List<ProceduralWallBlock>> e : solidUnlinedByEdge.entrySet()) {
+                    if (e.getKey() < 0 || e.getKey() >= layout.edges().size()) {
+                        unassignedDig.addAll(e.getValue());
+                    }
+                }
+                unassignedDig.sort(Comparator
+                        .comparingInt((ProceduralWallBlock b) -> placePriority(b.type()))
+                        .thenComparingInt(b -> b.worldPos().getY())
+                        .thenComparingDouble(b -> bot.squaredDistanceTo(Vec3d.ofCenter(b.worldPos()))));
+                for (ProceduralWallBlock b : unassignedDig) {
+                    if (liningDigBlocks.size() >= digBudget) {
+                        break;
+                    }
+                    if (liningDigPosSet.add(b.worldPos().toImmutable())) {
+                        liningDigBlocks.add(b);
+                    }
+                }
+            }
+        }
+
+        if (!liningDigBlocks.isEmpty()) {
+            setActiveMoatLiningDigPositions(liningDigPosSet);
+            showOverhead(bot, "Excavating moat lining (" + liningDigBlocks.size() + " blocks)...");
+
+            Set<Long> liningWalkBlockedColumns = new HashSet<>();
+            for (BlockPos pos : permanentDigPositions) {
+                liningWalkBlockedColumns.add(packXZ(pos.getX(), pos.getZ()));
+            }
+            for (ProceduralWallBlock block : liningDigBlocks) {
+                BlockPos pos = block.worldPos();
+                liningWalkBlockedColumns.add(packXZ(pos.getX(), pos.getZ()));
+            }
+            List<BlockPos> liningPath = buildPerimeterPath(
+                    layout, world, surfaceProfile, MOAT_WALK_OFFSET, 0, liningWalkBlockedColumns);
+            MoatDigResult liningDigResult = digMoatSimplePerimeterWalk(
+                    source,
+                    bot,
+                    world,
+                    liningDigBlocks,
+                    referenceSurfaceY,
+                    surfaceProfile,
+                    liningPath
+            );
+            int liningDug = liningDigResult.dugCount();
+            totalDug += liningDug;
+            int remainingLiningDig = countRemainingDigTargets(bot, world, liningDigBlocks);
+            LOGGER.info("[Fortify] Moat Phase 2 (lining dig) complete: {} blocks cleared, {} remaining",
+                    liningDug, remainingLiningDig);
+
+            // Clear lining dig positions right after Phase 2 so Phase 3 placed masonry is protected
+            // by FortifyMiningPolicy and scaffoldKeepBlocks during placement and teardown.
+            setActiveMoatLiningDigPositions(Set.of());
+
+            if (SkillManager.shouldAbortSkill(bot)) {
+                ChatUtils.sendChatMessages(source, "§e[Fortify] Moat aborted after lining dig phase. " + totalDug + " blocks cleared.");
+                return SkillExecutionResult.success("Moat aborted after lining dig phase. " + totalDug + " blocks cleared.");
+            }
+        } else {
+            setActiveMoatLiningDigPositions(Set.of());
+        }
+
+        // ── Phase 3: Masonry-only placement into all open unlined lining cells ──
+        // Runs even if a few Phase 2 lining dig cells were unreachable so every cell that WAS
+        // cleared gets lined in the same run.
+        List<ProceduralWallBlock> moatPlaceBlocks = new ArrayList<>();
+        Set<BlockPos> seenPlacePositions = new HashSet<>();
+        for (ProceduralWallBlock b : layout.allBlocks()) {
+            boolean isLining = isMoatLiningType(b.type());
+            if (!isLining) {
+                continue;
+            }
+            BlockPos pos = b.worldPos();
+            if (!MoatLiningPolicy.isSafeLiningTarget(
+                    activeWallPositions.contains(pos),
+                    activeWallPositions.contains(pos.up()),
+                    permanentDigPositions.contains(pos))) {
+                continue;
+            }
+            if (!seenPlacePositions.add(pos.toImmutable())) {
                 continue;
             }
             BlockState now = world.getBlockState(pos);
@@ -599,18 +714,16 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         }
 
         int totalPlaced = 0;
-        if (remainingAfterDig > 0) {
-            ChatUtils.sendSystemMessage(source, "§e[Fortify] Skipping moat structure placement until dig cleanup finishes ("
-                + remainingAfterDig + " blocks still need digging).");
-        } else if (!moatPlaceBlocks.isEmpty()) {
-            // Resource check before placement
-            if (countBuildingBlocks(bot) == 0) {
-                ChatUtils.sendChatMessages(source, "§c[Fortify] Out of building blocks for moat structures. "
-                        + totalDug + " blocks dug, " + moatPlaceBlocks.size() + " structural blocks still needed.");
-                return SkillExecutionResult.success("Moat dig done (" + totalDug + ") but out of blocks for placement.");
+        if (!moatPlaceBlocks.isEmpty()) {
+            // Resource check before placement: only masonry blocks can line the moat
+            if (countMoatMasonryBlocks(bot) == 0) {
+                ChatUtils.sendChatMessages(source, "§c[Fortify] Out of masonry blocks for moat lining. "
+                        + totalDug + " blocks dug, " + moatPlaceBlocks.size() + " lining blocks still needed.");
+                FortificationPersistenceService.setMoatComplete(server, worldKey, effectiveWallName, true);
+                return SkillExecutionResult.success("Moat dig done (" + totalDug + ") but out of masonry blocks for placement.");
             }
 
-            showOverhead(bot, "Placing moat structures (" + moatPlaceBlocks.size() + " blocks)...");
+            showOverhead(bot, "Placing moat lining (" + moatPlaceBlocks.size() + " blocks)...");
             // One edge at a time, nearest edge first: walk to the start of the edge's moat run, then
             // work along it. buildBlockList only reaches blocks within 20 blocks of the bot, so a
             // single pass over the whole perimeter placed only the stretch the bot stood next to.
@@ -627,7 +740,7 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
             int moatEdge;
             while ((moatEdge = layoutHelper.pickNearestRemainingEdge(bot, layout, moatEdgesDone)) >= 0) {
                 moatEdgesDone.add(moatEdge);
-                if (SkillManager.shouldAbortSkill(bot) || countBuildingBlocks(bot) == 0) {
+                if (SkillManager.shouldAbortSkill(bot) || countMoatMasonryBlocks(bot) == 0) {
                     break;
                 }
                 List<ProceduralWallBlock> edgeMoat = moatByEdge.get(moatEdge);
@@ -636,21 +749,21 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
                 navigateToEdgeApproach(source, bot, world, edge, surfaceProfile, edgeMoat.get(0).worldPos());
                 totalPlaced += buildBlockList(source, bot, world, edgeMoat);
             }
-            // Moat blocks with no edge (towers, gatehouse bridge) last, nearest first.
+            // Moat blocks with no edge last, nearest first.
             List<ProceduralWallBlock> unassigned = new ArrayList<>();
             for (Map.Entry<Integer, List<ProceduralWallBlock>> e : moatByEdge.entrySet()) {
                 if (e.getKey() < 0 || e.getKey() >= layout.edges().size()) {
                     unassigned.addAll(e.getValue());
                 }
             }
-            if (!unassigned.isEmpty() && !SkillManager.shouldAbortSkill(bot) && countBuildingBlocks(bot) > 0) {
+            if (!unassigned.isEmpty() && !SkillManager.shouldAbortSkill(bot) && countMoatMasonryBlocks(bot) > 0) {
                 unassigned.sort(Comparator.comparingDouble(b -> bot.squaredDistanceTo(Vec3d.ofCenter(b.worldPos()))));
                 totalPlaced += buildBlockList(source, bot, world, unassigned);
             }
-            LOGGER.info("[Fortify] Moat placement phase complete: {} blocks placed", totalPlaced);
+            LOGGER.info("[Fortify] Moat Phase 3 (placement) complete: {} blocks placed", totalPlaced);
         }
 
-        // Lining cells still open after placement (ran out of blocks or unreachable).
+        // Lining cells still open after placement (ran out of masonry blocks or unreachable).
         int liningGaps = 0;
         for (ProceduralWallBlock b : moatPlaceBlocks) {
             BlockState now = world.getBlockState(b.worldPos());
@@ -659,29 +772,19 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
                 liningGaps++;
             }
         }
-        boolean moatComplete = remainingAfterDig == 0;
-        FortificationPersistenceService.setMoatComplete(server, worldKey, effectiveWallName, moatComplete);
+        FortificationPersistenceService.setMoatComplete(server, worldKey, effectiveWallName, true);
 
-        String summary;
-        if (moatComplete) {
-            summary = liningGaps == 0
+        String summary = liningGaps == 0
                 ? String.format("Moat complete for '%s'. %d blocks dug, %d blocks placed.",
                     effectiveWallName, totalDug, totalPlaced)
-                : String.format("Moat dug for '%s'. %d blocks dug, %d blocks placed, %d lining gaps still open (run it again with building blocks).",
+                : String.format("Moat dug for '%s'. %d blocks dug, %d blocks placed, %d lining gaps still open (run it again with masonry blocks).",
                     effectiveWallName, totalDug, totalPlaced, liningGaps);
-            ChatUtils.sendChatMessages(source, "§a[Fortify] " + summary);
-            showOverhead(bot, "Moat done!");
-        } else {
-            summary = String.format("Moat partially complete for '%s'. %d blocks dug, %d remaining, %d blocks placed.",
-                effectiveWallName, totalDug, remainingAfterDig, totalPlaced);
-            ChatUtils.sendChatMessages(source, "§e[Fortify] " + summary);
-            showOverhead(bot, "Moat partial: " + remainingAfterDig + " left");
-        }
+        ChatUtils.sendChatMessages(source, "§a[Fortify] " + summary);
+        showOverhead(bot, "Moat done!");
         return SkillExecutionResult.success(summary);
 
         } finally {
-            this.activeMoatLiningDigPositions = Set.of();
-            this.scaffoldKeepView = null;
+            setActiveMoatLiningDigPositions(Set.of());
             try {
                 ScaffoldService.teardownTrackedScaffolds(bot,
                         scaffoldKeepBlocks(bot, world, "tracked-scaffold-teardown"));
@@ -3859,7 +3962,8 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         int blockListStuck = 0;
         for (ProceduralWallBlock block : placeBlocks) {
             if (SkillManager.shouldAbortSkill(bot)) break;
-            if (countBuildingBlocks(bot) == 0) break;
+            boolean isLining = isMoatLiningType(block.type());
+            if (isLining ? countMoatMasonryBlocks(bot) == 0 : countBuildingBlocks(bot) == 0) break;
 
             BlockState current = world.getBlockState(block.worldPos());
             boolean open = current.isAir() || current.isReplaceable();
@@ -3891,7 +3995,12 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
                 continue;
             }
 
-            BotActions.PlaceResult placed = tryPlaceBlock(bot, world, block.worldPos(), block.state());
+            // Moat lining uses masonry-only candidates (never stone/andesite/dirt) so placed blocks
+            // satisfy MoatLiningPolicy.isMasonryLined and never churn on subsequent runs.
+            BotActions.PlaceResult placed = isLining
+                    ? tryPlaceBlockWithCandidates(bot, world, block.worldPos(), block.state(),
+                            layoutHelper.buildMoatLiningCandidateList(block.type()))
+                    : tryPlaceBlock(bot, world, block.worldPos(), block.state());
             if (placed.success()) {
                 totalPlaced++;
                 consecutiveFails = 0;
@@ -3909,6 +4018,14 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
     @Override
     public BotActions.PlaceResult tryPlaceBlock(ServerPlayerEntity bot, ServerWorld world,
                                                   BlockPos pos, BlockState targetState) {
+        Item targetItem = targetState.getBlock().asItem();
+        return tryPlaceBlockWithCandidates(bot, world, pos, targetState,
+                layoutHelper.buildCandidateList(targetItem));
+    }
+
+    private BotActions.PlaceResult tryPlaceBlockWithCandidates(ServerPlayerEntity bot, ServerWorld world,
+                                                                BlockPos pos, BlockState targetState,
+                                                                List<Item> candidates) {
         BlockState current = world.getBlockState(pos);
         if (current.equals(targetState)) {
             return new BotActions.PlaceResult(true, null);
@@ -3918,9 +4035,6 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         if (targetState.isAir()) {
             return new BotActions.PlaceResult(true, null);
         }
-
-        Item targetItem = targetState.getBlock().asItem();
-        List<Item> candidates = layoutHelper.buildCandidateList(targetItem);
 
         boolean hasAny = false;
         for (Item candidate : candidates) {
@@ -4220,21 +4334,37 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
     private Map<BlockPos, ProceduralWallBlock> plannedMiningByPos = Map.of();
     private Set<BlockPos> plannedDigPositions = Set.of();
     private Set<BlockPos> activeMoatLiningDigPositions = Set.of();
+    private Set<BlockPos> combinedPlannedDigPositions = Set.of();
     private Set<BlockPos> scaffoldKeepView;
     private ServerWorld scaffoldKeepWorld;
     private final Set<BlockPos> loggedMiningRefusals = new HashSet<>();
 
+    private void setActiveMoatLiningDigPositions(Set<BlockPos> positions) {
+        this.activeMoatLiningDigPositions = (positions == null || positions.isEmpty())
+                ? Set.of()
+                : Collections.unmodifiableSet(new HashSet<>(positions));
+        rebuildCombinedPlannedDigPositions();
+        this.scaffoldKeepView = null;
+    }
+
+    private void rebuildCombinedPlannedDigPositions() {
+        if (activeMoatLiningDigPositions.isEmpty()) {
+            this.combinedPlannedDigPositions = plannedDigPositions;
+            return;
+        }
+        if (plannedDigPositions.isEmpty()) {
+            this.combinedPlannedDigPositions = activeMoatLiningDigPositions;
+            return;
+        }
+        Set<BlockPos> combined = new HashSet<>(plannedDigPositions.size() + activeMoatLiningDigPositions.size());
+        combined.addAll(plannedDigPositions);
+        combined.addAll(activeMoatLiningDigPositions);
+        this.combinedPlannedDigPositions = Collections.unmodifiableSet(combined);
+    }
+
     private Set<BlockPos> plannedDigPositions() {
         plannedStructureByPos();
-        if (currentLayout == null) {
-            return Set.of();
-        }
-        if (activeMoatLiningDigPositions.isEmpty()) {
-            return plannedDigPositions;
-        }
-        Set<BlockPos> combined = new HashSet<>(plannedDigPositions);
-        combined.addAll(activeMoatLiningDigPositions);
-        return combined;
+        return currentLayout == null ? Set.of() : combinedPlannedDigPositions;
     }
 
     private Map<BlockPos, ProceduralWallBlock> plannedMiningByPos() {
@@ -4264,6 +4394,7 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
             plannedStructureByPos = map;
             plannedMiningByPos = miningMap;
             plannedDigPositions = Collections.unmodifiableSet(digPositions);
+            rebuildCombinedPlannedDigPositions();
             scaffoldKeepView = null;
             loggedMiningRefusals.clear();
             plannedStructureLayout = layout;
