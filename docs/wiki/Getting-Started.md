@@ -4,16 +4,49 @@ This page takes you from a fresh install to a fren working for you. No AI model 
 
 ## 1. Install
 
-You need:
+### Before you start
 
-- Minecraft Java **1.21.11**
-- [Fabric Loader](https://fabricmc.net/) 0.17.3 or newer
+- **Minecraft Java Edition 1.21.11** (not Bedrock)
+- [Fabric Loader](https://fabricmc.net/) `0.17.3` or newer
 - [Fabric API](https://modrinth.com/mod/fabric-api)
-- Java 21 or newer (the Minecraft launcher's bundled Java is fine)
+- **Java 21 or newer** (bundled with the official Minecraft Launcher and the Modrinth App)
+- **No AI model or Ollama is needed** to install or play
+- [Carpet](https://modrinth.com/mod/carpet) is optional (recommended alongside Frens, not required)
 
-Put the Frens jar and Fabric API in your `mods/` folder.
+Pick **one** install method below.
 
-[Carpet](https://modrinth.com/mod/carpet) is optional. It's recommended alongside Frens, but frens work without it.
+### Option A: Modrinth App (easiest, Windows and Mac)
+
+Recommended if you have not installed Minecraft mods before.
+
+1. Download and install the [Modrinth App](https://modrinth.com/app) for Windows or Mac, then sign in with your Minecraft (Microsoft) account.
+2. Search for **Frens** inside the app and click **Install** (pick Minecraft **1.21.11** and Fabric if asked). Modrinth App downloads Minecraft 1.21.11, Fabric Loader, and Fabric API (a required dependency) automatically.
+3. Click **Play**.
+
+### Option B: Official Minecraft Launcher on Windows
+
+1. Launch Minecraft Java **1.21.11** once to the main menu, then close both the game and the Minecraft Launcher.
+2. Download and run the [Fabric Installer](https://fabricmc.net/use/installer/) (**Windows `.exe`**, no separate Java install needed). Pick Minecraft Version **1.21.11** and the latest Loader (`0.17.3` or newer), keep **Create profile** checked, and click **Install**.
+3. Download [Frens](https://modrinth.com/mod/mcfrens) and [Fabric API](https://modrinth.com/mod/fabric-api) from Modrinth, picking the **1.21.11** Fabric `.jar` files. Do **not** unzip or double-click them.
+4. Press `Win + R`, type `%appdata%\.minecraft`, and press Enter. Open the `mods` folder (create a folder named `mods` if it is not there) and drop both `.jar` files inside.
+5. Reopen the Minecraft Launcher, pick the `fabric-loader-1.21.11` profile next to Play, and click **Play**.
+
+### Option C: Official Minecraft Launcher on Mac (macOS)
+
+> **Tip:** Option A (Modrinth App) is much easier on Mac, because the official Fabric installer is a `.jar` file that needs Java installed separately on macOS.
+
+1. Launch Minecraft Java **1.21.11** once to the main menu, then close both the game and the launcher.
+2. If macOS says no Java runtime is installed when opening `.jar` files, install Java 21 (for example from [Adoptium](https://adoptium.net/)).
+3. Download and run the [Fabric Universal Installer (`.jar`)](https://fabricmc.net/use/installer/). If macOS Gatekeeper blocks it, right-click the file and choose **Open**, or allow it in **System Settings -> Privacy & Security**. Pick Minecraft **1.21.11** and the latest Loader (`0.17.3` or newer), keep **Create profile** checked, and click **Install**.
+4. Download [Frens](https://modrinth.com/mod/mcfrens) and [Fabric API](https://modrinth.com/mod/fabric-api) for **1.21.11** (`.jar` files, do not unzip them).
+5. Open **Finder**, choose **Go -> Go to Folder...** (or press `Cmd + Shift + G`), paste `~/Library/Application Support/minecraft`, and press Return. Open the `mods` folder (create a folder named `mods` if it is missing) and drag both `.jar` files inside.
+6. Reopen the Minecraft Launcher, select the `fabric-loader-1.21.11` profile, and click **Play**.
+
+### Common snags
+
+- **Java Edition only:** Frens does not work on Minecraft Bedrock (console, mobile, or Windows Bedrock).
+- **Check the version and leave `.jar` files alone:** Make sure both `.jar` files are for Fabric **1.21.11**, and never unzip them.
+- **Do not install alongside `AI-Player`:** Frens is a fork of the original `AI-Player` mod and conflicts with it. Remove `AI-Player` from your `mods` folder before playing.
 
 ## 2. Pick a world mode
 
@@ -50,7 +83,7 @@ You can rebind all of these in Minecraft's Controls screen. The full list is on 
 
 ## 5. Give it a job
 
-Open the fren's inventory and action screen with `/bot open Jake`. Most jobs are buttons in the Actions menu. The same jobs are also available as commands:
+Right-click the fren (when not holding food) or run `/bot open Jake` to open its inventory and action screen. Most jobs are buttons in the Actions menu. The same jobs are also available as commands:
 
 ```
 /bot follow Jake               follow you
