@@ -56,6 +56,11 @@ public final class BotSkinNetworkManager {
             player.sendMessage(net.minecraft.text.Text.literal("§c" + SkinChangePolicy.DENY_MESSAGE), false);
             return;
         }
+        if (!operator && !SurvivalRecruitmentService.isAdminPermissionAllowed(player, "open_skin_chooser")) {
+            BotAccessGate.warnDenied(player, alias, "skin", "SKIN_PERMISSION_OFF");
+            player.sendMessage(net.minecraft.text.Text.literal("§c" + AdminTabAccessPolicy.SKIN_DENIED_MESSAGE), false);
+            return;
+        }
 
         // Find the online bot.
         ServerPlayerEntity bot = null;

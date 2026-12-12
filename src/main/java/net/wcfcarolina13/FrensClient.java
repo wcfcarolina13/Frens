@@ -1163,6 +1163,7 @@ public class FrensClient implements ClientModInitializer {
             pendingRemoteRoster = null;
             pendingRemoteRosterParent = null;
             remoteRosterAliases = java.util.List.of();
+            net.wcfcarolina13.GraphicalUserInterface.BotPlayerInventoryScreen.clearAdminPermissionsCache();
         });
         // Push this client's personal voice-category mute mask on join so the server can skip
         // muted categories per recipient instead of muting them for everyone.

@@ -31,24 +31,16 @@ public class AdminPlayerSettingsScreen extends Screen {
     private static final double SCROLL_STEP = 18.0;
     private static final long TOOLTIP_DELAY_MS = 1700L;
 
-    /** Permissions that cannot be toggled OFF when editing your own access. */
-    private static final List<String> SELF_LOCK_KEYS = List.of("open_bot_controls");
+    /** Permissions that cannot be toggled OFF when editing your own access (operators always bypass). */
+    private static final List<String> SELF_LOCK_KEYS = List.of();
 
     private static final List<PermissionDef> PERMISSIONS = List.of(
-            new PermissionDef("open_bot_controls", "Open Bot Controls",
-                "Lets this player open the Bot Controls panel to change spawn mode and per-bot settings. Your own access cannot be turned off here."),
             new PermissionDef("open_spells", "Open Spells",
                 "Lets this player open the companion spell menu when the normal in-game spell requirements are met."),
             new PermissionDef("open_skin_chooser", "Open Skin Chooser",
                 "Lets this player open the skin chooser and change companion appearance, subject to skin policy rules."),
             new PermissionDef("gameplay_tips", "Toggle Gameplay Tips",
                 "Lets this player turn gameplay tip popups on or off for their own client experience."),
-            new PermissionDef("idle_hobbies_anywhere", "Toggle Idle Hobbies Anywhere",
-                "Lets this player allow passive idle hobbies even when the bot is away from home/base areas."),
-            new PermissionDef("baritone_pathfinder", "Toggle Unified Pathfinder",
-                "Lets this player switch between the unified pathfinder (the default) and the Baritone-style fallback."),
-            new PermissionDef("follow_teleport", "Toggle Follow Teleport",
-                "Lets this player enable or disable the wolf-style follow teleport for their companion in the Bot Controls panel."),
             new PermissionDef("post_task_return", "Post-Task Return",
                 "After finishing or being stopped from an assigned task underground, the bot fast-travels to the nearest bed, base, or commander. Hunger cost applies."),
             new PermissionDef("skin_policy_custom", "Allow Custom URL Skins",
@@ -59,8 +51,6 @@ public class AdminPlayerSettingsScreen extends Screen {
                     "Lets this player use operator learning-mode controls that record demonstration traces for bot tuning and future ML/LLM roadmap work. See Guide > Learning Mode / Roadmap."),
             new PermissionDef("recruit_manage", "Manage Recruitment",
                 "Lets this player view and change recruitment / questing-mode state for this world and companion flow."),
-            new PermissionDef("rescue_manage", "Manage Autonomous Rescue Policy",
-                "Lets this player manage the server-wide autonomous rescue policy. Operators still control whether the toggle is visible and usable in the admin menu."),
             new PermissionDef("recruit_reset", "Reset Recruitment",
                 "Lets this player reset recruitment progress for testing. This affects world and companion progression, not just local UI state."),
             new PermissionDef("village_anchor", "Manage Village Anchor",
@@ -105,6 +95,12 @@ public class AdminPlayerSettingsScreen extends Screen {
 
     @Override
     protected void init() {
+        if (!net.wcfcarolina13.ui.ClientAdminCheck.isLikelyAdmin()) {
+            if (this.client != null) {
+                this.client.setScreen(parent);
+            }
+            return;
+        }
         super.init();
         BotPlayerInventoryScreen.requestAdminPermissionsSnapshot(botAlias);
     }

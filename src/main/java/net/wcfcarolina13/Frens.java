@@ -693,6 +693,8 @@ public class Frens implements ModInitializer {
                             if (!net.wcfcarolina13.network.BotAccessGate.isServerAdmin(player)) {
                                 net.wcfcarolina13.ChatUtils.ChatUtils.sendSystemMessage(player.getCommandSource(),
                                         "Lock mode is for operators and the world host.");
+                                net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
+                                        new net.wcfcarolina13.network.LockModeStatePayload(false));
                                 return;
                             }
                             boolean active = payload.active();

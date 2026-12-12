@@ -49,6 +49,12 @@ public class AdminWorldSettingsScreen extends Screen {
 
     @Override
     protected void init() {
+        if (!net.wcfcarolina13.ui.ClientAdminCheck.isLikelyAdmin()) {
+            if (this.client != null) {
+                this.client.setScreen(this.parent);
+            }
+            return;
+        }
         super.init();
         INSTANCE = this;
 

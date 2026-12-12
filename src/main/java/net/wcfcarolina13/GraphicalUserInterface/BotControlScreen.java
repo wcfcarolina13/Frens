@@ -245,6 +245,12 @@ public class BotControlScreen extends Screen {
 
     @Override
     protected void init() {
+        if (!net.wcfcarolina13.ui.ClientAdminCheck.isLikelyAdmin()) {
+            if (this.client != null) {
+                this.client.setScreen(parent);
+            }
+            return;
+        }
         if (selectedAlias != null && !settingWidgets.isEmpty()) {
             captureCurrentWidgets();
         }
@@ -1486,7 +1492,8 @@ public class BotControlScreen extends Screen {
             }
             if (permissionsActionRect.contains(mx, my)) {
                 aliasDropdown.setSelectedOption(aliasDropdown.getSelectedOption());
-                if (this.client != null && selectedAlias != null && !selectedAlias.isBlank()) {
+                if (this.client != null && net.wcfcarolina13.ui.ClientAdminCheck.isLikelyAdmin()
+                        && selectedAlias != null && !selectedAlias.isBlank()) {
                     this.client.setScreen(new AdminPlayerSettingsScreen(this, selectedAlias));
                 }
                 return true;
@@ -1501,7 +1508,8 @@ public class BotControlScreen extends Screen {
             return true;
         }
         if (permissionsActionRect != null && permissionsActionRect.contains(mx, my)) {
-            if (this.client != null && selectedAlias != null && !selectedAlias.isBlank()) {
+            if (this.client != null && net.wcfcarolina13.ui.ClientAdminCheck.isLikelyAdmin()
+                    && selectedAlias != null && !selectedAlias.isBlank()) {
                 this.client.setScreen(new AdminPlayerSettingsScreen(this, selectedAlias));
             }
             return true;

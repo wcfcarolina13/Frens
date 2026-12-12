@@ -89,14 +89,10 @@ public final class BotGuideScreen extends Screen {
         // Position search field to the right of the "Guide" label, with room for Admin button
         int labelEndX = 12 + this.textRenderer.getWidth("\uD83D\uDCD8 Guide") + 8;
         int searchX = labelEndX + 4;
-        boolean showAdmin;
-        if (parent instanceof BotPlayerInventoryScreen inv) {
-            showAdmin = inv.canShowAdminTab();
-        } else {
-            // Opened via ] hotkey — always show Admin button.
-            // Content within the Admin tab is filtered by permissions.
-            showAdmin = true;
-        }
+        boolean hasInvParent = parent instanceof BotPlayerInventoryScreen;
+        boolean parentCanShowAdmin = hasInvParent && ((BotPlayerInventoryScreen) parent).canShowAdminTab();
+        boolean showAdmin = net.wcfcarolina13.network.AdminTabAccessPolicy.showGuideAdminButton(
+                hasInvParent, parentCanShowAdmin, net.wcfcarolina13.ui.ClientAdminCheck.isLikelyAdmin());
         // "AI setup" always sits left of the optional Admin button (its width + a 4 px gap).
         int rightPad = (showAdmin ? 62 : 8) + AI_SETUP_BTN_W + 4;
         int searchW = Math.max(100, this.width - searchX - rightPad);

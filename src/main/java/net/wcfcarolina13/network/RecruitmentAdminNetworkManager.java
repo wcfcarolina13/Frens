@@ -1,6 +1,7 @@
 package net.wcfcarolina13.network;
 
 import com.google.gson.Gson;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -49,6 +50,16 @@ public final class RecruitmentAdminNetworkManager {
 
         ServerPlayNetworking.registerGlobalReceiver(RecruitmentAdminActionPayload.ID, (payload, context) ->
                 context.server().execute(() -> handle(context.server(), context.player(), payload))
+        );
+
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                server.execute(() -> {
+                    ServerPlayerEntity joined = handler != null ? handler.getPlayer() : null;
+                    if (joined == null || joined.isRemoved() || (joined instanceof createFakePlayer)) {
+                        return;
+                    }
+                    sendPermissionsSnapshot(server, joined, "*");
+                })
         );
     }
 
@@ -129,8 +140,9 @@ public final class RecruitmentAdminNetworkManager {
         }
 
         String permissionKey = permissionKeyForAction(action);
-        if (permissionKey != null && !permissionKey.isBlank()
-                && !SurvivalRecruitmentService.isAdminPermissionAllowed(player, permissionKey)) {
+        if (!BotAccessGate.isServerAdmin(player)
+                && (permissionKey == null || permissionKey.isBlank()
+                    || !SurvivalRecruitmentService.isAdminPermissionAllowed(player, permissionKey))) {
             ServerPlayNetworking.send(player, new RecruitmentAdminStatusPayload(botAlias,
                     "Not authorized for action '" + action + "'."));
             return;
@@ -405,12 +417,20 @@ public final class RecruitmentAdminNetworkManager {
         if (server == null || player == null || player.isRemoved()) {
             return;
         }
+        if (!ServerPlayNetworking.canSend(player, RecruitmentAdminPermissionsPayload.ID)) {
+            return;
+        }
+        boolean isAdmin = BotAccessGate.isServerAdmin(player);
+        Map<String, Map<String, Boolean>> overrides = AdminTabAccessPolicy.filterUserOverridesForRecipient(
+                isAdmin, player.getUuidAsString(), SurvivalRecruitmentService.getAdminPermissionUserOverrides(server));
+        Map<String, String> knownUsers = AdminTabAccessPolicy.filterKnownUsersForRecipient(
+                isAdmin, SurvivalRecruitmentService.collectKnownPermissionUsers(server));
         PermissionsSnapshotData data = new PermissionsSnapshotData(
                 // Field name kept for the client parser: it means "may use admin controls" (op or host).
-                BotAccessGate.isServerAdmin(player),
+                isAdmin,
                 SurvivalRecruitmentService.getAdminPermissionGlobals(server),
-                SurvivalRecruitmentService.getAdminPermissionUserOverrides(server),
-                SurvivalRecruitmentService.collectKnownPermissionUsers(server),
+                overrides,
+                knownUsers,
                 SurvivalRecruitmentService.isAutonomousRescuesEnabled(server),
                 computeOwnedSunsetSelfSufficientState(server, player.getUuid())
         );

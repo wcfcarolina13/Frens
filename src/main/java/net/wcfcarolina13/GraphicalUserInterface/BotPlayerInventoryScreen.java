@@ -189,6 +189,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
     private static final Gson GSON = new Gson();
     private static final Type ADMIN_PERMISSIONS_CACHE_TYPE = new TypeToken<AdminPermissionsCache>() {}.getType();
     private static final Map<String, AdminPermissionsCache> ADMIN_PERMISSIONS_BY_ALIAS = new HashMap<>();
+    private static AdminPermissionsCache latestAdminPermissions = null;
 
     private static boolean adminPreviewAsNonAdmin = false;
 
@@ -393,14 +394,23 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
 
             synchronized (ADMIN_PERMISSIONS_BY_ALIAS) {
                 ADMIN_PERMISSIONS_BY_ALIAS.put(aliasKey, cache);
+                latestAdminPermissions = cache;
             }
         } catch (Exception ignored) {
             // Ignore malformed payloads; next server sync can refresh this cache.
         }
     }
 
+    public static void clearAdminPermissionsCache() {
+        synchronized (ADMIN_PERMISSIONS_BY_ALIAS) {
+            ADMIN_PERMISSIONS_BY_ALIAS.clear();
+            latestAdminPermissions = null;
+        }
+        adminPreviewAsNonAdmin = false;
+    }
+
     public static Map<String, Boolean> getDefaultAdminPermissionGlobalsSnapshot() {
-        return new HashMap<>(DEFAULT_ADMIN_PERMISSION_GLOBALS);
+        return new HashMap<>(net.wcfcarolina13.network.AdminTabAccessPolicy.DEFAULT_PERMISSION_GLOBALS);
     }
 
     public static Map<String, Boolean> getAdminPermissionGlobalsSnapshot(String botAlias) {
@@ -551,6 +561,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
         SKILL_DESCENT,
         SKILL_LEAF_LITTER,
         OPEN_BOT_CONTROLS,
+        OPEN_COMPANIONS_ROSTER,
         OPEN_PLAYER_SETTINGS,
         OPEN_WORLD_SETTINGS,
         ADMIN_PREVIEW_NON_ADMIN,
@@ -731,6 +742,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
             private static final List<TopicEntry> ADMIN_TOPIC_ENTRIES = List.of(
                 TopicEntry.adminHeader("🧭 Controls"),
                 new TopicEntry("Bot Controls >", TopicCategory.ADMIN, TopicAction.OPEN_BOT_CONTROLS, false, 0, null),
+                new TopicEntry("Companions >", TopicCategory.ADMIN, TopicAction.OPEN_COMPANIONS_ROSTER, false, 0, null),
                 new TopicEntry("Player Permissions >", TopicCategory.ADMIN, TopicAction.OPEN_PLAYER_SETTINGS, false, 0, null),
                 new TopicEntry("World Settings >", TopicCategory.ADMIN, TopicAction.OPEN_WORLD_SETTINGS, false, 0, null),
                 new TopicEntry("Preview as Non-Admin", TopicCategory.ADMIN, TopicAction.ADMIN_PREVIEW_NON_ADMIN, true, 0, null),
@@ -836,7 +848,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
             if (pendingAdminTab) {
                 pendingAdminTab = false;
                 topicsExpanded = true;
-                overlayCategory = TopicCategory.ADMIN;
+                overlayCategory = isAdminTabEnabled() ? TopicCategory.ADMIN : TopicCategory.SKILL;
                 guideRemoteOpen = true;
                 guideRemoteFullAccess = false; // Assume restricted until S2C confirms otherwise
                 // Restore cursor position saved by BotGuideScreen (setScreen centres it).
@@ -4149,6 +4161,12 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
             if (isAdminHeaderEntry(entry)) {
                 return java.util.List.of(entry.label != null ? entry.label : "Admin", "Category section");
             }
+            if (entry.action == TopicAction.OPEN_COMPANIONS_ROSTER) {
+                return java.util.List.of(
+                        "Companions",
+                        "View your companions in this world."
+                );
+            }
             if (entry.action == TopicAction.OPEN_PLAYER_SETTINGS) {
                 return java.util.List.of(
                         "Player Permissions",
@@ -5060,7 +5078,8 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
             }
             if (entry.label != null && !entry.label.isBlank()) {
                 net.wcfcarolina13.FrensClient.appendDialogue(botAlias,
-                        "You (Admin): " + entry.label);
+                        net.wcfcarolina13.network.AdminTabAccessPolicy.dialogueEchoPrefix(
+                                isAdminUser(), adminPreviewAsNonAdmin) + entry.label);
             }
 
             if (entry.action != null) {
@@ -5138,6 +5157,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
             case SPELL_ANVIL -> openBotAnvil();
             case OPEN_GUIDE -> openGuideMenu();
             case OPEN_BOT_CONTROLS -> openBotControls();
+            case OPEN_COMPANIONS_ROSTER -> openCompanionsRoster();
             case OPEN_PLAYER_SETTINGS -> openAdminPlayerSettings();
             case OPEN_WORLD_SETTINGS -> openAdminWorldSettings();
             case ADMIN_PREVIEW_NON_ADMIN -> toggleAdminPreviewAsNonAdmin();
@@ -5368,17 +5388,8 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
         }
 
         boolean isAdmin = isAdminUser();
-        if (entry.action == TopicAction.OPEN_PLAYER_SETTINGS
-                || entry.action == TopicAction.OPEN_WORLD_SETTINGS
-                || entry.action == TopicAction.ADMIN_PREVIEW_NON_ADMIN) {
-            return isAdmin;
-        }
-
-        if (isAdmin && !adminPreviewAsNonAdmin) {
-            return true;
-        }
-
-        return adminPermissionAllowedForEntry(entry, isAdmin && adminPreviewAsNonAdmin);
+        boolean preview = isAdmin && adminPreviewAsNonAdmin;
+        return isAdminEntryAllowed(entry, isAdmin, preview);
     }
 
     private boolean isAdminTabEnabled() {
@@ -5908,25 +5919,6 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
         };
     }
 
-    private static final Map<String, Boolean> DEFAULT_ADMIN_PERMISSION_GLOBALS = Map.ofEntries(
-            Map.entry("open_bot_controls", true),
-            Map.entry("open_spells", true),
-            Map.entry("open_skin_chooser", true),
-            Map.entry("gameplay_tips", true),
-            Map.entry("idle_hobbies_anywhere", true),
-            Map.entry("baritone_pathfinder", true),
-            Map.entry("lock_blocks_mode", true),
-            Map.entry("preserve_expensive_gear", true),
-            Map.entry("skin_policy_custom", false),
-            Map.entry("wizard_tome", false),
-            Map.entry("learning_manage", false),
-            Map.entry("recruit_manage", false),
-            Map.entry("rescue_manage", false),
-            Map.entry("recruit_reset", false),
-            Map.entry("village_anchor", false),
-            Map.entry("stage_debug", false)
-    );
-
     private static String normalizedAliasKey(String alias) {
         return alias == null ? "" : alias.trim().toLowerCase(Locale.ROOT);
     }
@@ -5963,12 +5955,17 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
         if (entry.action != null) {
             return switch (entry.action) {
                 case OPEN_BOT_CONTROLS -> "open_bot_controls";
+                case OPEN_COMPANIONS_ROSTER -> "open_companions_roster";
+                case OPEN_PLAYER_SETTINGS -> "open_player_settings";
+                case OPEN_WORLD_SETTINGS -> "open_world_settings";
+                case ADMIN_PREVIEW_NON_ADMIN -> "admin_preview_non_admin";
                 case OPEN_SPELLS -> "open_spells";
                 case OPEN_SKIN_CHOOSER -> "open_skin_chooser";
                 case GAMEPLAY_TIPS -> "gameplay_tips";
                 case IDLE_HOBBIES_ANYWHERE -> "idle_hobbies_anywhere";
                 case UNIFIED_PATHFINDER -> "baritone_pathfinder"; // permission key kept from 1.1.240
-                case AUTONOMOUS_RESCUES -> "rescue_manage";
+                case BOTS_LOG_OFF_CANT_SLEEP -> "bots_log_off_cant_sleep";
+                case AUTONOMOUS_RESCUES -> "autonomous_rescues";
                 case OWNED_SUNSET_SS -> "recruit_manage";
                 case LOCK_BLOCKS_MODE -> "lock_blocks_mode";
                 case PRESERVE_EXPENSIVE_GEAR -> "preserve_expensive_gear";
@@ -5995,34 +5992,44 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
     private AdminPermissionsCache currentAdminPermissions() {
         String key = normalizedAliasKey(botAlias);
         synchronized (ADMIN_PERMISSIONS_BY_ALIAS) {
-            return ADMIN_PERMISSIONS_BY_ALIAS.get(key);
+            AdminPermissionsCache exact = ADMIN_PERMISSIONS_BY_ALIAS.get(key);
+            return exact != null ? exact : latestAdminPermissions;
         }
     }
 
-    private boolean adminPermissionAllowedForEntry(TopicEntry entry, boolean previewAsNonAdmin) {
-        String permissionKey = permissionKeyForAdminEntry(entry);
-        if (permissionKey == null || permissionKey.isBlank()) {
+    private boolean isPersonalAlwaysAllowedAdminEntry(TopicEntry entry) {
+        return entry != null
+                && (entry.action == TopicAction.PRESERVE_EXPENSIVE_GEAR
+                || entry.action == TopicAction.AUTO_ACCEPT_PRECIOUS_FOODS);
+    }
+
+    private boolean isAdminEntryAllowed(TopicEntry entry, boolean isAdmin, boolean preview) {
+        if (entry == null || entry.category != TopicCategory.ADMIN || isAdminHeaderEntry(entry)) {
             return false;
         }
-
-        boolean fallback = DEFAULT_ADMIN_PERMISSION_GLOBALS.getOrDefault(permissionKey, false);
+        if (entry.action == TopicAction.OPEN_COMPANIONS_ROSTER) {
+            return net.wcfcarolina13.network.AdminTabAccessPolicy.showCompanionsShortcut(isAdmin, preview);
+        }
+        if (entry.action == TopicAction.OPEN_PLAYER_SETTINGS
+                || entry.action == TopicAction.OPEN_WORLD_SETTINGS
+                || entry.action == TopicAction.ADMIN_PREVIEW_NON_ADMIN) {
+            return isAdmin;
+        }
+        String permissionKey = permissionKeyForAdminEntry(entry);
         AdminPermissionsCache cache = currentAdminPermissions();
-        if (cache == null) {
-            return fallback;
+        Map<String, Boolean> globals = cache != null ? cache.globalDefaults : null;
+        Map<String, Boolean> selfOverrides = null;
+        if (!preview && cache != null && cache.userOverrides != null
+                && this.client != null && this.client.player != null) {
+            selfOverrides = cache.userOverrides.get(normalizeUuidKey(this.client.player.getUuidAsString()));
         }
-
-        boolean allowed = cache.globalDefaults != null
-                ? cache.globalDefaults.getOrDefault(permissionKey, fallback)
-                : fallback;
-
-        if (!previewAsNonAdmin && this.client != null && this.client.player != null && cache.userOverrides != null) {
-            String uuid = normalizeUuidKey(this.client.player.getUuidAsString());
-            Map<String, Boolean> userMap = cache.userOverrides.get(uuid);
-            if (userMap != null && userMap.containsKey(permissionKey)) {
-                return Boolean.TRUE.equals(userMap.get(permissionKey));
-            }
-        }
-        return allowed;
+        return net.wcfcarolina13.network.AdminTabAccessPolicy.isEntryAllowed(
+                permissionKey,
+                isAdmin,
+                preview,
+                isPersonalAlwaysAllowedAdminEntry(entry),
+                globals,
+                selfOverrides);
     }
 
     /** The server's {@code questingModeEnabled} flag as this client last received it (SharedConfig sync). */
@@ -6052,19 +6059,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
                 continue;
             }
 
-            boolean show;
-            if (entry.action == TopicAction.OPEN_PLAYER_SETTINGS
-                    || entry.action == TopicAction.OPEN_WORLD_SETTINGS
-                    || entry.action == TopicAction.ADMIN_PREVIEW_NON_ADMIN
-                    || entry.action == TopicAction.AUTONOMOUS_RESCUES) {
-                show = isAdmin;
-            } else if (isAdmin && !preview) {
-                show = true;
-            } else {
-                show = adminPermissionAllowedForEntry(entry, preview);
-            }
-
-            if (!show) {
+            if (!isAdminEntryAllowed(entry, isAdmin, preview)) {
                 continue;
             }
 
@@ -6553,11 +6548,15 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
     }
 
     private void toggleIdleHobbiesAnywhere() {
-        if (Frens.CONFIG == null) {
+        if (Frens.CONFIG == null || !isAdminUser()) {
             return;
         }
         Frens.CONFIG.setIdleHobbiesAnywhereEnabled(!Frens.CONFIG.isIdleHobbiesAnywhereEnabled());
         Frens.CONFIG.save();
+        if (Frens.CONFIG.isRemoteAuthoritative()) {
+            net.wcfcarolina13.network.configNetworkManager.sendSaveConfigPacket(
+                    net.wcfcarolina13.network.ConfigJsonUtil.configToJson());
+        }
     }
 
     /** ON = unified (the 1.1.261 default), OFF = Baritone. A saved classic pick shows OFF. */
@@ -6568,7 +6567,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
 
     /** Unified goes to Baritone, Baritone or classic goes to unified. Classic only through the command. */
     private void toggleUnifiedPathfinder() {
-        if (Frens.CONFIG == null) return;
+        if (Frens.CONFIG == null || !isAdminUser()) return;
         net.wcfcarolina13.PathFinding.PathFinderChoice next =
                 Frens.CONFIG.getPathfinderChoice() == net.wcfcarolina13.PathFinding.PathFinderChoice.UNIFIED
                         ? net.wcfcarolina13.PathFinding.PathFinderChoice.BARITONE
@@ -6590,7 +6589,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
     }
 
     private void toggleBotsLogOffWhenCantSleep() {
-        if (Frens.CONFIG == null) return;
+        if (Frens.CONFIG == null || !isAdminUser()) return;
         Frens.CONFIG.setBotsLogOffWhenCantSleepEnabled(!Frens.CONFIG.isBotsLogOffWhenCantSleepEnabled());
         Frens.CONFIG.save();
         if (Frens.CONFIG.isRemoteAuthoritative()) {
@@ -6605,6 +6604,9 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
     }
 
     private void toggleLockBlocksMode() {
+        if (!isAdminUser()) {
+            return;
+        }
         boolean newState = !net.wcfcarolina13.GraphicalUserInterface.BotControlScreen.isLockModeActive();
         net.wcfcarolina13.GraphicalUserInterface.BotControlScreen.setLockModeActive(newState);
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
@@ -6770,10 +6772,17 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
     }
 
     private void openBotControls() {
-        if (this.client == null) {
+        if (this.client == null || !isAdminUser()) {
             return;
         }
         this.client.setScreen(new BotControlScreen(this));
+    }
+
+    private void openCompanionsRoster() {
+        if (this.client == null) {
+            return;
+        }
+        net.wcfcarolina13.FrensClient.openRosterScreen(this);
     }
 
     private void openAdminPlayerSettings() {

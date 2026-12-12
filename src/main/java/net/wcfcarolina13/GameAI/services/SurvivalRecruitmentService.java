@@ -95,24 +95,8 @@ public final class SurvivalRecruitmentService {
     // Server-side handshake: when we open the dialogue we remember it for a short window.
     private static final ConcurrentHashMap<UUID, Long> LAST_DIALOGUE_GRANTED_TICK = new ConcurrentHashMap<>();
 
-        // Default admin-tab permission policy for non-operators.
+        // Default admin-tab permission policy for non-operators lives in AdminTabAccessPolicy.
         // Operators always bypass these checks.
-        private static final Map<String, Boolean> DEFAULT_ADMIN_PERMISSION_GLOBALS = Map.ofEntries(
-            Map.entry("open_bot_controls", true),
-            Map.entry("open_spells", true),
-            Map.entry("open_skin_chooser", true),
-            Map.entry("gameplay_tips", true),
-            Map.entry("idle_hobbies_anywhere", true),
-            Map.entry("baritone_pathfinder", true),
-            Map.entry("skin_policy_custom", false),
-            Map.entry("wizard_tome", false),
-            Map.entry("learning_manage", false),
-            Map.entry("recruit_manage", false),
-            Map.entry("rescue_manage", false),
-            Map.entry("recruit_reset", false),
-            Map.entry("village_anchor", false),
-            Map.entry("stage_debug", false)
-        );
 
     // Integrated-server reload safety: when you exit to menu and re-enter a world, the JVM stays alive,
     // but Minecraft's tick counter resets. Any tick-based state stored in static maps becomes stale.
@@ -326,8 +310,7 @@ public final class SurvivalRecruitmentService {
     }
 
     public static boolean defaultAdminPermissionAllowed(String permissionKey) {
-        String normalized = normalizePermissionKey(permissionKey);
-        return DEFAULT_ADMIN_PERMISSION_GLOBALS.getOrDefault(normalized, false);
+        return net.wcfcarolina13.network.AdminTabAccessPolicy.defaultAllowed(permissionKey);
     }
 
     public static boolean isAdminPermissionAllowed(ServerPlayerEntity player, String permissionKey) {
@@ -349,17 +332,17 @@ public final class SurvivalRecruitmentService {
         if (server == null || Frens.CONFIG == null) {
             return false;
         }
+        String normalizedKey = normalizePermissionKey(permissionKey);
         ManualConfig.SurvivalRecruitmentState st = getState(server);
         if (st == null) {
-            return defaultAdminPermissionAllowed(permissionKey);
+            return net.wcfcarolina13.network.AdminTabAccessPolicy.isServerActionAllowed(
+                    normalizedKey, false, null, null);
         }
-        String normalizedKey = normalizePermissionKey(permissionKey);
-        boolean fallback = defaultAdminPermissionAllowed(normalizedKey);
         Boolean userOverride = st.getAdminPermissionUserOverride(playerUuid, normalizedKey);
-        if (userOverride != null) {
-            return userOverride;
-        }
-        return st.getAdminPermissionDefault(normalizedKey, fallback);
+        Map<String, Boolean> storedDefaults = st.getAdminPermissionDefaultsByKey();
+        Boolean storedGlobal = storedDefaults != null ? storedDefaults.get(normalizedKey) : null;
+        return net.wcfcarolina13.network.AdminTabAccessPolicy.isServerActionAllowed(
+                normalizedKey, false, userOverride, storedGlobal);
     }
 
     public static void setAdminPermissionGlobal(MinecraftServer server, String permissionKey, boolean allowed) {
@@ -390,7 +373,8 @@ public final class SurvivalRecruitmentService {
     }
 
     public static Map<String, Boolean> getAdminPermissionGlobals(MinecraftServer server) {
-        LinkedHashMap<String, Boolean> out = new LinkedHashMap<>(DEFAULT_ADMIN_PERMISSION_GLOBALS);
+        LinkedHashMap<String, Boolean> out = new LinkedHashMap<>(
+                net.wcfcarolina13.network.AdminTabAccessPolicy.DEFAULT_PERMISSION_GLOBALS);
         if (server == null || Frens.CONFIG == null) {
             return out;
         }

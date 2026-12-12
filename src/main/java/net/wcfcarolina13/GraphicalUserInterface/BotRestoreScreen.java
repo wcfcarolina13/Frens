@@ -297,12 +297,17 @@ public class BotRestoreScreen extends Screen {
         // Update spawnSelectedButton label with count
         updateSpawnSelectedButtonLabel();
 
-        // Bot Controls link rect (laid out for hover + click)
+        // Bot Controls link rect (laid out for hover + click, admins only)
         String linkText = "Manage settings → Bot Controls";
         botControlsLinkW = this.textRenderer.getWidth(linkText);
         botControlsLinkH = this.textRenderer.fontHeight + 2;
         botControlsLinkX = panelX + (panelW - botControlsLinkW) / 2;
         botControlsLinkY = l.linkY();
+    }
+
+    private boolean showsBotControlsLink() {
+        return net.wcfcarolina13.network.AdminTabAccessPolicy.showBotControlsLinkInRoster(
+                canSelect(), net.wcfcarolina13.ui.ClientAdminCheck.isLikelyAdmin());
     }
 
     private void toggleOtherWorlds() {
@@ -483,17 +488,20 @@ public class BotRestoreScreen extends Screen {
         }
 
         // Bot Controls link
-        boolean linkHover = mouseX >= botControlsLinkX
-                && mouseX <= botControlsLinkX + botControlsLinkW
-                && mouseY >= botControlsLinkY
-                && mouseY <= botControlsLinkY + botControlsLinkH;
-        int linkColor = linkHover ? 0xFFFFE08A : 0xFF8AB8FF;
-        context.drawText(this.textRenderer, "Manage settings → Bot Controls",
-                botControlsLinkX, botControlsLinkY, linkColor, false);
-        if (linkHover) {
-            context.fill(botControlsLinkX, botControlsLinkY + this.textRenderer.fontHeight,
-                    botControlsLinkX + botControlsLinkW, botControlsLinkY + this.textRenderer.fontHeight + 1,
-                    linkColor);
+        boolean linkHover = false;
+        if (showsBotControlsLink()) {
+            linkHover = mouseX >= botControlsLinkX
+                    && mouseX <= botControlsLinkX + botControlsLinkW
+                    && mouseY >= botControlsLinkY
+                    && mouseY <= botControlsLinkY + botControlsLinkH;
+            int linkColor = linkHover ? 0xFFFFE08A : 0xFF8AB8FF;
+            context.drawText(this.textRenderer, "Manage settings → Bot Controls",
+                    botControlsLinkX, botControlsLinkY, linkColor, false);
+            if (linkHover) {
+                context.fill(botControlsLinkX, botControlsLinkY + this.textRenderer.fontHeight,
+                        botControlsLinkX + botControlsLinkW, botControlsLinkY + this.textRenderer.fontHeight + 1,
+                        linkColor);
+            }
         }
 
         super.render(context, mouseX, mouseY, delta);
@@ -543,8 +551,9 @@ public class BotRestoreScreen extends Screen {
                 return true;
             }
         }
-        // Bot Controls link
-        if (mouseX >= botControlsLinkX && mouseX <= botControlsLinkX + botControlsLinkW
+        // Bot Controls link (admins only)
+        if (showsBotControlsLink()
+                && mouseX >= botControlsLinkX && mouseX <= botControlsLinkX + botControlsLinkW
                 && mouseY >= botControlsLinkY && mouseY <= botControlsLinkY + botControlsLinkH) {
             if (this.client != null) {
                 this.client.setScreen(new BotControlScreen(parent));
