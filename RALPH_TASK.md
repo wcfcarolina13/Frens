@@ -4,7 +4,19 @@ The newest session handoff comes first, then "Recovered deferrals", then the bac
 Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded handoffs and old session notes are in
 `docs/handoffs/ARCHIVE_2026.md`. History is `changelog.md`.
 
-## Session Handoff 2026-11-18 (1.1.306) — next session starts here
+## Session Handoff 2026-12-12 (1.1.307) — next session starts here
+
+**State:** 1.1.307 = 1.1.306 plus PR #141 (`27615bd2`, tree-escape follow-ups), the beginner Windows/Mac install walkthrough (`7e36dd05`, live on wiki at `Getting-Started/`), the non-op Admin tab audit and fix (`4e579797`, two-player rig verified, Claude review Merge-ready), and Fortify #128 items 1 and 2 (`311684cc`, `5342ce9a`, `468b54bb`, muted sandbox `wall_9200_2399` scenarios (a)-(d) PASS, Flashback replay `frens_1_1_307_fortify128_moat.zip`, Claude review and re-review Merge-ready). Clean build `./gradlew clean build --max-workers=1`: 4791 tests (4752 at 1.1.306 -> 4762 after #141 -> 4791, +29), 0 failures, 0 errors, 0 skipped. `GuideWikiExportTest` 4/4 PASS and `./gradlew wikiExport` has zero drift.
+
+**Issue #128 & Fortify ruling:** Bradley lifted the 1.1.218 "don't touch Fortify" ruling on 2026-12-12 for issue #128 only. Items 1-5 of #128 are now shipped (items 1 and 2 in 1.1.307, items 3-5 earlier). Only item 6 (drift and expand wall self-detection) remains open. The non-#128 P3 egress refactor (`:977` below) stays under the 1.1.218 ruling.
+
+**Still open:** Issue #128 item 6 (drift/expand wall self-detection), Issue #115 (Guide and wiki screenshots), following bot stops at the top of an 8-block drop with stairs beside it (pre-existing, `:941`), and #139 guest steps (Open Spells refusal, Enchant/Anvil range messages) on the two-player rig.
+
+**Field checks:** Optional cheats-off singleplayer host quick check if desired. Unit tests, the two-player rig, and the muted sandbox already proved the 1.1.307 changes.
+
+**Needs Bradley:** Approval of `1.1.307` release push, Nirn deploy, Modrinth upload notes, and Discord announcement (`1.1.301` through `1.1.307`).
+
+## Session Handoff 2026-11-18 (1.1.306) — superseded by 1.1.307 above
 
 **State:** 1.1.306 = 1.1.305 plus PR #5 (digest holds back an open party scene) and its hold log (4f5700e5), proven on the two-player rig. Tests 4752. No open PRs left. Open issues: #128 (Fortify items 1, 2, 3, 6 under the 1.1.218 ruling) and #115 (Guide screenshots). Other next work is in the 1.1.303 handoff below.
 

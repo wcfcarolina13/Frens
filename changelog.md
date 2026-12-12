@@ -2,6 +2,30 @@
 
 Historical record and reasoning. `RALPH_TASK.md` is the source of truth for what’s next (active lineup at the top, backlog at the bottom).
 
+## 1.1.307 (2026-12-12): non-op Admin tab gating, Fortify #128 status and moat lining, #141 tree-escape
+
+- **Entries for PRs that left the changelog to the release wave:**
+  - PR #141 (27615bd2): Tree escape follow-ups: a kept shallower column holds back only the trunk dig that would break it, side steps stop after 10 s (restarted at the last resort, and also reset with the stuck clock and on follow enter or leave), grass and flowers on the landing are fallen through, a follow plan made on the canopy is dropped when the bot got down while it was planned, and tree-escape state is cleared when a bot leaves or the world stops.
+- **Non-op Admin tab audit and fix** (4e579797). Shared `AdminTabAccessPolicy` keeps client gating and server enforcement aligned. `RecruitmentAdminNetworkManager` fails closed on unknown actions and blocks server-admin controls from non-ops, `BotSkinNetworkManager` enforces `open_skin_chooser` server-side, permissions snapshots redact other players' UUIDs and overrides for non-ops (synced on join), and rejected lock-mode packets resync `LockModeStatePayload(false)`. On the client, `BotControlScreen`, `AdminPlayerSettingsScreen`, and `AdminWorldSettingsScreen` guard init, server-admin controls stay blocked even if legacy settings saved them true, chat echoes `You:` instead of `You (Admin):` for non-ops, a `Companions >` shortcut opens the view-only roster (hiding its Bot Controls footer link), and the Guide `Admin` button is hidden for non-ops. **Behaviour note (breaking for non-op owners):** non-op companion owners no longer reach `BotControlScreen` per-bot toggles (such as per-bot follow-teleport). They keep owner-scoped controls (`Change Skin`, `Gameplay Tips`, `Preserve Expensive Gear`, `Auto-accept Precious Foods`) and the view-only `Companions >` roster shortcut. Verified on the two-player test rig (`mp_down` plus op and non-op proof) and cross-model Claude review (Merge-ready).
+- **Fortify #128 ruling lift, status counts, and stone-lined moat** (311684cc, 5342ce9a, 468b54bb). Bradley lifted the 1.1.218 "don't touch Fortify" ruling on 2026-12-12 for issue #128: items 1 and 2 ship here, items 3, 4, and 5 were already shipped, item 6 (drift and expand wall self-detection) stays open, and the non-#128 P3 egress refactor stays under the 1.1.218 ruling.
+  - **Track 1 (311684cc):** new `FortifyStatusPolicy`. `handleStatus` uses active wall, tower, and gatehouse blocks only for its denominator, edge totals, and planned satisfaction (removing red moat columns), `handleNewBuild` warns against the active-block count, and `isPlannedBlockSatisfied` fixes air ordering.
+  - **Track 2 (5342ce9a, 468b54bb):** aligned moat lining geometry (`MOAT_FLOOR` +3/Y-2, `MOAT_INNER_FACE` +2/Y-1, `MOAT_OVERHANG` +2/Y+0), dropped buried gate-pillar and gate-bridge moat cells, added `MoatLiningPolicy`, split moat execution into 3 phases (ditch dig, then budgeted lining dig sized to masonry stock, then masonry-only bottom-up placement), added a `pos.up()` undercut guard, cached `combinedPlannedDigPositions`, and updated the wiki (`docs/wiki/Fortify.md`, `docs/wiki/Guide-Construction.md`) and Guide (`topics.json`). Verified in the muted sandbox (`wall_9200_2399`, scenarios (a)-(d) PASS, Flashback replay `frens_1_1_307_fortify128_moat.zip`) and Claude review plus re-review (Merge-ready).
+- **Wiki beginner install walkthrough** (7e36dd05). Added beginner Windows and Mac install instructions (Modrinth App, Windows official launcher, Mac official launcher) to `docs/wiki/Getting-Started.md` (live at `Getting-Started/`).
+
+**Rulings (made on Bradley's behalf, 2026-12-12):**
+- The 4th tab label still says "Admin" for non-ops. Cost if wrong: mild label confusion for non-op owners who see only owner-scoped controls, avoids layout churn across screens.
+- `Auto-accept Precious Foods` is shown alongside `Preserve Expensive Gear` for non-op owners. Cost if wrong: a server op expecting food-acceptance to be admin-only loses that gate, reversible in `AdminTabAccessPolicy`.
+- `Gameplay Tips` stays in `SharedConfig`. Cost if wrong: remains a shared client toggle rather than server-enforced per player.
+- `ConfigureVoiceCategoriesScreen` has no non-op GUI shortcut for now. Cost if wrong: non-op owners cannot change voice categories from the Admin tab until a dedicated non-op entry is added.
+- Five dead keys were removed from `AdminPlayerSettingsScreen`. Cost if wrong: none expected, the keys had no live effect.
+- The lined moat is a 2-deep lined ditch to avoid depth-4 line-of-sight failures. Cost if wrong: slightly shallower than a 3-deep unlined inner trench, but frens reliably reach and finish the floor and lining.
+- Open lining gaps are no longer filled with dirt when out of masonry. Cost if wrong: unlined pockets stay open until the player supplies masonry blocks and re-runs Fortify Moat, instead of mixing dirt into stone lining.
+- Moat reports complete once the ditch is dug even if lining gaps remain. Cost if wrong: players expecting 100% masonry before "complete" must check the open-gaps count in the report, keeps zero-masonry digs succeeding cleanly.
+
+Tests 4752 (1.1.306) -> 4762 (origin/main after #141) -> 4791 (+29), 0 failures, 0 errors, 0 skipped. `GuideWikiExportTest` 4/4 PASS (zero Guide/wiki drift).
+
+**Field checks:** none new required beyond an optional cheats-off singleplayer host quick check. Unit tests, the two-player test rig, and the muted sandbox already proved the Admin tab, Fortify #128, and tree-escape fixes.
+
 ## 1.1.306 (2026-11-18): the memory digest holds back an open group conversation
 
 - **PR #5, the digest holds back an open party scene** (merge 7e52b7e2). If a frens' daily memory digest ran while a group conversation was still being answered, it read the player's line before the frens' replies existed, could make a public memory from a private scene, and moved past the line for good. The digest now stops at the first open scene and reads it whole next time.
