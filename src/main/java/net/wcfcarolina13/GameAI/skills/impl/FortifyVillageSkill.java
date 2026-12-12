@@ -9,6 +9,7 @@ import net.minecraft.block.TrapdoorBlock;
 import net.minecraft.block.WallBlock;
 import net.minecraft.item.Item;
 import net.minecraft.item.Items;
+import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -479,21 +480,63 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
             ensureOnSurface(bot, world, referenceSurfaceY);
         }
 
-        // Collect every MOAT_DIG + EXTERIOR_CLEAR block from all edges
+        // Collect active wall/tower/gatehouse positions so moat digging and lining never undercut
+        // or overwrite walls, corner towers, or gatehouse pillars (even at sharp hull corners).
+        Set<BlockPos> activeWallPositions = new HashSet<>();
+        Set<BlockPos> permanentDigPositions = new HashSet<>();
         List<ProceduralWallBlock> allDigBlocks = new ArrayList<>();
         Set<BlockPos> wallPositions = new HashSet<>();
         for (ProceduralWallBlock b : layout.allBlocks()) {
+            if (isActiveFortifyBlock(b)) {
+                activeWallPositions.add(b.worldPos());
+            }
             if (b.type() == WallBlockType.MOAT_DIG || b.type() == WallBlockType.EXTERIOR_CLEAR) {
-                allDigBlocks.add(b);
+                permanentDigPositions.add(b.worldPos());
             } else {
                 wallPositions.add(b.worldPos());
             }
         }
+        for (ProceduralWallBlock b : layout.allBlocks()) {
+            if ((b.type() == WallBlockType.MOAT_DIG || b.type() == WallBlockType.EXTERIOR_CLEAR)
+                    && !activeWallPositions.contains(b.worldPos())) {
+                allDigBlocks.add(b);
+            }
+        }
 
-        // Filter out already-air blocks, densify, filter again
+        // Filter out already-air dig blocks, densify MOAT_DIG diagonals, filter again.
         allDigBlocks.removeIf(b -> world.getBlockState(b.worldPos()).isAir());
         allDigBlocks = densifyMoatDigTargets(allDigBlocks, wallPositions);
         allDigBlocks.removeIf(b -> world.getBlockState(b.worldPos()).isAir());
+
+        // Enqueue unlined solid lining cells (MOAT_FLOOR, MOAT_INNER_FACE, MOAT_OVERHANG) for
+        // excavation BEFORE any placement starts when the bot carries placeable masonry blocks.
+        // Digging all lining cells first avoids FortifyMiningPolicy refusal on dirt/stone fallbacks
+        // and VillageStructureProtectionService self-blocking next to freshly placed stone bricks.
+        boolean hasMasonryBlocks = countMoatMasonryBlocks(bot) > 0;
+        Set<BlockPos> liningDigPosSet = new HashSet<>();
+        List<ProceduralWallBlock> liningDigBlocks = new ArrayList<>();
+        for (ProceduralWallBlock b : layout.allBlocks()) {
+            boolean isLining = isMoatLiningType(b.type());
+            if (!isLining) {
+                continue;
+            }
+            BlockPos pos = b.worldPos();
+            if (activeWallPositions.contains(pos) || permanentDigPositions.contains(pos)) {
+                continue;
+            }
+            BlockState now = world.getBlockState(pos);
+            boolean open = now.isAir() || now.isReplaceable();
+            boolean lined = isMasonryLinedState(now);
+            if (MoatLiningPolicy.needsLiningDig(isLining, open, lined, hasMasonryBlocks)
+                    && liningDigPosSet.add(pos.toImmutable())) {
+                liningDigBlocks.add(b);
+            }
+        }
+        allDigBlocks.addAll(liningDigBlocks);
+        this.activeMoatLiningDigPositions = liningDigPosSet.isEmpty()
+                ? Set.of()
+                : Collections.unmodifiableSet(liningDigPosSet);
+        this.scaffoldKeepView = null;
 
         int totalDug = 0;
         int remainingAfterDig = 0;
@@ -531,18 +574,27 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
             ChatUtils.sendChatMessages(source, "§a[Fortify] No moat blocks to dig, moat already clear.");
         }
 
+        // Dig phase finished: stop exposing lining cells as dig targets so placed masonry is
+        // protected by FortifyMiningPolicy and scaffoldKeepBlocks during placement and teardown.
+        this.activeMoatLiningDigPositions = Set.of();
+        this.scaffoldKeepView = null;
+
         // Place moat structural blocks: MOAT_FLOOR, MOAT_INNER_FACE, MOAT_OVERHANG
         List<ProceduralWallBlock> moatPlaceBlocks = new ArrayList<>();
         for (ProceduralWallBlock b : layout.allBlocks()) {
-            if (b.type() == WallBlockType.MOAT_FLOOR
-                    || b.type() == WallBlockType.MOAT_INNER_FACE
-                    || b.type() == WallBlockType.MOAT_OVERHANG) {
-                // Only open cells: the lining sits in ground the dig never opens, and placing
-                // skips solid cells, so counting natural ground here only inflated "still needed".
-                BlockState now = world.getBlockState(b.worldPos());
-                if ((now.isAir() || now.isReplaceable()) && !isPlannedBlockSatisfied(b, now)) {
-                    moatPlaceBlocks.add(b);
-                }
+            boolean isLining = isMoatLiningType(b.type());
+            if (!isLining) {
+                continue;
+            }
+            BlockPos pos = b.worldPos();
+            if (activeWallPositions.contains(pos) || permanentDigPositions.contains(pos)) {
+                continue;
+            }
+            BlockState now = world.getBlockState(pos);
+            boolean open = now.isAir() || now.isReplaceable();
+            boolean lined = isMasonryLinedState(now);
+            if (MoatLiningPolicy.needsLiningPlace(isLining, open, lined)) {
+                moatPlaceBlocks.add(b);
             }
         }
 
@@ -598,13 +650,12 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
             LOGGER.info("[Fortify] Moat placement phase complete: {} blocks placed", totalPlaced);
         }
 
-        // Lining cells still open after placement (ran out of blocks, unreachable). Cells holding
-        // natural ground are left as they are: the plan's lining sits in ground the dig never
-        // opens, so only gaps (dips, caves, earlier digging) get filled.
+        // Lining cells still open after placement (ran out of blocks or unreachable).
         int liningGaps = 0;
         for (ProceduralWallBlock b : moatPlaceBlocks) {
             BlockState now = world.getBlockState(b.worldPos());
-            if ((now.isAir() || now.isReplaceable()) && !isPlannedBlockSatisfied(b, now)) {
+            boolean open = now.isAir() || now.isReplaceable();
+            if (MoatLiningPolicy.needsLiningPlace(true, open, isMasonryLinedState(now))) {
                 liningGaps++;
             }
         }
@@ -629,6 +680,8 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         return SkillExecutionResult.success(summary);
 
         } finally {
+            this.activeMoatLiningDigPositions = Set.of();
+            this.scaffoldKeepView = null;
             try {
                 ScaffoldService.teardownTrackedScaffolds(bot,
                         scaffoldKeepBlocks(bot, world, "tracked-scaffold-teardown"));
@@ -3809,7 +3862,8 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
             if (countBuildingBlocks(bot) == 0) break;
 
             BlockState current = world.getBlockState(block.worldPos());
-            if (!current.isAir() && !current.isReplaceable()) continue;
+            boolean open = current.isAir() || current.isReplaceable();
+            if (MoatLiningPolicy.shouldSkipPlacement(open, isMasonryLinedState(current))) continue;
 
             double distSq = bot.squaredDistanceTo(Vec3d.ofCenter(block.worldPos()));
             if (distSq > 400) continue;
@@ -4165,13 +4219,22 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
     private Map<BlockPos, ProceduralWallBlock> plannedStructureByPos = Map.of();
     private Map<BlockPos, ProceduralWallBlock> plannedMiningByPos = Map.of();
     private Set<BlockPos> plannedDigPositions = Set.of();
+    private Set<BlockPos> activeMoatLiningDigPositions = Set.of();
     private Set<BlockPos> scaffoldKeepView;
     private ServerWorld scaffoldKeepWorld;
     private final Set<BlockPos> loggedMiningRefusals = new HashSet<>();
 
     private Set<BlockPos> plannedDigPositions() {
         plannedStructureByPos();
-        return currentLayout == null ? Set.of() : plannedDigPositions;
+        if (currentLayout == null) {
+            return Set.of();
+        }
+        if (activeMoatLiningDigPositions.isEmpty()) {
+            return plannedDigPositions;
+        }
+        Set<BlockPos> combined = new HashSet<>(plannedDigPositions);
+        combined.addAll(activeMoatLiningDigPositions);
+        return combined;
     }
 
     private Map<BlockPos, ProceduralWallBlock> plannedMiningByPos() {
@@ -6434,6 +6497,35 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         for (int i = 0; i < bot.getInventory().size(); i++) {
             var stack = bot.getInventory().getStack(i);
             if (buildItems.contains(stack.getItem())) {
+                count += stack.getCount();
+            }
+        }
+        return count;
+    }
+
+    private static boolean isMoatLiningType(WallBlockType type) {
+        return type == WallBlockType.MOAT_FLOOR
+                || type == WallBlockType.MOAT_INNER_FACE
+                || type == WallBlockType.MOAT_OVERHANG;
+    }
+
+    private static boolean isMasonryLinedState(BlockState state) {
+        if (state == null || state.isAir()) {
+            return false;
+        }
+        String blockPath = Registries.BLOCK.getId(state.getBlock()).getPath();
+        return MoatLiningPolicy.isMasonryLined(blockPath);
+    }
+
+    private int countMoatMasonryBlocks(ServerPlayerEntity bot) {
+        int count = 0;
+        for (int i = 0; i < bot.getInventory().size(); i++) {
+            var stack = bot.getInventory().getStack(i);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            String itemPath = Registries.ITEM.getId(stack.getItem()).getPath();
+            if (MoatLiningPolicy.isPlaceableMoatMasonry(itemPath)) {
                 count += stack.getCount();
             }
         }

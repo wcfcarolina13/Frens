@@ -726,25 +726,8 @@ public class VillageFortificationLayoutService {
                             world, i, normalX, normalZ, structureFootprint, surfaceProfile);
                 }
 
-                // Gatehouse bridge: fill moat under the gate gap with walkable floor
-                for (int j = gateStart + 1; j < gateEnd; j++) {
-                    if (j >= 0 && j < traced.size()) {
-                        WallPoint gp = traced.get(j);
-                        // Generate moat floor at terrain level across gate gap (bridge)
-                        // Covers inner face (+1) through end of moat ditch (+2+MOAT_WIDTH)
-                        for (int moatOff = 1; moatOff <= 2 + MOAT_WIDTH; moatOff++) {
-                            int mx = gp.x() + normalX * moatOff;
-                            int mz = gp.z() + normalZ * moatOff;
-                            if (!isInFootprint(structureFootprint, mx, mz)) {
-                                int baseY = surfaceProfile.getY(world, mx, mz);
-                                allBlocks.add(new ProceduralWallBlock(
-                                        new BlockPos(mx, baseY - MOAT_DEPTH, mz),
-                                        Blocks.COBBLESTONE.getDefaultState(),
-                                        WallBlockType.MOAT_FLOOR, i));
-                            }
-                        }
-                    }
-                }
+                // Gatehouse gap: leave natural ground intact as the crossing (no moat dig or
+                // buried floor under the gate, so moat work never undercuts the entrance).
 
                 // Wall blocks after gatehouse
                 for (int j = gateEnd + 1; j < endIdx; j++) {
@@ -811,12 +794,12 @@ public class VillageFortificationLayoutService {
     /**
      * Generate a full wall cross-section at a point, extending outward along the normal.
      *
-     * Cross-section (exterior → interior, offsets along outward normal):
+     * Cross-section (wall → exterior, offsets along outward normal):
      *   Offset 0 (wall): foundation Y+0, wall Y+1..Y+3, slab Y+4
-     *   Offset +1 (inner face): stone bricks Y-3..Y+0 (cliff above moat)
-     *   Offset +2 (overhang): stone brick at Y+0 (stops spider climbing)
-     *   Offset +2..+4 (moat ditch): air Y+0..Y-2, cobblestone floor Y-3
-     *   Offset +5..+6 (exterior clear): break blocks Y-1..Y+4
+     *   Offset +1 (berm): untouched natural ground buffer between wall and inner lining
+     *   Offset +2 (inner face + lip): stone brick inner face at Y-1, stone brick overhang lip at Y+0
+     *   Offset +3..+(2+MOAT_WIDTH) (moat ditch): air Y+0..Y-1 (MOAT_DIG), cobblestone floor at Y-2 (MOAT_FLOOR)
+     *   Offset +(3+MOAT_WIDTH).. (exterior clear): break blocks Y-1..Y+4
      */
     private static void generateWallColumn(List<ProceduralWallBlock> blocks, WallPoint point,
                                             ServerWorld world, int edgeIndex,
@@ -845,42 +828,34 @@ public class VillageFortificationLayoutService {
                     WallBlockType.WALL_TOP_SLAB, edgeIndex));
         }
 
-        // === Inner face (offset +1 along normal): 4 blocks Y-3..Y+0 ===
-        int faceX = point.x() + normalX;
-        int faceZ = point.z() + normalZ;
+        // === Inner face + overhang lip (offset +2 along normal, directly bordering ditch at +3) ===
+        // Leaves offset +1 as a solid natural berm between the wall and the ditch.
+        int faceX = point.x() + normalX * 2;
+        int faceZ = point.z() + normalZ * 2;
         if (!isInFootprint(structureFootprint, faceX, faceZ)) {
-            for (int dy = 0; dy >= -MOAT_DEPTH; dy--) {
-                blocks.add(new ProceduralWallBlock(
-                        new BlockPos(faceX, baseY + dy, faceZ), stoneBricks,
-                        WallBlockType.MOAT_INNER_FACE, edgeIndex));
-            }
-        }
-
-        // === Overhang (offset +2 along normal, Y+0): stops spiders ===
-        int ovX = point.x() + normalX * 2;
-        int ovZ = point.z() + normalZ * 2;
-        if (!isInFootprint(structureFootprint, ovX, ovZ)) {
             blocks.add(new ProceduralWallBlock(
-                    new BlockPos(ovX, baseY, ovZ), stoneBricks,
+                    new BlockPos(faceX, baseY - 1, faceZ), stoneBricks,
+                    WallBlockType.MOAT_INNER_FACE, edgeIndex));
+            blocks.add(new ProceduralWallBlock(
+                    new BlockPos(faceX, baseY, faceZ), stoneBricks,
                     WallBlockType.MOAT_OVERHANG, edgeIndex));
         }
 
         // === Moat ditch (offsets +3..+(2+MOAT_WIDTH) along normal): dig air + cobble floor ===
-        // Starts at offset 3 (beyond overhang at +2) to avoid digging out the spider guard.
+        // Floor sits at Y-(MOAT_DEPTH-1) (Y-2, bottom of the 3-deep excavation) to avoid depth-4 LOS
+        // clipping from the bank, while MOAT_DIG covers Y+0..Y-1 above it so re-runs stay idempotent.
         for (int moatOff = 3; moatOff <= 2 + MOAT_WIDTH; moatOff++) {
             int mx = point.x() + normalX * moatOff;
             int mz = point.z() + normalZ * moatOff;
             if (isInFootprint(structureFootprint, mx, mz)) continue;
 
-            // Dig from surface down to just above the floor (MOAT_DIG).
-            for (int dy = 0; dy >= -(MOAT_DEPTH - 1); dy--) {
+            for (int dy = 0; dy >= -(MOAT_DEPTH - 2); dy--) {
                 blocks.add(new ProceduralWallBlock(
                         new BlockPos(mx, baseY + dy, mz), Blocks.AIR.getDefaultState(),
                         WallBlockType.MOAT_DIG, edgeIndex));
             }
-            // Cobblestone floor Y-3
             blocks.add(new ProceduralWallBlock(
-                    new BlockPos(mx, baseY - MOAT_DEPTH, mz), cobble,
+                    new BlockPos(mx, baseY - (MOAT_DEPTH - 1), mz), cobble,
                     WallBlockType.MOAT_FLOOR, edgeIndex));
         }
 
@@ -904,7 +879,7 @@ public class VillageFortificationLayoutService {
      * Left pillar: stone bricks Y+0..Y+4, chiseled cap Y+5
      * Right pillar: stone bricks Y+0..Y+4, chiseled cap Y+5
      * Lintel: stone bricks at Y+3 across the gap
-     * Each pillar also gets inner face and overhang on the outward side.
+     * No moat inner face or ditch is emitted at gatehouse pillars so moat work never digs in front of them.
      */
     private static void generateGatehouse(List<ProceduralWallBlock> blocks,
                                            WallPoint leftPillar, WallPoint rightPillar,
@@ -953,20 +928,8 @@ public class VillageFortificationLayoutService {
             }
         }
 
-        // Inner face + moat for pillar positions (but no overhang/moat-dig at gate gap)
-        for (WallPoint pillar : List.of(leftPillar, rightPillar)) {
-            int py = surfaceProfile.getY(world, pillar.x(), pillar.z());
-            // Inner face
-            int faceX = pillar.x() + normalX;
-            int faceZ = pillar.z() + normalZ;
-            if (!isInFootprint(structureFootprint, faceX, faceZ)) {
-                for (int dy = 0; dy >= -MOAT_DEPTH; dy--) {
-                    blocks.add(new ProceduralWallBlock(
-                            new BlockPos(faceX, py + dy, faceZ), stoneBricks,
-                            WallBlockType.MOAT_INNER_FACE, edgeIndex));
-                }
-            }
-        }
+        // No MOAT_INNER_FACE at gatehouse pillars: there is no moat ditch in front of the gate,
+        // so emitting lining cells here would either stay buried or dig pits in front of the pillars.
     }
 
     // ── Helpers ─────────────────────────────────────────────────

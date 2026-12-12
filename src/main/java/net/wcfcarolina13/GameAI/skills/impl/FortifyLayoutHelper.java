@@ -39,7 +39,7 @@ final class FortifyLayoutHelper {
             Items.COBBLESTONE, Items.DIRT
     );
     static final List<Item> COBBLE_FALLBACKS = List.of(
-            Items.COBBLESTONE, Items.COBBLED_DEEPSLATE, Items.STONE, Items.DIRT
+            Items.COBBLESTONE, Items.COBBLED_DEEPSLATE, Items.STONE_BRICKS, Items.STONE, Items.DIRT
     );
 
     /** Union of the five fallback lists: every item a wall build or patch can place. */

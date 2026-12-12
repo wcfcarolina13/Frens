@@ -92,11 +92,11 @@ The wall is saved as soon as building starts, under a name like `wall_120_-30`.
 
 The moat is not part of the normal build. Run **Fortify Moat** or `/bot fortify moat` once the wall is up.
 
-It digs a ditch starting three blocks out from the wall, leaving two blocks of ground between them. The ditch is two blocks wide: 3 deep on the inner side and 2 deep on the outer side. It also clears anything up to 4 blocks above the outer side, such as trees and leaves. The moat stays dry.
+It digs a ditch starting three blocks out from the wall, with a stone-lined inner wall two blocks out and a one-block strip of ground between that lining and the wall. The outer side is cleared up to 4 blocks above ground, removing trees and leaves, and the ditch is 2 blocks deep once the floor is laid. The moat stays dry.
 
-The moat plan also has a cobblestone floor, a stone brick lining and a ledge against spiders. Those cells sit in ground the dig leaves in place, so the fren doesn't replace dirt or stone there. Once the whole ditch is dug, it fills any of them that are open (a dip, a cave, an earlier dig), one side at a time, nearest side first. If gaps stay open, for example because it ran out of building blocks, the report says how many.
+When the fren carries masonry blocks (stone bricks, cobblestone or cobbled deepslate), it digs out the natural ground for the cobblestone floor, the stone brick inner face and the inner lip first, then places them bottom-up once digging finishes. Re-running Fortify Moat leaves finished masonry lining in place and only fills open gaps. Without masonry blocks it digs the ditch and only fills already-open gaps. If gaps stay open, for example because it ran out of building blocks, the report says how many.
 
-The ditch isn't dug in front of the gate, so the ground there is the crossing. Move chests and anything else you want to keep off the moat line first.
+The ditch isn't dug in front of the gate, so the ground there stays intact as the crossing. Move chests and anything else you want to keep off the moat line first.
 
 ## Looking after a wall
 
@@ -168,7 +168,7 @@ Typed commands need an operator or the host. Anything else after `fortify` start
 | There is no moat | The moat is a separate step. Run Fortify Moat. |
 | The wall has gaps | Some blocks couldn't be reached or a side was skipped. Run patch. |
 | A tower is unfinished after resume | Resume skips towers. Run patch. |
-| The moat has no stone floor or lining | It only fills open gaps in the lining. It doesn't replace natural ground with stone. |
+| The moat has no stone floor or lining | Give the fren stone bricks, cobblestone or cobbled deepslate before running Fortify Moat. Without masonry blocks it digs the ditch without replacing natural ground. |
 | "No village detected nearby." | Move the fren into the village, at the same height as the houses. |
 | It stopped and said it was out of blocks | Give it more and resume. |
 | It won't use my planks | Planks can't build the wall. Give it stone, cobblestone or dirt. |

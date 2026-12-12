@@ -18,6 +18,7 @@ class FortifyMoatAndReportTest {
 
     private static final Path SKILL = Path.of("src/main/java/net/wcfcarolina13/GameAI/skills/impl/FortifyVillageSkill.java");
     private static final Path LAYOUT_HELPER = Path.of("src/main/java/net/wcfcarolina13/GameAI/skills/impl/FortifyLayoutHelper.java");
+    private static final Path LAYOUT_SERVICE = Path.of("src/main/java/net/wcfcarolina13/GameAI/services/construction/VillageFortificationLayoutService.java");
 
     @Test
     void ownBlocksNeverCountAsOverlap() {
@@ -84,5 +85,42 @@ class FortifyMoatAndReportTest {
         String body = src.substring(at, src.indexOf("\n    }\n", at));
         assertTrue(body.contains("FortifyStatusPolicy.checkAirSatisfaction("),
                 "isPlannedBlockSatisfied must delegate air check so desired.isAir() runs before current.isAir()");
+    }
+
+    @Test
+    void moatGeometryExposesLiningAndNeverEmitsBuriedGateMoatBlocks() throws IOException {
+        String src = Files.readString(LAYOUT_SERVICE);
+        int colAt = src.indexOf("private static void generateWallColumn(");
+        String colBody = src.substring(colAt, src.indexOf("\n    }\n", colAt));
+        assertTrue(colBody.contains("normalX * 2") && colBody.contains("baseY - 1")
+                        && colBody.contains("WallBlockType.MOAT_INNER_FACE"),
+                "MOAT_INNER_FACE must sit at offset +2, Y-1 bordering the +3 ditch");
+        assertTrue(colBody.contains("baseY - (MOAT_DEPTH - 1)") && colBody.contains("WallBlockType.MOAT_FLOOR"),
+                "MOAT_FLOOR must sit at Y-(MOAT_DEPTH-1) (bottom of the 3-deep excavation)");
+        assertFalse(colBody.contains("baseY - MOAT_DEPTH"),
+                "MOAT_FLOOR must not sit buried at depth 4 (Y-MOAT_DEPTH)");
+
+        int gateAt = src.indexOf("private static void generateGatehouse(");
+        String gateBody = src.substring(gateAt, src.indexOf("\n    }\n", gateAt));
+        assertFalse(gateBody.contains("WallBlockType.MOAT_INNER_FACE"),
+                "gatehouse pillars must not emit buried MOAT_INNER_FACE cells in front of the gate");
+    }
+
+    @Test
+    void executeMoatDigsUnlinedLiningBeforePlacementAndGuardsActiveWalls() throws IOException {
+        String src = Files.readString(SKILL);
+        int at = src.indexOf("public SkillExecutionResult executeMoat(");
+        String body = src.substring(at, src.indexOf("\n    private SkillExecutionResult handleList(", at));
+        assertTrue(body.contains("MoatLiningPolicy.needsLiningDig("),
+                "executeMoat must queue unlined solid lining cells via MoatLiningPolicy");
+        assertTrue(body.contains("activeWallPositions.contains(pos)"),
+                "executeMoat must never enqueue wall, tower, or gate pillar positions for moat digging");
+        assertTrue(body.contains("this.activeMoatLiningDigPositions = Set.of()"),
+                "executeMoat must clear activeMoatLiningDigPositions after digging and on exit");
+
+        int bblAt = src.indexOf("private int buildBlockList(");
+        String bblBody = src.substring(bblAt, src.indexOf("\n    }\n", bblAt));
+        assertTrue(bblBody.contains("MoatLiningPolicy.shouldSkipPlacement("),
+                "buildBlockList must skip solid and already-masonry-lined cells");
     }
 }
