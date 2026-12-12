@@ -67,7 +67,7 @@ It uses the planned block when it has it and substitutes in this order when it d
 
 Oak and spruce planks and stone brick stairs count when it checks whether it has blocks, but it can't build the wall with them. If those are all it has left, it won't say it ran out. It keeps trying and ends with a partial report.
 
-Before it starts it prints the plan, including a block count, and says how many building blocks it has. If it has fewer it warns "Will build as far as possible." The count is higher than what the wall really needs, because it includes the moat.
+Before it starts it prints the plan, including a block breakdown, and says how many building blocks it has. If it has fewer than the wall, towers and gatehouse need, it warns "Will build as far as possible."
 
 With no blocks at all it won't start: "No building blocks in inventory. Give me stone bricks, cobblestone, or similar." If it runs out halfway, it saves its progress and tells you to give it more blocks and resume.
 
@@ -105,7 +105,7 @@ The ditch isn't dug in front of the gate, so the ground there is the crossing. M
 | **Resume Wall**, `resume [name]` | Carries on building, including sides it had partly built. It skips the towers, so patch afterwards to finish those. |
 | **Fortify Patch**, `patch [name]` | Checks every side and puts back missing blocks. It also removes stray scaffold. This is the reliable way to finish a wall. |
 | `patch <name> auto`, or Auto Patch in the Bases screen | Patches again and again until nothing is missing or a pass repairs nothing. The wall name is needed when typing it. |
-| **Fortify Status**, `status [name]` | Shows what is built by part and by side, and marks missing blocks in red. The overall percentage mixes in moat cells, so read the wall, tower and gatehouse lines. |
+| **Fortify Status**, `status [name]` | Shows what is built by part and by side for the wall, towers and gatehouse, and marks missing blocks in red. |
 | **Drift Check**, `drift [name]` | Checks whether the village has grown past the wall: stable, minor or major. |
 | **Expand Wall**, `expand [name]` | Adds the village's new area to the outline, keeps what is already built, and starts building. It only grows the wall, never shrinks it. |
 | `merge [name]` | The same as expand. Use it when a new wall would overlap an old one. |

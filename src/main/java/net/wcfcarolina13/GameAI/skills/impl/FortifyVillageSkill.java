@@ -1129,33 +1129,35 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
             return SkillExecutionResult.failure("Could not regenerate layout from saved hull.");
         }
 
-        // Compute per-type and per-edge stats
+        // Compute per-type and per-edge stats (active wall/tower/gatehouse blocks only;
+        // moat and clearance cells belong to Fortify Moat).
         Map<Integer, Integer> totalByEdge = new LinkedHashMap<>();
         Map<String, int[]> byType = new LinkedHashMap<>(); // type -> [total, present]
         List<ProceduralWallBlock> missingBlocks = new ArrayList<>();
+        int totalPlanned = 0;
 
         for (ProceduralWallBlock block : layout.allBlocks()) {
+            if (!FortifyStatusPolicy.includeInStatus(isActiveFortifyBlock(block))) {
+                continue;
+            }
+            totalPlanned++;
             totalByEdge.merge(block.edgeIndex(), 1, Integer::sum);
             String typeName = block.type().name();
             byType.computeIfAbsent(typeName, k -> new int[2]);
             byType.get(typeName)[0]++;
 
             BlockPos pos = block.worldPos();
-            if (ignoredCavityPositions.contains(pos)) {
-                byType.get(typeName)[1]++;
-                continue;
-            }
+            boolean ignored = ignoredCavityPositions.contains(pos);
             BlockState current = world.getBlockState(pos);
-            if (!current.isAir() && !current.isReplaceable()) {
+            if (FortifyStatusPolicy.isStatusBlockPresent(ignored, isPlannedBlockSatisfied(block, current))) {
                 byType.get(typeName)[1]++;
             } else {
                 missingBlocks.add(block);
             }
         }
 
-        int totalPlanned = layout.allBlocks().size();
         int totalPresent = totalPlanned - missingBlocks.size();
-        int overallPct = totalPlanned > 0 ? (totalPresent * 100) / totalPlanned : 0;
+        int overallPct = FortifyStatusPolicy.overallPercent(totalPresent, totalPlanned);
 
         // Overall summary
         String overallColor = overallPct >= 95 ? "§a" : overallPct >= 50 ? "§e" : "§c";
@@ -1168,7 +1170,7 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         for (Map.Entry<String, int[]> entry : byType.entrySet()) {
             int total = entry.getValue()[0];
             int present = entry.getValue()[1];
-            int pct = total > 0 ? (present * 100) / total : 100;
+            int pct = FortifyStatusPolicy.groupPercent(present, total);
             String color = pct >= 95 ? "§a" : pct >= 50 ? "§e" : "§c";
             ChatUtils.sendSystemMessage(source, String.format("§7  %-18s %s%d/%d (%d%%)",
                     entry.getKey(), color, present, total, pct));
@@ -1186,7 +1188,7 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
             int planned = edgeEntry.getValue();
             int missing = missingByEdge.containsKey(edgeIdx) ? missingByEdge.get(edgeIdx).size() : 0;
             int present = planned - missing;
-            int pct = planned > 0 ? (present * 100) / planned : 100;
+            int pct = FortifyStatusPolicy.groupPercent(present, planned);
             String color = pct >= 95 ? "§a" : pct >= 50 ? "§e" : "§c";
             String label = edgeIdx == -1 ? "Towers" : "Edge " + (edgeIdx + 1);
             ChatUtils.sendSystemMessage(source, String.format("§7  %s: %s%d/%d (%d%%)§7, %d missing",
@@ -1680,9 +1682,10 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         if (buildBlocks == 0) {
             return SkillExecutionResult.failure("No building blocks in inventory. Give me stone bricks, cobblestone, or similar.");
         }
-        if (buildBlocks < layout.totalBlocks()) {
+        int activeWallBlocks = layoutHelper.countActiveBlocks(layout.allBlocks());
+        if (buildBlocks < activeWallBlocks) {
             ChatUtils.sendChatMessages(source, "§eWarning: Only " + buildBlocks + " blocks available, need ~"
-                    + layout.totalBlocks() + ". Will build as far as possible.");
+                    + activeWallBlocks + ". Will build as far as possible.");
         }
 
         // Compute per-edge planned block counts

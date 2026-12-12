@@ -123,11 +123,10 @@ final class FortifyLayoutHelper {
         if (current.equals(desired)) {
             return true;
         }
-        if (current.isAir() || current.isReplaceable()) {
-            return false;
-        }
-        if (desired.isAir()) {
-            return current.isAir();
+        Boolean airSatisfied = FortifyStatusPolicy.checkAirSatisfaction(
+                desired.isAir(), current.isAir(), current.isReplaceable());
+        if (airSatisfied != null) {
+            return airSatisfied;
         }
 
         // Foundation/tower-base blocks: any solid non-air block satisfies the requirement.

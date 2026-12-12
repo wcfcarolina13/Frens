@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class FortifyMoatAndReportTest {
 
     private static final Path SKILL = Path.of("src/main/java/net/wcfcarolina13/GameAI/skills/impl/FortifyVillageSkill.java");
+    private static final Path LAYOUT_HELPER = Path.of("src/main/java/net/wcfcarolina13/GameAI/skills/impl/FortifyLayoutHelper.java");
 
     @Test
     void ownBlocksNeverCountAsOverlap() {
@@ -48,5 +49,40 @@ class FortifyMoatAndReportTest {
         String report = src.substring(at, src.indexOf("EDGE_COMPLETION_THRESHOLD", at));
         assertTrue(report.contains("countActiveBlocks("));
         assertFalse(report.contains("int totalPlanned = layout.allBlocks().size();"));
+    }
+
+    @Test
+    void handleStatusCountsOnlyActiveWallBlocksWithPlannedSatisfaction() throws IOException {
+        String src = Files.readString(SKILL);
+        int at = src.indexOf("private SkillExecutionResult handleStatus(");
+        String body = src.substring(at, src.indexOf("\n    }\n", at));
+        assertTrue(body.contains("FortifyStatusPolicy.includeInStatus(isActiveFortifyBlock(block))"),
+                "handleStatus must exclude moat and clearance cells from status totals and red overlays");
+        assertTrue(body.contains("FortifyStatusPolicy.isStatusBlockPresent("),
+                "handleStatus must check satisfaction via FortifyStatusPolicy");
+        assertTrue(body.contains("isPlannedBlockSatisfied(block, current)"),
+                "handleStatus must use isPlannedBlockSatisfied so foreign blocks do not count as present");
+        assertFalse(body.contains("int totalPlanned = layout.allBlocks().size();"),
+                "handleStatus must not divide by layout.allBlocks().size()");
+    }
+
+    @Test
+    void handleNewBuildWarningUsesActiveWallBlockCount() throws IOException {
+        String src = Files.readString(SKILL);
+        int at = src.indexOf("private SkillExecutionResult handleNewBuild(");
+        String body = src.substring(at, src.indexOf("\n    }\n", at));
+        assertTrue(body.contains("layoutHelper.countActiveBlocks(layout.allBlocks())"),
+                "handleNewBuild must compare inventory against active wall blocks only");
+        assertFalse(body.contains("buildBlocks < layout.totalBlocks()"),
+                "handleNewBuild must not compare inventory against moat-inflated layout.totalBlocks()");
+    }
+
+    @Test
+    void layoutHelperDelegatesAirCheckBeforeSolidFallback() throws IOException {
+        String src = Files.readString(LAYOUT_HELPER);
+        int at = src.indexOf("boolean isPlannedBlockSatisfied(");
+        String body = src.substring(at, src.indexOf("\n    }\n", at));
+        assertTrue(body.contains("FortifyStatusPolicy.checkAirSatisfaction("),
+                "isPlannedBlockSatisfied must delegate air check so desired.isAir() runs before current.isAir()");
     }
 }
