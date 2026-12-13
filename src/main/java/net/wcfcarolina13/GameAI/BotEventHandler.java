@@ -3146,6 +3146,7 @@ public class BotEventHandler {
     }
 
     private static boolean handleGuard(ServerPlayerEntity bot, BotCommandStateService.State state, List<Entity> nearbyEntities, List<Entity> hostileEntities) {
+        PitDiag.logTick(bot, "GUARD hostiles=" + hostileEntities.size());
         Vec3d center = getGuardCenter(bot);
         double radius = getGuardRadius(bot);
         if (center == null) {
@@ -4283,6 +4284,7 @@ public class BotEventHandler {
     }
 
     private static void moveTowardInCombat(ServerPlayerEntity bot, Vec3d target, double stopDistance, boolean sprint) {
+        PitDiag.tag(bot, "moveTowardInCombat target=(" + String.format("%.1f, %.1f, %.1f", target.x, target.y, target.z) + ")");
         BotCommandStateService.State st = stateFor(bot);
         boolean stayOutOfHoles = st != null && (st.mode == Mode.GUARD || st.mode == Mode.PATROL);
         FollowMovementService.moveToward(bot, target, stopDistance, sprint, () -> lowerShieldTracking(bot), stayOutOfHoles);

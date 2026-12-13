@@ -212,6 +212,7 @@ public final class BotActions {
             runOnServerThread(bot, () -> applyMovementInput(bot, target, maxImpulse), 900L);
             return;
         }
+        PitDiag.tag(bot, "applyMovementInput");
         Vec3d pos = new Vec3d(bot.getX(), bot.getY(), bot.getZ());
         Vec3d delta = target.subtract(pos);
         double lenSq = delta.lengthSquared();
@@ -314,6 +315,7 @@ public final class BotActions {
             runOnServerThread(bot, () -> jump(bot), 900L);
             return;
         }
+        PitDiag.tag(bot, "jump");
         // Prevent "multi-jump" / air-jump behavior caused by repeated calls while airborne.
         // Allow jumping only when grounded or swimming (vanilla-like controls).
         if (bot.isOnGround() || bot.isClimbing() || bot.isTouchingWater() || bot.isInLava()) {
@@ -1668,6 +1670,7 @@ public final class BotActions {
     }
 
     private static void moveRelative(ServerPlayerEntity bot, double distance, boolean customDirection, double dirX, double dirZ) {
+        PitDiag.tag(bot, "moveRelative d=" + String.format("%.2f", distance));
         float yaw = bot.getYaw();
         double dx;
         double dz;

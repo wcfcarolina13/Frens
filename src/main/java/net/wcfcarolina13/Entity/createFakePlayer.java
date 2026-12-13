@@ -230,6 +230,13 @@ public class createFakePlayer extends ServerPlayerEntity {
     }
 
     @Override
+    public void takeKnockback(double strength, double x, double z) {
+        net.wcfcarolina13.GameAI.PitDiag.tag(this, "takeKnockback s=" + String.format("%.2f", strength)
+                + " dir=(" + String.format("%.2f", x) + "," + String.format("%.2f", z) + ")");
+        super.takeKnockback(strength, x, z);
+    }
+
+    @Override
     public void tick()
     {
         MinecraftServer server = this.getEntityWorld().getServer();
