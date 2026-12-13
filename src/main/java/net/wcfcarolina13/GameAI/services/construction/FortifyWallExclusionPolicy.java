@@ -20,6 +20,9 @@ import java.util.Set;
  */
 public final class FortifyWallExclusionPolicy {
 
+    /** Maximum superseded hulls retained per fortification across expand/merge cycles. */
+    public static final int MAX_PRIOR_HULLS = 16;
+
     /** Default extra Chebyshev padding around planned fortification columns (0 = exact footprint). */
     public static final int DEFAULT_PAD = 0;
 
@@ -62,10 +65,15 @@ public final class FortifyWallExclusionPolicy {
     }
 
     /**
-     * Computes the integer-rounded outward unit normal for edge {@code (x0,z0) -> (x1,z1)},
-     * matching {@code VillageFortificationLayoutService.generateWallBlocks} for CCW hulls
-     * ({@code signedAreaDoubled >= 0}) and flipping sign for CW hulls ({@code signedAreaDoubled < 0})
-     * so the normal always points away from the interior.
+     * Computes the integer-rounded outward unit normal for edge {@code (x0,z0) -> (x1,z1)}.
+     *
+     * <p>{@code VillageFortificationLayoutService} assumes CCW hulls produced by
+     * {@code computeConvexHull}/{@code expandHull}/{@code mergeHulls} ({@code signedAreaDoubled > 0}),
+     * where rotating edge direction {@code (dx, dz)} 90° clockwise gives the outward normal
+     * {@code (round(dz/len), round(-dx/len))} (matching {@code generateWallBlocks}).
+     * {@code FortifyWallExclusionPolicy} matches that exact formula on CCW hulls and defensively
+     * flips the sign when {@code signedAreaDoubled < 0} (CW hulls) so exclusion columns always
+     * extend outward away from the village interior.
      */
     public static int[] outwardNormal(int x0, int z0, int x1, int z1, long signedAreaDoubled) {
         double dx = x1 - x0;
@@ -135,6 +143,73 @@ public final class FortifyWallExclusionPolicy {
         return Collections.unmodifiableSet(excluded);
     }
 
+    /**
+     * Appends {@code supersededHull} to {@code existingPriorHulls} for retention across expand/merge
+     * cycles. Null/invalid hulls (fewer than 3 valid {@code [x,z]} pairs) are ignored, exact
+     * duplicates are skipped, vertex arrays are defensively copied, and when the result exceeds
+     * {@code maxHistory} the oldest entries are dropped first.
+     */
+    public static List<List<int[]>> appendPriorHull(List<List<int[]>> existingPriorHulls,
+                                                    List<int[]> supersededHull,
+                                                    int maxHistory) {
+        if (maxHistory <= 0) {
+            return List.of();
+        }
+        List<List<int[]>> result = new ArrayList<>();
+        if (existingPriorHulls != null) {
+            for (List<int[]> prior : existingPriorHulls) {
+                List<int[]> sanitized = sanitizeHull(prior);
+                if (sanitized != null && !containsExactHull(result, sanitized)) {
+                    result.add(sanitized);
+                }
+            }
+        }
+        List<int[]> added = sanitizeHull(supersededHull);
+        if (added != null && !containsExactHull(result, added)) {
+            result.add(added);
+        }
+        if (result.size() > maxHistory) {
+            result = new ArrayList<>(result.subList(result.size() - maxHistory, result.size()));
+        }
+        return result.isEmpty() ? List.of() : Collections.unmodifiableList(result);
+    }
+
+    private static List<int[]> sanitizeHull(List<int[]> hull) {
+        if (hull == null || hull.size() < 3) {
+            return null;
+        }
+        List<int[]> copy = new ArrayList<>(hull.size());
+        for (int[] pair : hull) {
+            if (pair != null && pair.length >= 2) {
+                copy.add(new int[] {pair[0], pair[1]});
+            }
+        }
+        return copy.size() >= 3 ? copy : null;
+    }
+
+    private static boolean containsExactHull(List<List<int[]>> hulls, List<int[]> candidate) {
+        for (List<int[]> existing : hulls) {
+            if (hullsEqualExact(existing, candidate)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hullsEqualExact(List<int[]> a, List<int[]> b) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0; i < a.size(); i++) {
+            int[] pa = a.get(i);
+            int[] pb = b.get(i);
+            if (pa[0] != pb[0] || pa[1] != pb[1]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Unions {@link #excludedColumnsForHull(List, int)} across multiple saved hulls. */
     public static Set<Long> excludedColumnsForHulls(Collection<List<int[]>> hulls, int pad) {
         if (hulls == null || hulls.isEmpty()) {
@@ -162,13 +237,22 @@ public final class FortifyWallExclusionPolicy {
     private static void addHullColumns(List<int[]> hull, int pad, Set<Long> out) {
         int n = hull.size();
         long area2 = signedAreaDoubled(hull);
+        // VillageFortificationLayoutService produces CCW hulls (area2 > 0). If a caller passes a
+        // CW hull (area2 < 0), reverse a local copy to canonical CCW so outward normals, Bresenham
+        // traces, and gatehouse indices match the CCW hull identically.
+        List<int[]> ordered = hull;
+        if (area2 < 0L) {
+            ordered = new ArrayList<>(hull);
+            Collections.reverse(ordered);
+            area2 = -area2;
+        }
 
         // Identify gatehouse edge (longest edge, first wins on tie — matches generateWallBlocks).
         int longestEdgeIdx = 0;
         double longestLen = 0.0D;
         for (int i = 0; i < n; i++) {
-            int[] a = hull.get(i);
-            int[] b = hull.get((i + 1) % n);
+            int[] a = ordered.get(i);
+            int[] b = ordered.get((i + 1) % n);
             double len = Math.hypot(b[0] - a[0], b[1] - a[1]);
             if (len > longestLen) {
                 longestLen = len;
@@ -177,7 +261,7 @@ public final class FortifyWallExclusionPolicy {
         }
 
         // 3x3 corner tower footprint at every hull vertex.
-        for (int[] v : hull) {
+        for (int[] v : ordered) {
             for (int dx = -TOWER_HALF_EXTENT; dx <= TOWER_HALF_EXTENT; dx++) {
                 for (int dz = -TOWER_HALF_EXTENT; dz <= TOWER_HALF_EXTENT; dz++) {
                     addWithPad(v[0] + dx, v[1] + dz, pad, out);
@@ -187,8 +271,8 @@ public final class FortifyWallExclusionPolicy {
 
         // Wall, gatehouse, berm, and moat columns for every edge.
         for (int i = 0; i < n; i++) {
-            int[] start = hull.get(i);
-            int[] end = hull.get((i + 1) % n);
+            int[] start = ordered.get(i);
+            int[] end = ordered.get((i + 1) % n);
             List<int[]> traced = traceEdge(start[0], start[1], end[0], end[1]);
             int[] normal = outwardNormal(start[0], start[1], end[0], end[1], area2);
 

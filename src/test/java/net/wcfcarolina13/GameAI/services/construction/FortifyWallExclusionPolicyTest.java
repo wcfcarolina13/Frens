@@ -1,5 +1,6 @@
 package net.wcfcarolina13.GameAI.services.construction;
 
+import com.google.gson.Gson;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -12,6 +13,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FortifyWallExclusionPolicyTest {
@@ -127,31 +129,23 @@ class FortifyWallExclusionPolicyTest {
         assertEquals(0, cwBottomNormal[0]);
         assertEquals(-1, cwBottomNormal[1]);
 
-        // CW rectangle: all 4 edges must still exclude outward (+0..+3) and NEVER inward (-1)
-        List<int[]> rectCw = List.of(
-                new int[] {0, 0}, new int[] {0, 12}, new int[] {20, 12}, new int[] {20, 0}
+        // Reversed CW pentagon and CW rectangle must produce identical excluded column sets to CCW
+        Set<Long> ccwCols = FortifyWallExclusionPolicy.excludedColumnsForHull(ccw, 0);
+        Set<Long> cwCols = FortifyWallExclusionPolicy.excludedColumnsForHull(cw, 0);
+        assertEquals(ccwCols, cwCols);
+
+        List<int[]> rectCcw = List.of(
+                new int[] {0, 0}, new int[] {20, 0}, new int[] {20, 12}, new int[] {0, 12}
         );
-        Set<Long> cwExcluded = FortifyWallExclusionPolicy.excludedColumnsForHull(rectCw, 0);
-        // East edge x=20: outward is +x (x=20..23 excluded, interior x=19 clear)
-        for (int off = 0; off <= 3; off++) {
-            assertTrue(cwExcluded.contains(FortifyWallExclusionPolicy.packXZ(20 + off, 6)),
-                    "CW east outward offset +" + off + " must be excluded");
-        }
-        assertFalse(cwExcluded.contains(FortifyWallExclusionPolicy.packXZ(19, 6)));
-        // West edge x=0: outward is -x (x=0..-3 excluded, interior x=1 clear)
-        for (int off = 0; off <= 3; off++) {
-            assertTrue(cwExcluded.contains(FortifyWallExclusionPolicy.packXZ(-off, 6)),
-                    "CW west outward offset +" + off + " must be excluded");
-        }
-        assertFalse(cwExcluded.contains(FortifyWallExclusionPolicy.packXZ(1, 6)));
-        // South edge z=0 (non-gate edge in rectCw): outward is -z (z=0..-3 excluded, interior z=1 clear)
-        for (int off = 0; off <= 3; off++) {
-            assertTrue(cwExcluded.contains(FortifyWallExclusionPolicy.packXZ(10, -off)),
-                    "CW south outward offset +" + off + " must be excluded");
-        }
-        assertFalse(cwExcluded.contains(FortifyWallExclusionPolicy.packXZ(10, 1)));
-        // Interior center clear in both windings
-        assertFalse(cwExcluded.contains(FortifyWallExclusionPolicy.packXZ(10, 6)));
+        List<int[]> rectCw = List.of(
+                new int[] {0, 12}, new int[] {20, 12}, new int[] {20, 0}, new int[] {0, 0}
+        );
+        assertEquals(
+                FortifyWallExclusionPolicy.excludedColumnsForHull(rectCcw, 0),
+                FortifyWallExclusionPolicy.excludedColumnsForHull(rectCw, 0)
+        );
+        // Interior center stays clear in both windings
+        assertFalse(cwCols.contains(FortifyWallExclusionPolicy.packXZ(10, 6)));
     }
 
     @Test
@@ -243,6 +237,127 @@ class FortifyWallExclusionPolicyTest {
     }
 
     @Test
+    void cycleTwoExpandRetainsSupersededEdgeInsideMergedHull() {
+        // Initial wall H1 has east edge A=(20,0) -> B=(20,12).
+        List<int[]> initialHull = List.of(
+                new int[] {0, 0},
+                new int[] {20, 0},
+                new int[] {20, 12},
+                new int[] {0, 12}
+        );
+        // After expanding east around new house N=(34,6), merged hull is A-N-B; old wall A-B at
+        // x=20, z=2..10 remains standing in-world inside the expanded hull.
+        List<int[]> mergedHull = List.of(
+                new int[] {0, 0},
+                new int[] {20, 0},
+                new int[] {34, 6},
+                new int[] {20, 12},
+                new int[] {0, 12}
+        );
+
+        // Without priorHulls, old A-B wall masonry at (20, 6) is NOT covered by mergedHull alone.
+        Set<Long> mergedOnly = FortifyWallExclusionPolicy.excludedColumnsForHull(mergedHull, 0);
+        assertFalse(mergedOnly.contains(FortifyWallExclusionPolicy.packXZ(20, 6)),
+                "without priorHulls, superseded interior edge A-B would be scanned as village masonry");
+
+        // With priorHulls retaining initialHull, cycle-2 scans exclude both mergedHull and old A-B.
+        List<List<int[]>> priorHulls = FortifyWallExclusionPolicy.appendPriorHull(
+                List.of(), initialHull, FortifyWallExclusionPolicy.MAX_PRIOR_HULLS);
+        List<List<int[]>> allHulls = new ArrayList<>();
+        allHulls.add(mergedHull);
+        allHulls.addAll(priorHulls);
+        Set<Long> cycleTwoExcluded = FortifyWallExclusionPolicy.excludedColumnsForHulls(allHulls, 0);
+
+        // Superseded edge A-B masonry (x=20) and its old moat lining/floor (x=22..23) are excluded.
+        assertTrue(cycleTwoExcluded.contains(FortifyWallExclusionPolicy.packXZ(20, 6)));
+        assertTrue(cycleTwoExcluded.contains(FortifyWallExclusionPolicy.packXZ(22, 6)));
+        assertTrue(cycleTwoExcluded.contains(FortifyWallExclusionPolicy.packXZ(23, 6)));
+        // New outer tower at N=(34,6) is also excluded.
+        assertTrue(cycleTwoExcluded.contains(FortifyWallExclusionPolicy.packXZ(34, 6)));
+        // Village interior and a brand-new house 6 blocks outside N remain unexcluded.
+        assertFalse(cycleTwoExcluded.contains(FortifyWallExclusionPolicy.packXZ(10, 6)));
+        assertFalse(cycleTwoExcluded.contains(FortifyWallExclusionPolicy.packXZ(40, 6)));
+    }
+
+    @Test
+    void appendPriorHullHandlesNullsDeduplicatesAndCapsOldest() {
+        List<int[]> h1 = List.of(new int[] {0, 0}, new int[] {10, 0}, new int[] {10, 10}, new int[] {0, 10});
+        List<int[]> h2 = List.of(new int[] {0, 0}, new int[] {15, 0}, new int[] {15, 10}, new int[] {0, 10});
+        List<int[]> h3 = List.of(new int[] {0, 0}, new int[] {20, 0}, new int[] {20, 10}, new int[] {0, 10});
+        List<int[]> h4 = List.of(new int[] {0, 0}, new int[] {25, 0}, new int[] {25, 10}, new int[] {0, 10});
+
+        // Null and degenerate inputs never throw
+        assertTrue(FortifyWallExclusionPolicy.appendPriorHull(null, null, 16).isEmpty());
+        assertTrue(FortifyWallExclusionPolicy.appendPriorHull(null, List.of(new int[] {0, 0}, new int[] {1, 1}), 16).isEmpty());
+        assertTrue(FortifyWallExclusionPolicy.appendPriorHull(List.of(h1), h2, 0).isEmpty());
+
+        // Deduplicates exact repeat
+        List<List<int[]>> step1 = FortifyWallExclusionPolicy.appendPriorHull(null, h1, 16);
+        List<List<int[]>> step1Dup = FortifyWallExclusionPolicy.appendPriorHull(step1, h1, 16);
+        assertEquals(1, step1Dup.size());
+
+        // Defensive copy: mutating caller array does not mutate retained hull
+        int[] mutableVertex = new int[] {0, 0};
+        List<List<int[]>> copied = FortifyWallExclusionPolicy.appendPriorHull(
+                null, List.of(mutableVertex, new int[] {10, 0}, new int[] {10, 10}), 16);
+        mutableVertex[0] = 999;
+        assertEquals(0, copied.get(0).get(0)[0]);
+
+        // Cap drops oldest first (cap=2 across h1, h2, h3, h4 retains h3, h4)
+        List<List<int[]>> hist = FortifyWallExclusionPolicy.appendPriorHull(null, h1, 2);
+        hist = FortifyWallExclusionPolicy.appendPriorHull(hist, h2, 2);
+        hist = FortifyWallExclusionPolicy.appendPriorHull(hist, h3, 2);
+        hist = FortifyWallExclusionPolicy.appendPriorHull(hist, h4, 2);
+        assertEquals(2, hist.size());
+        assertEquals(20, hist.get(0).get(1)[0]);
+        assertEquals(25, hist.get(1).get(1)[0]);
+
+        // MAX_PRIOR_HULLS cap enforced
+        List<List<int[]>> big = List.of();
+        for (int i = 0; i < FortifyWallExclusionPolicy.MAX_PRIOR_HULLS + 5; i++) {
+            big = FortifyWallExclusionPolicy.appendPriorHull(
+                    big,
+                    List.of(new int[] {0, 0}, new int[] {10 + i, 0}, new int[] {10 + i, 10}),
+                    FortifyWallExclusionPolicy.MAX_PRIOR_HULLS);
+        }
+        assertEquals(FortifyWallExclusionPolicy.MAX_PRIOR_HULLS, big.size());
+        assertEquals(15, big.get(0).get(1)[0]); // oldest 5 (10..14) evicted
+    }
+
+    @Test
+    void savedFortificationJsonBackwardCompatibilityAndPriorHullsRoundTrip() {
+        Gson gson = new Gson();
+
+        // Legacy JSON with no priorHulls field must deserialize cleanly with empty list (never NPE)
+        String legacyJson = """
+                {
+                  "name": "wall_9200_2399",
+                  "worldKey": "world:minecraft:overworld",
+                  "hullVertices": [[0, 0], [20, 0], [20, 12], [0, 12]],
+                  "searchRadius": 64
+                }
+                """;
+        FortificationPersistenceService.SavedFortification legacy =
+                gson.fromJson(legacyJson, FortificationPersistenceService.SavedFortification.class);
+        assertNotNull(legacy);
+        assertNotNull(legacy.getPriorHulls());
+        assertTrue(legacy.getPriorHulls().isEmpty());
+
+        // Populate priorHulls, serialize to JSON, and verify lossless round-trip
+        List<int[]> prior1 = List.of(new int[] {0, 0}, new int[] {20, 0}, new int[] {20, 12}, new int[] {0, 12});
+        legacy.setPriorHulls(FortifyWallExclusionPolicy.appendPriorHull(
+                legacy.getPriorHulls(), prior1, FortifyWallExclusionPolicy.MAX_PRIOR_HULLS));
+        String serialized = gson.toJson(legacy);
+        FortificationPersistenceService.SavedFortification reloaded =
+                gson.fromJson(serialized, FortificationPersistenceService.SavedFortification.class);
+
+        assertEquals(1, reloaded.getPriorHulls().size());
+        assertEquals(4, reloaded.getPriorHulls().get(0).size());
+        assertEquals(20, reloaded.getPriorHulls().get(0).get(1)[0]);
+        assertEquals(12, reloaded.getPriorHulls().get(0).get(2)[1]);
+    }
+
+    @Test
     void fortifyDriftAndExpandWireWallExclusionIntoLayoutDetection() throws IOException {
         Path skillPath = Path.of("src/main/java/net/wcfcarolina13/GameAI/skills/impl/FortifyVillageSkill.java");
         String skillSrc = Files.readString(skillPath);
@@ -250,29 +365,46 @@ class FortifyWallExclusionPolicyTest {
         int driftStart = skillSrc.indexOf("private SkillExecutionResult handleDrift(");
         int expandStart = skillSrc.indexOf("private SkillExecutionResult handleExpand(");
         int snapshotStart = skillSrc.indexOf("private FortifyProgressSnapshot snapshotFortificationProgress(");
+        int exclStart = skillSrc.indexOf("private Set<Long> excludedColumnsForWorldWalls(");
+        int newBuildStart = skillSrc.indexOf("private SkillExecutionResult handleNewBuild(");
         assertTrue(driftStart > 0 && expandStart > driftStart && snapshotStart > expandStart);
+        assertTrue(exclStart > 0 && newBuildStart > exclStart);
 
-        String driftBody = skillSrc.substring(driftStart, expandStart);
+        String driftBody = collapseWhitespace(skillSrc.substring(driftStart, expandStart));
         assertTrue(driftBody.contains("excludedColumnsForWorldWalls(server, worldKey, saved)"),
                 "handleDrift must compute excluded wall columns");
-        assertTrue(driftBody.contains("detectVillagePositions(\n                world, saved.getCenter(), searchRadius, excludedCols)"),
+        assertTrue(driftBody.contains("detectVillagePositions( world, saved.getCenter(), searchRadius, excludedCols)")
+                        || driftBody.contains("detectVillagePositions(world, saved.getCenter(), searchRadius, excludedCols)"),
                 "handleDrift must pass excludedCols to detectVillagePositions");
-        assertTrue(driftBody.contains("generateLayoutFromDetectedPositions(\n                world, saved.getCenter(), detectedAnchors, excludedCols)"),
+        assertTrue(driftBody.contains("generateLayoutFromDetectedPositions( world, saved.getCenter(), detectedAnchors, excludedCols)")
+                        || driftBody.contains("generateLayoutFromDetectedPositions(world, saved.getCenter(), detectedAnchors, excludedCols)"),
                 "handleDrift must pass excludedCols to layout generation");
 
-        String expandBody = skillSrc.substring(expandStart, snapshotStart);
+        String expandBody = collapseWhitespace(skillSrc.substring(expandStart, snapshotStart));
         assertTrue(expandBody.contains("excludedColumnsForWorldWalls(server, worldKey, existing)"),
                 "handleExpand must compute excluded wall columns");
-        assertTrue(expandBody.contains("detectVillagePositions(\n                world, existing.getCenter(), searchRadius, excludedCols)"),
+        assertTrue(expandBody.contains("detectVillagePositions( world, existing.getCenter(), searchRadius, excludedCols)")
+                        || expandBody.contains("detectVillagePositions(world, existing.getCenter(), searchRadius, excludedCols)"),
                 "handleExpand must pass excludedCols to detectVillagePositions");
-        assertTrue(expandBody.contains("generateLayoutFromDetectedPositions(\n                world, existing.getCenter(), detectedAnchors, excludedCols)"),
+        assertTrue(expandBody.contains("generateLayoutFromDetectedPositions( world, existing.getCenter(), detectedAnchors, excludedCols)")
+                        || expandBody.contains("generateLayoutFromDetectedPositions(world, existing.getCenter(), detectedAnchors, excludedCols)"),
                 "handleExpand must pass excludedCols to current layout generation");
-        assertTrue(expandBody.contains("generateLayoutFromHull(\n                mergedHull, world, existing.getCenter(), null, excludedCols)"),
+        assertTrue(expandBody.contains("generateLayoutFromHull( mergedHull, world, existing.getCenter(), null, excludedCols)")
+                        || expandBody.contains("generateLayoutFromHull(mergedHull, world, existing.getCenter(), null, excludedCols)"),
                 "handleExpand must pass excludedCols to merged generateLayoutFromHull");
+        assertTrue(expandBody.contains("merged.setPriorHulls(FortifyWallExclusionPolicy.appendPriorHull("),
+                "handleExpand must retain superseded hull history in merged.priorHulls");
+
+        String exclBody = collapseWhitespace(skillSrc.substring(exclStart, newBuildStart));
+        assertTrue(exclBody.contains("getPriorHulls()"),
+                "excludedColumnsForWorldWalls must include priorHulls");
+        assertTrue(exclBody.contains("seenWallNames"),
+                "excludedColumnsForWorldWalls must deduplicate current wall against listForWorld");
 
         Path layoutPath = Path.of("src/main/java/net/wcfcarolina13/GameAI/services/construction/VillageFortificationLayoutService.java");
-        String layoutSrc = Files.readString(layoutPath);
-        int detectStart = layoutSrc.indexOf("public static List<WallPoint> detectVillagePositions(ServerWorld world, BlockPos searchCenter, int searchRadius,\n                                                         Set<Long> excludedStructureColumns)");
+        String layoutSrc = collapseWhitespace(Files.readString(layoutPath));
+        int detectStart = layoutSrc.indexOf(
+                "public static List<WallPoint> detectVillagePositions(ServerWorld world, BlockPos searchCenter, int searchRadius, Set<Long> excludedStructureColumns)");
         int structureScanIdx = layoutSrc.indexOf("// Structure scan:", detectStart);
         int poiScanIdx = layoutSrc.indexOf("// Scan POI blocks", detectStart);
         int exclusionCheckIdx = layoutSrc.indexOf("excludedStructureColumns.contains(packXZ(x, z))", detectStart);
@@ -280,5 +412,9 @@ class FortifyWallExclusionPolicyTest {
                 "detectVillagePositions sections must be in expected order");
         assertTrue(exclusionCheckIdx > structureScanIdx,
                 "exclusion check must run ONLY in the structure-block pass, never filtering villagers or POIs/beds");
+    }
+
+    private static String collapseWhitespace(String raw) {
+        return raw.replaceAll("\\s+", " ").trim();
     }
 }

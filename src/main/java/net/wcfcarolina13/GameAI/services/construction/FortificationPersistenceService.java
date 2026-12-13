@@ -89,6 +89,12 @@ public final class FortificationPersistenceService {
         String ownershipPolicy;
         /** Explicitly allowed owner UUID strings for cross-owner mutations. */
         Set<String> allowedOwnerUuids;
+        /**
+         * Superseded hull vertex lists retained across expand/merge so old wall masonry left
+         * inside the expanded perimeter stays excluded from future village scans (issue #128).
+         * Null-safe for legacy saves that omit this field.
+         */
+        List<List<int[]>> priorHulls;
 
         public String getName() { return name; }
         public BlockPos getCenter() { return center != null ? center.toBlockPos() : BlockPos.ORIGIN; }
@@ -123,6 +129,50 @@ public final class FortificationPersistenceService {
         public String getOwnershipPolicy() { return normalizeOwnershipPolicy(ownershipPolicy); }
         public Set<String> getAllowedOwnerUuids() {
             return allowedOwnerUuids != null ? new HashSet<>(allowedOwnerUuids) : new HashSet<>();
+        }
+        /** Returns a defensive copy of superseded hull vertex lists (never null; empty for legacy saves). */
+        public List<List<int[]>> getPriorHulls() {
+            if (priorHulls == null || priorHulls.isEmpty()) {
+                return List.of();
+            }
+            List<List<int[]>> copy = new ArrayList<>(priorHulls.size());
+            for (List<int[]> hull : priorHulls) {
+                if (hull == null || hull.size() < 3) {
+                    continue;
+                }
+                List<int[]> copiedHull = new ArrayList<>(hull.size());
+                for (int[] pair : hull) {
+                    if (pair != null && pair.length >= 2) {
+                        copiedHull.add(new int[] {pair[0], pair[1]});
+                    }
+                }
+                if (copiedHull.size() >= 3) {
+                    copy.add(copiedHull);
+                }
+            }
+            return copy;
+        }
+        public void setPriorHulls(List<List<int[]>> priorHulls) {
+            if (priorHulls == null || priorHulls.isEmpty()) {
+                this.priorHulls = new ArrayList<>();
+                return;
+            }
+            List<List<int[]>> copy = new ArrayList<>(priorHulls.size());
+            for (List<int[]> hull : priorHulls) {
+                if (hull == null || hull.size() < 3) {
+                    continue;
+                }
+                List<int[]> copiedHull = new ArrayList<>(hull.size());
+                for (int[] pair : hull) {
+                    if (pair != null && pair.length >= 2) {
+                        copiedHull.add(new int[] {pair[0], pair[1]});
+                    }
+                }
+                if (copiedHull.size() >= 3) {
+                    copy.add(copiedHull);
+                }
+            }
+            this.priorHulls = copy;
         }
         public void setSchemaVersion(int schemaVersion) { this.schemaVersion = schemaVersion; }
         public void setSchemaRevision(long schemaRevision) { this.schemaRevision = schemaRevision; }
@@ -223,6 +273,7 @@ public final class FortificationPersistenceService {
         fort.ownerName = null;
         fort.ownershipPolicy = "owner_only";
         fort.allowedOwnerUuids = new HashSet<>();
+        fort.priorHulls = new ArrayList<>();
         return fort;
     }
 
@@ -746,6 +797,7 @@ public final class FortificationPersistenceService {
         if (fort.edgePlannedCounts == null) fort.edgePlannedCounts = new HashMap<>();
         if (fort.edgeActualCounts == null) fort.edgeActualCounts = new HashMap<>();
         if (fort.surfaceProfile == null) fort.surfaceProfile = new HashMap<>();
+        if (fort.priorHulls == null) fort.priorHulls = new ArrayList<>();
 
         if (fort.schemaVersion <= 0) {
             fort.schemaVersion = 1;

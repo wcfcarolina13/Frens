@@ -1578,6 +1578,10 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         merged.setSchemaParentName(existing.getName());
         merged.setPoiStructureSignature(signatureForWallPoints(detectedAnchors));
         merged.setHullSignature(mergedHullSig);
+        merged.setPriorHulls(FortifyWallExclusionPolicy.appendPriorHull(
+                existing.getPriorHulls(),
+                wallPointsToIntPairs(existingHull),
+                FortifyWallExclusionPolicy.MAX_PRIOR_HULLS));
         if (mergedLayout.surfaceProfile() != null) {
             merged.setSurfaceProfile(mergedLayout.surfaceProfile().export());
         }
@@ -1774,22 +1778,42 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
     private Set<Long> excludedColumnsForWorldWalls(MinecraftServer server, String worldKey,
                                                    SavedFortification current) {
         List<List<int[]>> hulls = new ArrayList<>();
+        Set<String> seenWallNames = new HashSet<>();
         if (current != null) {
-            List<WallPoint> pts = current.getHullWallPoints();
-            if (pts.size() >= 3) {
-                hulls.add(wallPointsToIntPairs(pts));
+            collectFortificationHulls(current, hulls);
+            String currentKey = normalizedWallName(current);
+            if (!currentKey.isEmpty()) {
+                seenWallNames.add(currentKey);
             }
         }
         if (server != null && worldKey != null && !worldKey.isBlank()) {
             for (SavedFortification fort : FortificationPersistenceService.listForWorld(server, worldKey)) {
-                if (fort == null) continue;
-                List<WallPoint> pts = fort.getHullWallPoints();
-                if (pts.size() >= 3) {
-                    hulls.add(wallPointsToIntPairs(pts));
+                if (fort == null || fort == current) continue;
+                String fortKey = normalizedWallName(fort);
+                if (!fortKey.isEmpty() && !seenWallNames.add(fortKey)) {
+                    continue;
                 }
+                collectFortificationHulls(fort, hulls);
             }
         }
         return FortifyWallExclusionPolicy.excludedColumnsForHulls(hulls, FortifyWallExclusionPolicy.DEFAULT_PAD);
+    }
+
+    private static void collectFortificationHulls(SavedFortification fort, List<List<int[]>> out) {
+        List<WallPoint> pts = fort.getHullWallPoints();
+        if (pts.size() >= 3) {
+            out.add(wallPointsToIntPairs(pts));
+        }
+        for (List<int[]> prior : fort.getPriorHulls()) {
+            if (prior != null && prior.size() >= 3) {
+                out.add(prior);
+            }
+        }
+    }
+
+    private static String normalizedWallName(SavedFortification fort) {
+        String name = fort != null ? fort.getName() : null;
+        return name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
     }
 
     private static List<int[]> wallPointsToIntPairs(List<WallPoint> points) {
