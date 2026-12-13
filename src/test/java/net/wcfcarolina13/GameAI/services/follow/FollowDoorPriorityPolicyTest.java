@@ -121,4 +121,85 @@ class FollowDoorPriorityPolicyTest {
         assertFalse(FollowDoorPriorityPolicy.shouldSkipDoorMagnet(true, false, 100.4D, false, false,
                 FollowDoorPriorityPolicy.movementStagnant(6, 0)));
     }
+
+    // --- 8-block drop with stairs beside it: clear-route bypass, waypoint retention, vertical-gap planning ---
+
+    @Test
+    void clearRouteDoesNotBypassObstaclesAtEightBlockDropWithoutWaypoints() {
+        assertFalse(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, false, 0, 8.0D));
+    }
+
+    @Test
+    void clearRouteBypassesObstaclesOnFlatGroundWithoutStagnation() {
+        assertTrue(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, false, 0, 0.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, false, 3, 2.9D));
+    }
+
+    @Test
+    void clearRouteBypassVerticalBoundaryAtThreeBlocks() {
+        assertTrue(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, false, 0, 2.9D));
+        assertFalse(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, false, 0, 3.0D));
+    }
+
+    @Test
+    void clearRouteStopsBypassingOnFlatGroundOnceStagnantWithoutWaypoints() {
+        assertTrue(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, false, 3, 0.0D));
+        assertFalse(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, false, 4, 0.0D));
+    }
+
+    @Test
+    void clearRoutePreservesActiveStaircaseWaypointsAtTallDrop() {
+        assertTrue(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, true, 0, 8.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, true, 6, 8.0D));
+    }
+
+    @Test
+    void clearRouteNeverBypassesWhenEitherSideIsSealed() {
+        assertFalse(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(true, false, false, 0, 0.0D));
+        assertFalse(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, true, false, 0, 0.0D));
+        assertFalse(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(true, false, true, 0, 8.0D));
+    }
+
+    @Test
+    void doorMagnetSkipPreservesWaypointsWhenCommanderRouteBlockedOrVerticalGap() {
+        // Tick-1 staircase detour: first flat terrace waypoint is locally clear, but commander route is blocked
+        // and vertical separation is 8 blocks.
+        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, true, 0.0D));
+        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, true, 8.0D));
+        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, false, 8.0D));
+        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(false, false, 0.0D));
+    }
+
+    @Test
+    void doorMagnetSkipWaypointClearBoundaryAtThreeBlocks() {
+        assertTrue(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, false, 0.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, false, 2.9D));
+        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, false, 3.0D));
+    }
+
+    @Test
+    void staircaseTickOneDirectClearToWaypointButCommanderBlockedDoesNotSkipOrWipe() {
+        boolean directBlockedToWaypoint = false;
+        boolean commanderRouteBlocked = true;
+        boolean effectiveBlocked = directBlockedToWaypoint || commanderRouteBlocked;
+        assertFalse(FollowDoorPriorityPolicy.shouldSkipDoorMagnet(true, effectiveBlocked, 128.0D, false, false, 0));
+        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, commanderRouteBlocked, 8.0D));
+    }
+
+    @Test
+    void shouldPlanWhenVisiblePlansImmediatelyAtTallDropEvenWithZeroStagnation() {
+        assertTrue(FollowDoorPriorityPolicy.shouldPlanWhenVisible(128.0D, 0, 8.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldPlanWhenVisible(25.0D, 0, 4.0D));
+    }
+
+    @Test
+    void shouldPlanWhenVisibleVerticalBoundaryAndFlatGroundStagnation() {
+        assertFalse(FollowDoorPriorityPolicy.shouldPlanWhenVisible(25.0D, 0, 2.9D));
+        assertFalse(FollowDoorPriorityPolicy.shouldPlanWhenVisible(100.0D, 0, 2.9D));
+        assertTrue(FollowDoorPriorityPolicy.shouldPlanWhenVisible(25.0D, 0, 3.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldPlanWhenVisible(100.0D, 0, 3.0D));
+        assertFalse(FollowDoorPriorityPolicy.shouldPlanWhenVisible(25.0D, 3, 0.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldPlanWhenVisible(25.0D, 4, 0.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldPlanWhenVisible(100.0D, 4, 0.0D));
+    }
 }

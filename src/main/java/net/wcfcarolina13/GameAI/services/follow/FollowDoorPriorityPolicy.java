@@ -28,6 +28,9 @@ public final class FollowDoorPriorityPolicy {
     /** Squared distance from which the old rule skipped doors even without line of sight. */
     public static final double LONG_RANGE_DIST_SQ = 900.0D;
 
+    /** Vertical separation (blocks) at which open-air LoS pursuit requires path planning (e.g. drop with stairs). */
+    public static final double VERTICAL_GAP_PLAN_THRESHOLD = 3.0D;
+
     private FollowDoorPriorityPolicy() {
     }
 
@@ -83,5 +86,65 @@ public final class FollowDoorPriorityPolicy {
             return false;
         }
         return !directBlocked && (canSee || targetDistSq >= LONG_RANGE_DIST_SQ);
+    }
+
+    /**
+     * Whether a clear direct ray to the commander ({@code canSee && !commanderRouteBlocked}) may
+     * bypass obstacle and path planning and return early.
+     *
+     * <p>Never bypasses when either side is sealed. When no waypoints are active yet, also stops
+     * bypassing once movement stagnates ({@link #STAGNANT_KEEP_DOORS_TICKS}) or when vertical
+     * separation is at least {@link #VERTICAL_GAP_PLAN_THRESHOLD} blocks (where open-air diagonal
+     * rays read clear while the dropoff guard blocks stepping off the edge). When waypoints are
+     * already active, bypassing keeps the planned route (such as a staircase detour) intact.</p>
+     */
+    public static boolean shouldBypassObstaclesOnClearRoute(boolean botSealed,
+                                                            boolean commanderSealed,
+                                                            boolean hasWaypoints,
+                                                            int movementStagnant,
+                                                            double absDeltaY) {
+        if (botSealed || commanderSealed) {
+            return false;
+        }
+        if (!hasWaypoints && (movementStagnant >= STAGNANT_KEEP_DOORS_TICKS
+                || absDeltaY >= VERTICAL_GAP_PLAN_THRESHOLD)) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Whether skipping the door magnet should also discard active follow waypoints.
+     *
+     * <p>Preserves active waypoints when the direct route to the commander is blocked
+     * ({@code commanderRouteBlocked}, even if the line to the current local waypoint is clear) or
+     * when vertical separation is at least {@link #VERTICAL_GAP_PLAN_THRESHOLD} blocks, so a
+     * freshly planned staircase or cliff detour is never wiped on tick 1.</p>
+     */
+    public static boolean shouldClearWaypointsOnDoorMagnetSkip(boolean hasWaypoints,
+                                                               boolean commanderRouteBlocked,
+                                                               double absDeltaY) {
+        if (!hasWaypoints) {
+            return false;
+        }
+        return !commanderRouteBlocked && absDeltaY < VERTICAL_GAP_PLAN_THRESHOLD;
+    }
+
+    /**
+     * Whether follow pathfinding should plan a route when the commander is currently visible
+     * ({@code canSee == true}).
+     *
+     * <p>Preserves stagnant-bot planning ({@link #STAGNANT_KEEP_DOORS_TICKS} ticks, for fences and
+     * doors that still allow line of sight) and adds immediate planning when vertical separation is
+     * at least {@link #VERTICAL_GAP_PLAN_THRESHOLD} blocks, so dropoff-bypass side oscillation at a
+     * cliff edge cannot reset stagnation and starve staircase planning. Plain visible pursuit on
+     * flat ground returns {@code false} at both close ({@code distSq <= 36}) and long range.</p>
+     */
+    public static boolean shouldPlanWhenVisible(double distSq, int stagnantTicks, double absDeltaY) {
+        if (distSq < 0.0D || Double.isNaN(distSq)) {
+            return false;
+        }
+        return stagnantTicks >= STAGNANT_KEEP_DOORS_TICKS
+                || absDeltaY >= VERTICAL_GAP_PLAN_THRESHOLD;
     }
 }

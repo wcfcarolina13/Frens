@@ -863,17 +863,14 @@ public final class FollowPathService {
         if (bot == null || target == null) {
             return false;
         }
-        // Only plan when we likely need navigation, not when we're in simple LoS pursuit.
-        double distSq = bot.getBlockPos().getSquaredDistance(target.getBlockPos());
-        // If we've stopped making progress, plan even if we technically have line-of-sight (fences/doors can
-        // still block navigation while canSee() returns true through gaps).
-        if (stagnantTicks >= 4) {
+        if (!canSee) {
             return true;
         }
-        if (distSq <= 36.0D && canSee) {
-            return false;
-        }
-        return !canSee;
+        // Only plan when we likely need navigation, not when we're in simple LoS pursuit.
+        double distSq = bot.getBlockPos().getSquaredDistance(target.getBlockPos());
+        double absDeltaY = Math.abs(target.getY() - bot.getY());
+        return net.wcfcarolina13.GameAI.services.follow.FollowDoorPriorityPolicy.shouldPlanWhenVisible(
+                distSq, stagnantTicks, absDeltaY);
     }
 
     /**
