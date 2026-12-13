@@ -41,37 +41,41 @@ class FortifyWallExclusionPolicyTest {
             }
         }
 
-        // East edge (20,0)->(20,12): outward normal is (+1, 0), wall at x=20, berm x=21, lining x=22, floor x=23
-        for (int off = 0; off <= 3; off++) {
+        // East edge (20,0)->(20,12): wall x=20, berm x=21, lining x=22, floor x=23, exterior clear x=24
+        for (int off = 0; off <= 4; off++) {
             assertTrue(excluded.contains(FortifyWallExclusionPolicy.packXZ(20 + off, 6)),
-                    "missing east wall/moat offset +" + off);
+                    "missing east wall/moat exterior band offset +" + off);
         }
-        // Inward from east edge (x=19, z=6) must NOT be excluded with pad=0
+        // Strictly inward from east edge (x=19, z=6) must NEVER be excluded with pad=0
         assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(19, 6)));
-        // Beyond moat floor (x=24, z=6) and a new house 6 blocks outside (x=26, z=6) must NOT be excluded
-        assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(24, 6)));
+        // Beyond exterior band (x=25, z=6) and a new house 6 blocks outside (x=26, z=6) must NOT be excluded
+        assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(25, 6)));
         assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(26, 6)));
 
-        // North edge (20,12)->(0,12): outward normal is (0, +1) -> z=12..15 excluded, z=11 & z=16 clear
-        for (int off = 0; off <= 3; off++) {
+        // North edge (20,12)->(0,12): outward z=12..16 excluded, strictly interior z=11 & outside z=17 clear
+        for (int off = 0; off <= 4; off++) {
             assertTrue(excluded.contains(FortifyWallExclusionPolicy.packXZ(10, 12 + off)));
         }
         assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(10, 11)));
-        assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(10, 18)));
+        assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(10, 17)));
 
-        // West edge (0,12)->(0,0): outward normal is (-1, 0) -> x=0..-3 excluded, x=1 & x=-4 clear
-        for (int off = 0; off <= 3; off++) {
+        // West edge (0,12)->(0,0): outward x=0..-4 excluded, strictly interior x=1 & outside x=-5 clear
+        for (int off = 0; off <= 4; off++) {
             assertTrue(excluded.contains(FortifyWallExclusionPolicy.packXZ(-off, 6)));
         }
         assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(1, 6)));
-        assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(-4, 6)));
+        assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(-5, 6)));
+
+        // South edge (0,0)->(20,0): strictly interior z=1 must NOT be excluded, outside z=-5 clear
+        assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(10, 1)));
+        assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(10, -5)));
 
         // Village interior center must never be excluded
         assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(10, 6)));
     }
 
     @Test
-    void gatehouseEdgeCoversPillarsAndLintelWithoutBlockingApproachOutsideGate() {
+    void gatehouseEdgeCoversPillarsLintelAndExteriorBandWithoutTouchingInteriorOrFarGround() {
         // Edge 0 (0,0)->(20,0) is uniquely longest: 21 traced points, mid=10, gateStart=9, gateEnd=12
         List<int[]> rect = List.of(
                 new int[] {0, 0},
@@ -81,23 +85,101 @@ class FortifyWallExclusionPolicyTest {
         );
         Set<Long> excluded = FortifyWallExclusionPolicy.excludedColumnsForHull(rect, 0);
 
-        // Gatehouse pillars (x=9, x=12) and lintel (x=10, x=11) at z=0 are excluded
+        // Gatehouse pillars (x=9, x=12), lintel (x=10, x=11) at z=0, and exterior band z=-1..-4 are excluded
         for (int x = 9; x <= 12; x++) {
-            assertTrue(excluded.contains(FortifyWallExclusionPolicy.packXZ(x, 0)),
-                    "gatehouse column x=" + x + " must be excluded");
+            for (int off = 0; off <= 4; off++) {
+                assertTrue(excluded.contains(FortifyWallExclusionPolicy.packXZ(x, -off)),
+                        "gatehouse exterior column x=" + x + ", z=" + (-off) + " must be excluded");
+            }
+            // Strictly interior (z=1) and beyond exterior band (z=-5) remain unexcluded
+            assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(x, 1)),
+                    "interior behind gate at x=" + x + ", z=1 must not be excluded");
+            assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(x, -5)),
+                    "beyond exterior band in front of gate at x=" + x + ", z=-5 must not be excluded");
         }
-        // Moat is NOT emitted in front of gatehouse pillars/gap (z=-2, z=-3 at x=9..12)
-        for (int x = 9; x <= 12; x++) {
-            assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(x, -2)),
-                    "no buried moat in front of gate at x=" + x + ", z=-2");
-            assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(x, -3)),
-                    "no buried moat in front of gate at x=" + x + ", z=-3");
-        }
-        // Flanking wall sections on the same edge DO exclude moat offsets z=-1..-3
-        for (int off = 0; off <= 3; off++) {
+        // Flanking wall sections on the same edge exclude exterior offsets z=0..-4
+        for (int off = 0; off <= 4; off++) {
             assertTrue(excluded.contains(FortifyWallExclusionPolicy.packXZ(5, -off)));
             assertTrue(excluded.contains(FortifyWallExclusionPolicy.packXZ(15, -off)));
         }
+    }
+
+    @Test
+    void wall9200_2399LiveWorldRegressionCoversAllTenLeakedExteriorCobbleBlocks() {
+        // Exact 12-vertex hull from sandbox save Wall Test (wall_9200_2399)
+        List<int[]> hull = List.of(
+                new int[] {9185, 2397},
+                new int[] {9195, 2385},
+                new int[] {9200, 2384},
+                new int[] {9214, 2394},
+                new int[] {9215, 2399},
+                new int[] {9215, 2402},
+                new int[] {9206, 2414},
+                new int[] {9202, 2415},
+                new int[] {9191, 2411},
+                new int[] {9190, 2410},
+                new int[] {9186, 2405},
+                new int[] {9185, 2401}
+        );
+
+        Set<Long> excluded = FortifyWallExclusionPolicy.excludedColumnsForHull(hull, FortifyWallExclusionPolicy.DEFAULT_PAD);
+
+        // All 10 leaked cobblestone blocks observed in live sandbox run (7 diagonal/corner cheb 1..3 + 3 outer bank cheb 4)
+        int[][] leaked = {
+                {9203, 2385}, {9184, 2394}, {9194, 2383}, {9204, 2384}, {9208, 2386},
+                {9217, 2395}, {9207, 2385}, {9199, 2380}, {9201, 2419}, {9215, 2389}
+        };
+        for (int[] c : leaked) {
+            assertFalse(FortifyWallExclusionPolicy.pointStrictlyInsidePolygon(hull, c[0], c[1]),
+                    "leaked block (" + c[0] + "," + c[1] + ") is strictly outside hull");
+            assertTrue(excluded.contains(FortifyWallExclusionPolicy.packXZ(c[0], c[1])),
+                    "live-world leaked cobblestone at (" + c[0] + "," + c[1] + ") must be excluded");
+        }
+
+        // Village interior POIs and center remain unexcluded
+        int[][] interior = {
+                {9200, 2400}, {9197, 2397}, {9198, 2402}, {9199, 2403}, {9202, 2396}, {9203, 2401}
+        };
+        for (int[] c : interior) {
+            assertTrue(FortifyWallExclusionPolicy.pointStrictlyInsidePolygon(hull, c[0], c[1]));
+            assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(c[0], c[1])),
+                    "interior village column (" + c[0] + "," + c[1] + ") must not be excluded");
+        }
+
+        // Exterior growth >= 5 blocks outside the wall remains unexcluded
+        assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(9220, 2400)));
+        assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(9222, 2400)));
+        assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(9200, 2379)));
+        assertFalse(excluded.contains(FortifyWallExclusionPolicy.packXZ(9202, 2420)));
+    }
+
+    @Test
+    void pointStrictlyInsidePolygonHandlesInteriorBoundaryVerticesAndConcaveShapes() {
+        // Concave L-shaped polygon: [0..10]x[0..10] minus upper-right notch (5..10]x(5..10]
+        List<int[]> lShape = List.of(
+                new int[] {0, 0},
+                new int[] {10, 0},
+                new int[] {10, 5},
+                new int[] {5, 5},
+                new int[] {5, 10},
+                new int[] {0, 10}
+        );
+
+        // Strictly interior points
+        assertTrue(FortifyWallExclusionPolicy.pointStrictlyInsidePolygon(lShape, 2, 2));
+        assertTrue(FortifyWallExclusionPolicy.pointStrictlyInsidePolygon(lShape, 8, 2));
+        assertTrue(FortifyWallExclusionPolicy.pointStrictlyInsidePolygon(lShape, 2, 8));
+        // Concave notch exterior
+        assertFalse(FortifyWallExclusionPolicy.pointStrictlyInsidePolygon(lShape, 7, 7));
+        // Vertices and edges must return false (not strictly inside)
+        assertFalse(FortifyWallExclusionPolicy.pointStrictlyInsidePolygon(lShape, 0, 0));
+        assertFalse(FortifyWallExclusionPolicy.pointStrictlyInsidePolygon(lShape, 5, 5));
+        assertFalse(FortifyWallExclusionPolicy.pointStrictlyInsidePolygon(lShape, 5, 0));
+        assertFalse(FortifyWallExclusionPolicy.pointStrictlyInsidePolygon(lShape, 10, 3));
+        assertFalse(FortifyWallExclusionPolicy.pointStrictlyInsidePolygon(lShape, 5, 7));
+        // Far exterior
+        assertFalse(FortifyWallExclusionPolicy.pointStrictlyInsidePolygon(lShape, -1, 5));
+        assertFalse(FortifyWallExclusionPolicy.pointStrictlyInsidePolygon(lShape, 12, 2));
     }
 
     @Test
@@ -129,7 +211,7 @@ class FortifyWallExclusionPolicyTest {
         assertEquals(0, cwBottomNormal[0]);
         assertEquals(-1, cwBottomNormal[1]);
 
-        // Reversed CW pentagon and CW rectangle must produce identical excluded column sets to CCW
+        // Reversed CW pentagon, CW rectangle, AND CW square (equal-length edges) must match CCW exactly
         Set<Long> ccwCols = FortifyWallExclusionPolicy.excludedColumnsForHull(ccw, 0);
         Set<Long> cwCols = FortifyWallExclusionPolicy.excludedColumnsForHull(cw, 0);
         assertEquals(ccwCols, cwCols);
@@ -143,6 +225,17 @@ class FortifyWallExclusionPolicyTest {
         assertEquals(
                 FortifyWallExclusionPolicy.excludedColumnsForHull(rectCcw, 0),
                 FortifyWallExclusionPolicy.excludedColumnsForHull(rectCw, 0)
+        );
+
+        List<int[]> squareCcw = List.of(
+                new int[] {0, 0}, new int[] {14, 0}, new int[] {14, 14}, new int[] {0, 14}
+        );
+        List<int[]> squareCw = List.of(
+                new int[] {0, 0}, new int[] {0, 14}, new int[] {14, 14}, new int[] {14, 0}
+        );
+        assertEquals(
+                FortifyWallExclusionPolicy.excludedColumnsForHull(squareCcw, 0),
+                FortifyWallExclusionPolicy.excludedColumnsForHull(squareCw, 0)
         );
         // Interior center stays clear in both windings
         assertFalse(cwCols.contains(FortifyWallExclusionPolicy.packXZ(10, 6)));
@@ -180,9 +273,12 @@ class FortifyWallExclusionPolicyTest {
         assertEquals(pad0, padNeg);
         assertTrue(pad1.containsAll(pad0));
         assertTrue(pad1.size() > pad0.size());
-        // With pad=1, 1 block inward (x=19, z=6) and 1 block beyond moat floor (x=24, z=6) are covered
+        // With pad=0, strictly interior (x=19, z=6) and beyond exterior band (x=25, z=6) are clear
+        assertFalse(pad0.contains(FortifyWallExclusionPolicy.packXZ(19, 6)));
+        assertFalse(pad0.contains(FortifyWallExclusionPolicy.packXZ(25, 6)));
+        // With pad=1, 1 block inward (x=19, z=6) and 1 block beyond exterior band (x=25, z=6) are covered
         assertTrue(pad1.contains(FortifyWallExclusionPolicy.packXZ(19, 6)));
-        assertTrue(pad1.contains(FortifyWallExclusionPolicy.packXZ(24, 6)));
+        assertTrue(pad1.contains(FortifyWallExclusionPolicy.packXZ(25, 6)));
         // A new building 6 blocks outside (x=26, z=6) is still not excluded
         assertFalse(pad1.contains(FortifyWallExclusionPolicy.packXZ(26, 6)));
     }

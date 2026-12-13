@@ -9,12 +9,14 @@ import java.util.Set;
 
 /**
  * Pure XZ geometry policy computing the set of block columns occupied by a saved Fortify wall
- * (corner towers, wall perimeter, gatehouse pillars/lintel, berm, and stone-lined moat).
+ * (corner towers, wall perimeter, gatehouse pillars/lintel, berm, stone-lined moat, and the
+ * exterior-only moat/clearance band up to {@link #MOAT_EXTERIOR_BAND} blocks outside the hull).
  *
- * <p>Used to exclude a fortification's own masonry, logs, slabs, and torches from
- * {@code VillageFortificationLayoutService} structure scans during {@code drift}, {@code expand},
- * and adjacent layout generation (issue #128 item 6). Villagers, beds, and POI workstations are
- * never filtered by this set.
+ * <p>Used to exclude a fortification's own masonry, logs, slabs, torches, and exterior moat-bank
+ * footing cobblestone from {@code VillageFortificationLayoutService} structure scans during
+ * {@code drift}, {@code expand}, and adjacent layout generation (issue #128 item 6). Strictly
+ * interior columns are never excluded by the exterior band (keeping {@code DEFAULT_PAD = 0}), and
+ * villagers, beds, and POI workstations are never filtered by this set.
  *
  * <p>No {@code net.minecraft.*} imports so this policy can be unit-tested directly under JUnit.
  */
@@ -34,6 +36,14 @@ public final class FortifyWallExclusionPolicy {
      * (+2), and moat ditch/floor (+3 for {@code MOAT_WIDTH = 1}, matching {@code generateWallColumn}).
      */
     public static final int MOAT_OUTER_OFFSET = 3;
+
+    /**
+     * Exterior-only Chebyshev band radius around wall/vertex columns matching
+     * {@code EXTERIOR_CLEAR = 3 + MOAT_WIDTH = 4}. Covers diagonal checkerboard gaps
+     * ({@code normal=(±1,±1)}), corner-vertex moat notches, and outer moat-bank footing/escape
+     * cobblestone without excluding any strictly interior column inside the hull.
+     */
+    public static final int MOAT_EXTERIOR_BAND = 4;
 
     private FortifyWallExclusionPolicy() {}
 
@@ -118,10 +128,54 @@ public final class FortifyWallExclusionPolicy {
     }
 
     /**
+     * Returns {@code true} iff {@code (x, z)} lies strictly inside the simple polygon defined by
+     * {@code polygon} (convex or concave, CW or CCW). Any point on a vertex or polygon edge
+     * segment returns {@code false}. Uses exact integer arithmetic (no floating-point rounding).
+     */
+    public static boolean pointStrictlyInsidePolygon(List<int[]> polygon, int x, int z) {
+        if (polygon == null || polygon.size() < 3) {
+            return false;
+        }
+        int n = polygon.size();
+        boolean inside = false;
+        for (int i = 0, j = n - 1; i < n; j = i++) {
+            int[] a = polygon.get(j);
+            int[] b = polygon.get(i);
+            if (a == null || b == null || a.length < 2 || b.length < 2) {
+                return false;
+            }
+            int x1 = a[0];
+            int z1 = a[1];
+            int x2 = b[0];
+            int z2 = b[1];
+
+            // Boundary check: any point on vertex or edge segment is NOT strictly inside.
+            long cross = (long) (x2 - x1) * (z - z1) - (long) (z2 - z1) * (x - x1);
+            if (cross == 0L
+                    && x >= Math.min(x1, x2) && x <= Math.max(x1, x2)
+                    && z >= Math.min(z1, z2) && z <= Math.max(z1, z2)) {
+                return false;
+            }
+
+            // Half-open horizontal ray cast toward +X using exact long cross-multiplication.
+            if ((z1 > z) != (z2 > z)) {
+                long dz = (long) z2 - z1;
+                long lhs = (long) (x - x1) * dz;
+                long rhs = (long) (z - z1) * (x2 - x1);
+                boolean crosses = dz > 0L ? (lhs < rhs) : (lhs > rhs);
+                if (crosses) {
+                    inside = !inside;
+                }
+            }
+        }
+        return inside;
+    }
+
+    /**
      * Computes the packed XZ columns occupied by a single saved fortification hull.
-     * Covers every 3x3 corner tower, traced wall perimeter, gatehouse pillars and lintel, berm,
-     * and moat lining/floor band (+0..+3 along each edge's outward normal), optionally widened
-     * by Chebyshev radius {@code pad}.
+     * Covers every 3x3 corner tower, traced wall perimeter, gatehouse pillars and lintel, and an
+     * exterior-only Chebyshev band of radius {@link #MOAT_EXTERIOR_BAND} (never excluding strictly
+     * interior columns inside the hull), optionally widened by Chebyshev radius {@code pad}.
      */
     public static Set<Long> excludedColumnsForHull(List<int[]> hullVertices, int pad) {
         if (hullVertices == null || hullVertices.size() < 3) {
@@ -260,25 +314,28 @@ public final class FortifyWallExclusionPolicy {
             }
         }
 
-        // 3x3 corner tower footprint at every hull vertex.
+        // 3x3 corner tower footprint at every hull vertex, plus exterior-only moat/clearance band.
+        int exteriorRadius = MOAT_EXTERIOR_BAND + pad;
         for (int[] v : ordered) {
             for (int dx = -TOWER_HALF_EXTENT; dx <= TOWER_HALF_EXTENT; dx++) {
                 for (int dz = -TOWER_HALF_EXTENT; dz <= TOWER_HALF_EXTENT; dz++) {
                     addWithPad(v[0] + dx, v[1] + dz, pad, out);
                 }
             }
+            addExteriorBand(ordered, v[0], v[1], exteriorRadius, out);
         }
 
-        // Wall, gatehouse, berm, and moat columns for every edge.
+        // Wall, gatehouse, and exterior moat/clearance band for every edge.
         for (int i = 0; i < n; i++) {
             int[] start = ordered.get(i);
             int[] end = ordered.get((i + 1) % n);
             List<int[]> traced = traceEdge(start[0], start[1], end[0], end[1]);
-            int[] normal = outwardNormal(start[0], start[1], end[0], end[1], area2);
 
-            // Always include the full traced wall line (offset 0) so diagonal tower junctions have no gap.
+            // Include every traced wall column (offset 0) and its exterior-only Chebyshev band
+            // (gated by !pointStrictlyInsidePolygon so strictly interior columns stay unexcluded).
             for (int[] pt : traced) {
                 addWithPad(pt[0], pt[1], pad, out);
+                addExteriorBand(ordered, pt[0], pt[1], exteriorRadius, out);
             }
 
             int startIdx = Math.min(2, traced.size());
@@ -288,32 +345,33 @@ public final class FortifyWallExclusionPolicy {
                 int mid = traced.size() / 2;
                 int gateStart = mid - 1;
                 int gateEnd = mid + 2;
-
-                for (int j = startIdx; j < gateStart && j < endIdx; j++) {
-                    addWallAndMoatBand(traced.get(j), normal, pad, out);
-                }
                 if (gateStart >= startIdx && gateEnd < endIdx) {
                     int[] leftPillar = traced.get(gateStart);
                     int[] rightPillar = traced.get(gateEnd);
                     // Fresh Bresenham trace for gatehouse lintel matches generateGatehouse exactly.
                     for (int[] lp : traceEdge(leftPillar[0], leftPillar[1], rightPillar[0], rightPillar[1])) {
                         addWithPad(lp[0], lp[1], pad, out);
+                        addExteriorBand(ordered, lp[0], lp[1], exteriorRadius, out);
                     }
-                }
-                for (int j = gateEnd + 1; j < endIdx; j++) {
-                    addWallAndMoatBand(traced.get(j), normal, pad, out);
-                }
-            } else {
-                for (int j = startIdx; j < endIdx; j++) {
-                    addWallAndMoatBand(traced.get(j), normal, pad, out);
                 }
             }
         }
     }
 
-    private static void addWallAndMoatBand(int[] pt, int[] normal, int pad, Set<Long> out) {
-        for (int off = 0; off <= MOAT_OUTER_OFFSET; off++) {
-            addWithPad(pt[0] + normal[0] * off, pt[1] + normal[1] * off, pad, out);
+    /**
+     * Adds every column within Chebyshev radius {@code radius} of {@code (px, pz)} that is NOT
+     * strictly inside {@code polygon}. Closes diagonal checkerboard gaps, corner-vertex moat
+     * notches, and outer moat-bank footing blocks while leaving interior columns untouched.
+     */
+    private static void addExteriorBand(List<int[]> polygon, int px, int pz, int radius, Set<Long> out) {
+        for (int dx = -radius; dx <= radius; dx++) {
+            int cx = px + dx;
+            for (int dz = -radius; dz <= radius; dz++) {
+                int cz = pz + dz;
+                if (!pointStrictlyInsidePolygon(polygon, cx, cz)) {
+                    out.add(packXZ(cx, cz));
+                }
+            }
         }
     }
 
