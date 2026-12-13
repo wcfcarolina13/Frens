@@ -116,6 +116,8 @@ The ditch isn't dug in front of the gate, so the ground there stays intact as th
 
 Status, dry run and expand show the layout as a burst of coloured particles: blue walls (gold on the gate side), a gold gatehouse, dark blue and purple for the moat plan, red for missing blocks and green corners. It shows once, so run the command again to see it again.
 
+When `/bot fortify drift` or `/bot fortify expand` rescans the village, it excludes the wall's own blocks: the perimeter, corner towers, gatehouse, exterior moat band (up to 4 blocks outside the wall), and any older outlines kept from earlier expansions. Villagers, beds, workstations, interior buildings, and new structures built outside that 4-block band are still scanned as normal.
+
 ### Who can work on a wall
 
 A new wall belongs to the fren's owner.

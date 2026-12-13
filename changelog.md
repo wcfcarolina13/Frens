@@ -2,6 +2,14 @@
 
 Historical record and reasoning. `RALPH_TASK.md` is the source of truth for what’s next (active lineup at the top, backlog at the bottom).
 
+## 1.1.308 (2026-12-13): Fortify #128 wall exclusion and follow staircase drop fix
+
+- **Fortify #128 item 6 (closes `#128`):** (`1a795882`, `6113b5e7`, `fec8cac3`). Fixed Fortify drift and expand wall self-detection via new `FortifyWallExclusionPolicy`, wired into `VillageFortificationLayoutService`, `FortificationPersistenceService`, and `FortifyVillageSkill`. Excludes 3x3 corner towers, wall and gatehouse columns, the exterior moat band (`MOAT_EXTERIOR_BAND = 4`, gated by exact-integer `pointStrictlyInsidePolygon` with `DEFAULT_PAD = 0`), and bounded `priorHulls` history (`MAX_PRIOR_HULLS = 16`) retained across `handleExpand`, while continuing to scan villagers, beds, POI workstations, interior structures, and new buildings `>= 5` blocks outside the wall. Pre-existing `handleDrift:1416` behavior still compares the non-shrinking merged hull against the fresh unmerged hull, while `Anchors` stay `stable` and `expand` stays idempotent. Updated `docs/wiki/Fortify.md` with drift/expand exclusion details.
+- **Follow staircase planning at tall drops (`RALPH_TASK.md:953`):** (`17ae68d1`, `a5cece3e`). Updated `FollowDoorPriorityPolicy`, `FollowPathService`, and `BotEventHandler` so following bots at tall vertical drops (`>= 3` blocks) retain staircase waypoints and plan A* routes down or up adjacent stairs even when the commander is visible across open air. Forces replan when a stair step is blocked (`stagnant >= 12`) or when the commander moves `>= 16` blocks from the planned target (`commanderMovedFar`), falls through cleanly to replan around flat-ground fences within 8 blocks, yields clear-route bypass on flat ground at stagnation `>= 4` without waypoints, and yields skip-door-magnet when `commanderRouteBlocked`.
+- **Verification:** Tests 4791 (1.1.307) -> 4820 (+29), 0 failures, 0 errors, 0 skipped (471 JUnit XML suites; `GuideWikiExportTest` 4/4 PASS, `./gradlew wikiExport` zero diff). Cross-model Claude reviews (`Merge-ready`) on both items. Muted single-player sandbox proofs with Flashback replays `frens_1_1_308_fortify128_item6_v2.zip` and `frens_1_1_308_follow_stairs_drop.zip`.
+
+**Field checks:** none new required. Unit tests and the muted sandbox runs already proved both fixes.
+
 ## 1.1.307 (2026-12-12): non-op Admin tab gating, Fortify #128 status and moat lining, #141 tree-escape
 
 - **Entries for PRs that left the changelog to the release wave:**

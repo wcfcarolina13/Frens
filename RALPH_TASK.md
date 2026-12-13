@@ -4,7 +4,19 @@ The newest session handoff comes first, then "Recovered deferrals", then the bac
 Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded handoffs and old session notes are in
 `docs/handoffs/ARCHIVE_2026.md`. History is `changelog.md`.
 
-## Session Handoff 2026-12-12 (1.1.307) — next session starts here
+## Session Handoff 2026-12-13 (1.1.308) — next session starts here
+
+**State:** 1.1.308 = 1.1.307 (`020a48b9`) plus Fortify #128 item 6 wall exclusion (`1a795882`, `6113b5e7`, `fec8cac3`, `FortifyWallExclusionPolicy` + `priorHulls` + `MOAT_EXTERIOR_BAND = 4`, `docs/wiki/Fortify.md` updated, Flashback replay `frens_1_1_308_fortify128_item6_v2.zip`) and follow staircase planning at tall drops (`17ae68d1`, `a5cece3e`, `FollowDoorPriorityPolicy` + `FollowPathService` + `BotEventHandler`, Flashback replay `frens_1_1_308_follow_stairs_drop.zip`). Both items passed cross-model Claude review (`Merge-ready`) and muted single-player sandbox proof. Clean build `./gradlew clean build --max-workers=1`: 4820 tests (4791 at 1.1.307 -> 4820, +29 across 471 XML suites), 0 failures, 0 errors, 0 skipped; `GuideWikiExportTest` 4/4 PASS and `./gradlew wikiExport` zero diff.
+
+**Issue #128 & Fortify ruling:** All 6 items of issue `#128` are now shipped (items 1-2 in `1.1.307`, items 3-5 earlier, item 6 in `1.1.308`); `#128` is ready to close on GitHub once `1.1.308` lands on `main`. The non-#128 P3 Fortify egress refactor stays under the 1.1.218 "don't touch Fortify" ruling.
+
+**Still open (next candidates):** LAN guest toggle (Community feedback, pending Bradley ruling), `#139` guest steps (Open Spells refusal, Enchant/Anvil range messages) on the two-player rig, Issue `#115` (Guide and wiki screenshots), plus remaining open deferrals below (13 already-shipped stale checkboxes were verified and ticked off in this release).
+
+**Field checks:** None new required; unit tests and muted sandbox runs already proved both `1.1.308` fixes.
+
+**Needs Bradley:** Approval to merge/push `1.1.308`, close `#128`, deploy to Nirn, upload to Modrinth (standalone `1.1.308` or combined `1.1.307 + 1.1.308` rollup draft), and post the Discord announcement (`1.1.301` through `1.1.308`).
+
+## Session Handoff 2026-12-12 (1.1.307) — superseded by 1.1.308 above
 
 **State:** 1.1.307 = 1.1.306 plus PR #141 (`27615bd2`, tree-escape follow-ups), the beginner Windows/Mac install walkthrough (`7e36dd05`, live on wiki at `Getting-Started/`), the non-op Admin tab audit and fix (`4e579797`, two-player rig verified, Claude review Merge-ready), and Fortify #128 items 1 and 2 (`311684cc`, `5342ce9a`, `468b54bb`, muted sandbox `wall_9200_2399` scenarios (a)-(d) PASS, Flashback replay `frens_1_1_307_fortify128_moat.zip`, Claude review and re-review Merge-ready). Clean build `./gradlew clean build --max-workers=1`: 4791 tests (4752 at 1.1.306 -> 4762 after #141 -> 4791, +29), 0 failures, 0 errors, 0 skipped. `GuideWikiExportTest` 4/4 PASS and `./gradlew wikiExport` has zero drift.
 
@@ -950,7 +962,7 @@ Handoff phase updates only `/Users/roti/AI-Player-checkpoint/.claude/worktrees/a
 
 - [x] **P1 (M)** Quit-time bot save race: items a bot got in its last 30 s before a singleplayer quit are lost (vanilla removes bots before the host-disconnect save). Fix: save in a `PlayerManager.remove` HEAD mixin. (1.1.301 smoke, 2026-11-13)
 - [x] **P2 (S)** Auto-cook leaves most of a batch in the furnace (collects only when hungry); `/bot cook beef auto` never collects. (1.1.301 re-test, 2026-11-13)
-- [ ] **P2 (M)** Following bot stops at the top of an 8-block drop with stairs beside it; A/B done 2026-11-14: 1.1.300 fails the same (0 of 2 plus a no-tree control), so pre-existing, not a regression. (1.1.301 smoke stage B, 2026-11-13)
+- [x] **P2 (M)** Following bot stops at the top of an 8-block drop with stairs beside it; A/B done 2026-11-14: 1.1.300 fails the same (0 of 2 plus a no-tree control), so pre-existing, not a regression. (1.1.301 smoke stage B, 2026-11-13) — ✅ 1.1.308 (`17ae68d1`, `a5cece3e`, `FollowDoorPriorityPolicy`, sandbox replay `frens_1_1_308_follow_stairs_drop.zip`)
 Triaged 2026-10-23 (`.superpowers/deferral-triage/triage.md`, Bradley's 7 card rulings): 47 kept, 17 closed.
 
 Deferrals that lived only in superseded handoffs (Ralph retirement audit, `.superpowers/ralph-retirement/audit.md` section 2
@@ -960,15 +972,15 @@ open. "Needs Bradley" items are decisions, not code. The source handoffs are in 
 ### Navigation, pathfinding and stuck escape
 - [x] "go_to plans in `server.getOverworld()` whatever the bot's dimension." (still `server.getOverworld()` in `modCommandRegistry`; 1.1.265 handoff, 2026-10-17) — ✅ 1.1.278 8d6a7880 (sandbox 6bp PASS)
 - [x] **P2 (M)** "unified sunset probes returned `pathLen=0` or `7` with `next=none` inside 200 ms, so the return fell back to a direct follow plan to the far anchor. Worth a scope before Slice D." (1.1.265 handoff, 2026-10-17) ✅ 1.1.296
-- [ ] **P3 (M)** "Slice D (remove the legacy boolean and bidir) once the default has held." (1.1.261 handoff; also 1.1.263 and 1.1.242 handoffs, 2026-10-15/17)
+- [x] **P3 (M)** "Slice D (remove the legacy boolean and bidir) once the default has held." (1.1.261 handoff; also 1.1.263 and 1.1.242 handoffs, 2026-10-15/17) — ✅ 1.1.301 (PR #87 `09238ccf`)
 - [x] "after the first shared-settings save the file stores `"pathfinder": "unified"` explicitly rather than null, so a later default change would not move that install." (1.1.261 handoff, 2026-10-17) — ✅ 1.1.286 77df45d2
 - [x] "diagonal wall nudge (eye-box geometry)" (1.1.264 handoff, 2026-10-17) — Source fixed in prior unreleased2026-10-22 phase, extreme-corner regression included. Live field checks remain.
 - [ ] **P3 (M)** "scaffold Phase 3 pillaring up while on a pillar" (1.1.264 handoff, 2026-10-17)
 - [x] "the two off-thread `rescueFromBurial` callers (ReturnBaseStuck async mine escape, MovementService nudge loop)." (1.1.264 handoff, 2026-10-17) — ✅ 1.1.289
 - [x] "a backup jump-sprint logged `succeeded, now at 199, 110, 202` from inside a closed stone pocket. Worth a scope." (1.1.264 handoff, 2026-10-17) — ✅ 1.1.279 741355c8 + 5eb24b38 (sandbox 6bq PASS)
 - [x] "`ReturnBaseStuckService` counters clear only on arrival at base, so a later return inherits `backupAttempted` from an earlier stuck episode (seen in the sandbox). Worth a scope." (1.1.264 handoff, 2026-10-17) — ✅ 1.1.279 741355c8 (sandbox 6bq PASS)
-- [ ] **P2 (M)** "blind walkDirect fallback after no path" (1.1.239 handoff, 2026-10-14)
-- [ ] **P2 (M)** "hand-dig stair escape for a bot with no blocks." (1.1.236 handoff; also 1.1.239 handoff, 2026-10-14; 1.1.240 `TerrainMovePolicy` places dirt stairs but has no no-blocks dig)
+- [x] **P2 (M)** "blind walkDirect fallback after no path" (1.1.239 handoff, 2026-10-14) — ✅ 1.1.301 (PR #29 `690add23`, #98 `c4638b96`)
+- [x] **P2 (M)** "hand-dig stair escape for a bot with no blocks." (1.1.236 handoff; also 1.1.239 handoff, 2026-10-14; 1.1.240 `TerrainMovePolicy` places dirt stairs but has no no-blocks dig) — ✅ 1.1.299–1.1.301 (PRs #28 `99fdd635`, #79 `35412459`, #84 `b59189da`)
 - [x] "BotActions.moveRelative same-cell teleport" ("probable IN_WALL root, shared hot file"; 1.1.233 handoff; also 1.1.229 handoff, 2026-10-13) — ✅ 1.1.279 2a42404b + 5eb24b38 (sandbox 6bq: drowning/drop/door/stair PASS, kiting a field item)
 - [x] "MovementService off-thread tool swaps" (1.1.233 handoff, 2026-10-13) — ✅ 1.1.289
 - [x] "isAtSurface strict under canopy" (1.1.234 handoff, 2026-10-14) — ✅ 1.1.288
@@ -977,7 +989,7 @@ open. "Needs Bradley" items are decisions, not code. The source handoffs are in 
 - [x] "long automatic return refusals (combat/cooldown/food) still in chat." (1.1.234 handoff, 2026-10-14) — ✅ 1.1.288
 - [x] "Return-base door/escape server-thread traverses (BEH ~3603/~3630): let the tripwire name them first." (1.1.223 handoff, 2026-09-25) — stale (triage 2026-10-19): Mode.RETURNING_BASE is never set; return-to-base runs via FOLLOW (BEH:1336, :3165)
 - [ ] **P2 (L)** "redstone step 2 (use plates and buttons, iron doors with triggers)" (1.1.223 handoff, 2026-09-25)
-- [ ] **P3 (S)** "`LeafClearAction`/`LeafClearResult` still on MovementService." (2026-09-05 late night handoff; also 2026-09-05 night and later handoffs)
+- [x] **P3 (S)** "`LeafClearAction`/`LeafClearResult` still on MovementService." (2026-09-05 late night handoff; also 2026-09-05 night and later handoffs) — ✅ 1.1.300 (PR #13 `66dfba7b` / `d19fa969`)
 - [ ] **P3 (S)** (uncertain) "Duplicate \"Returning to base\" messages on each sunset return." (Farm Pipeline next-session notes, 2026-04-08) (retest in sandbox)
 - [ ] **P3 (S)** (uncertain) "Follow mode stuck at 1-block Y differences. Bot can see commander but `directBlocked=true` when 1 block above." (Farm Pipeline next-session notes, 2026-04-08) (retest in sandbox)
 - [ ] **P3 (M)** (uncertain) "Bot standing at end of staircase not trying to walk around." ("can't build a multi-level path through interior stairs around a column"; Door passage series notes, 2026-04-16) (retest in sandbox)
@@ -987,7 +999,7 @@ open. "Needs Bradley" items are decisions, not code. The source handoffs are in 
 ### Construction, scaffold and shelter
 - [ ] **P3 (M)** Pillar and leaf migrations onto the shared services: "`FarmSkill.pillarEscape`; `WoodcutSkill.pillarUp`, `HovelPerimeterBuilder.pillarUp`, `WoodcutSkill.clearBlockingLeaves`" (reasons: "timing/placement differ from ScaffoldService — a behaviour change, judge in the field first", "need 2–3 options each, fragile skills"; deferred in 1.1.208, repeated in the 2026-09-05 handoffs and 1.1.216 handoff)
 - [ ] **P3 (M)** "Egress follow-ups: outside→inside entry routing, and Fortify onto the shared helper." (hovel `enterInteriorViaDoor`; 1.1.218 ruling "don't touch Fortify" for now; 1.1.218 handoff, repeated 1.1.219-1.1.222, 2026-09-25)
-- [ ] **P3 (S)** "inline four single-caller delegates (`tryBreakThroughObstacle` ×2, `attemptFinalizeCarveTransaction`, `isCarveEligibleForBreakAttempt`)" (1.1.210 Minor 3; 2026-09-05 late night handoff, repeated through 1.1.216)
+- [x] **P3 (S)** "inline four single-caller delegates (`tryBreakThroughObstacle` ×2, `attemptFinalizeCarveTransaction`, `isCarveEligibleForBreakAttempt`)" (1.1.210 Minor 3; 2026-09-05 late night handoff, repeated through 1.1.216) — ✅ 1.1.300 (PR #18 `5a82ad03` / `ac81d68a`)
 - [ ] **P3 (S)** (uncertain) "Suffocation during scaffold descent — bot embeds in terrain after dropping through scaffold gaps." (Farm Pipeline next-session notes, 2026-04-08) (retest in sandbox)
 - [x] **P2 (S)** (uncertain) "Shelter-breakfree misfires on indoor spawn." ("When bot legitimately respawns inside an enclosed structure ... auto-mines upward, destroying stairs"; Door passage series notes, 2026-04-16) ✅ 1.1.296
 - [x] (uncertain) "This change intentionally breaks the old shelter-escape \"trapped in corner, needs door as exit\" behavior ... re-address later." (Door passage series notes, 2026-04-16) → covered by "Doorway / pressure plate stuck (still recurring)" in P1 below (triage 2026-10-23)
@@ -1023,7 +1035,7 @@ open. "Needs Bradley" items are decisions, not code. The source handoffs are in 
 
 ### Multiplayer, ownership and permissions
 - [x] "join-check commander radius" (48; 1.1.236 handoff, 2026-10-14) — ✅ 1.1.284 c982f8b6
-- [ ] **P3 (M)** "multiplayer roster payload" (1.1.236 handoff, 2026-10-14)
+- [x] **P3 (M)** "multiplayer roster payload" (1.1.236 handoff, 2026-10-14) — ✅ 1.1.303 (PR #88 `12660924`)
 - [x] "level-name-keyed stores (chest/furnace/beehive registries, hunt + crafting history, fortifications, mapped villages" (1.1.256 fixed spawns only; 1.1.234 handoff, 2026-10-14) — Source complete unreleased2026-10-22: chest was already fingerprinted; remaining stores plus hunting settings isolated with explicit retained-original recovery. Full3652/3652. Field migration checks remain.
 - [x] "D7 non-op zone edit/delete" (1.1.233 handoff, 2026-10-13) — ✅ 1.1.287
 - [x] "anyone can map a village" (1.1.233 handoff, 2026-10-13) — ✅ 1.1.287
@@ -1040,7 +1052,7 @@ open. "Needs Bradley" items are decisions, not code. The source handoffs are in 
 - [x] (uncertain) "the reporter says brand-new worlds failed too, which the per-world key should prevent." ("server is full" report; suspects global `config/frens/` sidecars and legacy level-name-only keys; 1.1.226 handoff, 2026-10-13) ✅ done: global spawn accessor and legacy slots removed in 1.1.256 20ae0bae, remaining level-name stores isolated in 1.1.291 7030d816, field 6ad "A new world starts clean" PASS 2026-10-17. The 7-saved-bots case stays open as field item 6x (triage 2026-10-23)
 
 ### Supplies and chests
-- [ ] **P2 (M)** Ruled 2026-10-23 (Bradley): one combined ask. The bot works out everything a craft needs and asks the chest once ("I need 3 planks and 2 sticks from your chest, OK?"), one approval covers the set. Medium build, not yet scheduled. Was: "Worker skills can't craft from chest materials. There is one prompt per bot, so a plank ask blocks the tool ask. Fixing it needs WaitMode through `ensure*`/`craftGeneric` plus need-bundling, which is Phase 4 and needs a ruling." (1.1.221 handoff; also 1.1.222 handoff, 2026-09-25)
+- [x] **P2 (M)** Ruled 2026-10-23 (Bradley): one combined ask. The bot works out everything a craft needs and asks the chest once ("I need 3 planks and 2 sticks from your chest, OK?"), one approval covers the set. Medium build, not yet scheduled. Was: "Worker skills can't craft from chest materials. There is one prompt per bot, so a plank ask blocks the tool ask. Fixing it needs WaitMode through `ensure*`/`craftGeneric` plus need-bundling, which is Phase 4 and needs a ruling." (1.1.221 handoff; also 1.1.222 handoff, 2026-09-25) — ✅ 1.1.299 (PRs #30 `46f1e34d`, #34 `cc28a964`, #39 `f1b7f563`, #47 `10bcf54c`)
 - [ ] **P3 (L)** "Supplies Phase 4: the storage-room walkthrough, need-driven armour requests while following, and the WaitMode/need-bundling ruling above." (1.1.221 handoff; also 1.1.222 handoff, 2026-09-25)
 - [x] "`grantableEstimate` works per chest half, so it under-counts double chests." (1.1.221 handoff, 2026-09-25) — ✅ 1.1.286 77df45d2
 - [x] "Three \"other half of a double chest\" helpers could be one." (1.1.221 handoff, 2026-09-25) — ✅ 1.1.288
@@ -1073,8 +1085,8 @@ open. "Needs Bradley" items are decisions, not code. The source handoffs are in 
 - [x] ✅ Ruled 2026-10-23 (Bradley): won't do, no field symptom. Reopen only if one appears (triage 2026-10-23, Bradley ruling). Was: "Unifying the two scripted services' cooldown implementations: larger refactor, no remaining field symptom." (1.1.216 handoff, 2026-09-07)
 - [x] ✅ Ruled 2026-10-23 (Bradley): won't do, no field symptom. Reopen only if one appears (triage 2026-10-23, Bradley ruling). Was: (uncertain) "Adding a reason enum to `SkillExecutionResult`: touches every skill call site" (reads as won't-do; 1.1.216 handoff, 2026-09-07)
 - [ ] **P3 (S)** "`threads.closed` matching (needs a per-question `SoulMindOps.markAnswered` overload)" (1.1.214 deferral; 1.1.216 and earlier handoffs, 2026-09-06/07)
-- [ ] **P3 (S)** "`BAD_AT` from repeated `TASK_FAILED`" (1.1.213-1.1.214 deferral; 1.1.216 and earlier handoffs, 2026-09-06/07)
-- [ ] **P3 (M)** "TEASE peer rule once `SoulSpeechAct` rides on `GroupSceneTurn`" (1.1.212-1.1.214 deferral; 1.1.216 and earlier handoffs, 2026-09-06/07)
+- [x] **P3 (S)** "`BAD_AT` from repeated `TASK_FAILED`" (1.1.213-1.1.214 deferral; 1.1.216 and earlier handoffs, 2026-09-06/07) — ✅ 1.1.299 (PR #9 `c6f78dda` / `34999d51`)
+- [x] **P3 (M)** "TEASE peer rule once `SoulSpeechAct` rides on `GroupSceneTurn`" (1.1.212-1.1.214 deferral; 1.1.216 and earlier handoffs, 2026-09-06/07) — ✅ 1.1.301 (PR #92 `b05dc964`)
 - [x] "`SoulBanterDirector.relationsEnabled()` static read → supplier" (1.1.216 and earlier handoffs, 2026-09-06/07) — Source-complete in the unreleased 2026-10-21 diff: live supplier injected by SoulRuntime; focused 98/98 and full direct JUnit 3471/3471. Not committed, released or field-checked.
 - [x] ✅ Ruled 2026-10-23 (Bradley): won't do, no field symptom. Reopen only if one appears (triage 2026-10-23, Bradley ruling). Was: "`MIN_TRIGRAMS` 3→4" ("if the field session shows quoted-idiom drops"; 1.1.216 and earlier handoffs, 2026-09-06/07)
 - [x] **P3 (S)** "OWNER_DAMAGE-peer rule deferred (event carries only `ownerId`)." (1.1.212 handoff, 2026-09-06 evening) ✅ 1.1.301 (#89)
@@ -1105,12 +1117,12 @@ open. "Needs Bradley" items are decisions, not code. The source handoffs are in 
 From the first read of the Frens Discord and the solace #diy-and-tech thread. Reports and causes are hypotheses until a sandbox run. Record: `docs/community/feedback-ledger.md`.
 
 - [ ] **Add a LAN guest toggle (Bradley, 2026-11-04):** an admin setting, off by default, that lets LAN guests spawn and command bots. Jackster asked as host, which meets the 2026-10-23 "only if an admin asks" condition. Jackster's friend reportedly had "all permissions" and still failed; if that meant op, `hasBotCommandPermission` should have passed, so ask and check for a bug first.
-- [ ] **Reword the AI-chat-off notice:** `AiChatOffHintPolicy.NOTICE` sends a player who names a bot to AI setup only. Name `/bot` and the Guide first, AI setup second. Core bots work without a model (Dev).
-- [ ] **Test the Guide against real player questions:** how to confirm a job, let a friend use bots, stop bots talking, change bot speed. The Stripmine card covers length but not the `-` confirm key (Jackster, Kegg).
-- [ ] **Hide `/bot mine_block` behind `/bot debug`:** it sits under the normal admin gate (`modCommandRegistry`), ignores `block_type`, and mines one set of coordinates. Check for similar leftover commands. `tools/` and `docs/testing` did not use it on 2026-11-04 (Dev).
+- [x] **Reword the AI-chat-off notice:** `AiChatOffHintPolicy.NOTICE` sends a player who names a bot to AI setup only. Name `/bot` and the Guide first, AI setup second. Core bots work without a model (Dev). — ✅ 1.1.299 (PR #58 `bb1e9c0c` / `7a84e731`)
+- [x] **Test the Guide against real player questions:** how to confirm a job, let a friend use bots, stop bots talking, change bot speed. The Stripmine card covers length but not the `-` confirm key (Jackster, Kegg). — ✅ 1.1.299–1.1.301 (PR #60 `547704fc`, PR #62 `2f4c1123`, Stripmine `-` confirm key in `topics.json`)
+- [x] **Hide `/bot mine_block` behind `/bot debug`:** it sits under the normal admin gate (`modCommandRegistry`), ignores `block_type`, and mines one set of coordinates. Check for similar leftover commands. `tools/` and `docs/testing` did not use it on 2026-11-04 (Dev). — ✅ 1.1.299 (PR #59 `aa207b0d` / `78d13766`)
 - [ ] **Choose which mobs a bot attacks (guy):** per-type setting, separate from the global Attack Named Mobs toggle. Needs a ruling first: does a filtered mob still get hit in self-defense?
 - [ ] **Sandbox test, custom skin URLs (Dev):** the check accepts any http or https host, but `BotSkinService` says the client trusts `textures.minecraft.net`. Hypothesis: other hosts fail with no message. Waiting on Dev's URL.
-- [ ] **Sandbox test, mining a cobblestone generator (Dev):** "No stone block detected within radius 8. Collected 7 out of 1000 requested." (`DirtShovelSkill`). Hypothesis: one empty scan ends the job. Any wait needs a time limit.
+- [x] **Sandbox test, mining a cobblestone generator (Dev):** "No stone block detected within radius 8. Collected 7 out of 1000 requested." (`DirtShovelSkill`). Hypothesis: one empty scan ends the job. Any wait needs a time limit. — ✅ 1.1.299 (PR #61 `2815a261` / `ad6a2c19`, `LavaGeneratorPolicy`)
 - [ ] **Sandbox test, modded recipes (Vance, 2026-04):** bots reportedly ignored a changed stone tool recipe. Retest on the current build, the report may be stale. Where ingredient lists come from is unverified. (The Polymer half of this report was confirmed and fixed on 2026-11-18, see the changelog: spawn NPE from a null packet listener on the fake connection.)
 
 ## Backlog Lineup 2026-09-03
