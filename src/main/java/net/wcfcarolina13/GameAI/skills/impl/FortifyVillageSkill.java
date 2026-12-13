@@ -30,6 +30,7 @@ import net.wcfcarolina13.GameAI.services.navigation.VoxelJunctionService;
 import net.wcfcarolina13.PlayerUtils.MiningTool;
 import net.wcfcarolina13.PlayerUtils.MiningFaceVisibility;
 import net.wcfcarolina13.GameAI.services.construction.FortifyExecutionPolicyUtil;
+import net.wcfcarolina13.GameAI.services.construction.FortifyWallExclusionPolicy;
 import net.wcfcarolina13.GameAI.services.construction.FortificationPersistenceService;
 import net.wcfcarolina13.GameAI.services.construction.FortificationPersistenceService.SavedFortification;
 import net.wcfcarolina13.GameAI.services.construction.FortificationVisualizerService;
@@ -1400,14 +1401,15 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         int searchRadius = Math.max(48, saved.getSearchRadius());
         showOverhead(bot, "Checking schema drift...");
 
+        Set<Long> excludedCols = excludedColumnsForWorldWalls(server, worldKey, saved);
         List<WallPoint> detectedAnchors = VillageFortificationLayoutService.detectVillagePositions(
-                world, saved.getCenter(), searchRadius);
+                world, saved.getCenter(), searchRadius, excludedCols);
         if (detectedAnchors.isEmpty()) {
             return SkillExecutionResult.failure("Could not detect village anchors near saved wall center.");
         }
 
-        FortificationLayout currentLayout = VillageFortificationLayoutService.generateLayout(
-                world, saved.getCenter(), searchRadius);
+        FortificationLayout currentLayout = VillageFortificationLayoutService.generateLayoutFromDetectedPositions(
+                world, saved.getCenter(), detectedAnchors, excludedCols);
         if (currentLayout.hullVertices().size() < 3) {
             return SkillExecutionResult.failure("Could not compute current fortification hull for drift check.");
         }
@@ -1503,15 +1505,16 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         int searchRadius = Math.max(64, existing.getSearchRadius());
         showOverhead(bot, "Scanning for expansion...");
 
+        Set<Long> excludedCols = excludedColumnsForWorldWalls(server, worldKey, existing);
         List<WallPoint> detectedAnchors = VillageFortificationLayoutService.detectVillagePositions(
-                world, existing.getCenter(), searchRadius);
+                world, existing.getCenter(), searchRadius, excludedCols);
         if (detectedAnchors.isEmpty()) {
             return SkillExecutionResult.failure("No village anchors detected near saved wall center.");
         }
 
-        // Generate layout for current village to get its hull
-        FortificationLayout currentLayout = VillageFortificationLayoutService.generateLayout(
-                world, existing.getCenter(), searchRadius);
+        // Generate layout for current village to get its hull (reusing filtered anchor scan)
+        FortificationLayout currentLayout = VillageFortificationLayoutService.generateLayoutFromDetectedPositions(
+                world, existing.getCenter(), detectedAnchors, excludedCols);
         if (currentLayout.hullVertices().size() < 3) {
             return SkillExecutionResult.failure("Could not compute hull for current village.");
         }
@@ -1543,9 +1546,9 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
             return SkillExecutionResult.success("Schema already up to date.");
         }
 
-        // Generate new layout from merged hull
+        // Generate new layout from merged hull, excluding existing walls from structure footprint
         FortificationLayout mergedLayout = VillageFortificationLayoutService.generateLayoutFromHull(
-                mergedHull, world, existing.getCenter());
+                mergedHull, world, existing.getCenter(), null, excludedCols);
 
         if (mergedLayout.edges().isEmpty()) {
             return SkillExecutionResult.failure("Could not generate layout from merged hull.");
@@ -1651,12 +1654,15 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         String requestedName = preferredName != null ? preferredName.trim() : "";
 
         showOverhead(bot, "Planning moat schema...");
-        VillageBounds bounds = VillageFortificationLayoutService.detectVillageBounds(world, bot.getBlockPos(), 64);
+        Set<Long> excludedCols = excludedColumnsForWorldWalls(server, worldKey, null);
+        VillageBounds bounds = VillageFortificationLayoutService.detectVillageBounds(
+                world, bot.getBlockPos(), 64, excludedCols);
         if (bounds.foundPOIs() == 0) {
             return Optional.empty();
         }
 
-        FortificationLayout layout = VillageFortificationLayoutService.generateLayout(world, bounds.center(), 64);
+        FortificationLayout layout = VillageFortificationLayoutService.generateLayout(
+                world, bounds.center(), 64, excludedCols);
         if (layout.edges().isEmpty()) {
             return Optional.empty();
         }
@@ -1681,7 +1687,7 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         }
 
         List<WallPoint> detectedAnchors = VillageFortificationLayoutService.detectVillagePositions(
-                world, layout.center(), 64);
+                world, layout.center(), 64, excludedCols);
         saved.setSchemaVersion(2);
         saved.setSchemaRevision(1L);
         saved.setSchemaUpdatedAt(System.currentTimeMillis());
@@ -1765,6 +1771,37 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         return signature.substring(0, max);
     }
 
+    private Set<Long> excludedColumnsForWorldWalls(MinecraftServer server, String worldKey,
+                                                   SavedFortification current) {
+        List<List<int[]>> hulls = new ArrayList<>();
+        if (current != null) {
+            List<WallPoint> pts = current.getHullWallPoints();
+            if (pts.size() >= 3) {
+                hulls.add(wallPointsToIntPairs(pts));
+            }
+        }
+        if (server != null && worldKey != null && !worldKey.isBlank()) {
+            for (SavedFortification fort : FortificationPersistenceService.listForWorld(server, worldKey)) {
+                if (fort == null) continue;
+                List<WallPoint> pts = fort.getHullWallPoints();
+                if (pts.size() >= 3) {
+                    hulls.add(wallPointsToIntPairs(pts));
+                }
+            }
+        }
+        return FortifyWallExclusionPolicy.excludedColumnsForHulls(hulls, FortifyWallExclusionPolicy.DEFAULT_PAD);
+    }
+
+    private static List<int[]> wallPointsToIntPairs(List<WallPoint> points) {
+        List<int[]> pairs = new ArrayList<>(points.size());
+        for (WallPoint p : points) {
+            if (p != null) {
+                pairs.add(new int[] {p.x(), p.z()});
+            }
+        }
+        return pairs;
+    }
+
     private SkillExecutionResult handleNewBuild(ServerCommandSource source, ServerPlayerEntity bot,
                                                  ServerWorld world, MinecraftServer server, String args) {
         boolean dryRun = false;
@@ -1775,17 +1812,23 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
             }
         }
 
-        // Detect village bounds
+        // Detect village bounds, excluding any existing saved walls in this world
         ChatUtils.sendChatMessages(source, "Writing the blueprints...");
+        String worldKey = FortificationPersistenceService.serverWorldKey(server, world);
+        Set<Long> excludedCols = excludedColumnsForWorldWalls(server, worldKey, null);
         BlockPos searchCenter = bot.getBlockPos();
-        VillageBounds bounds = VillageFortificationLayoutService.detectVillageBounds(world, searchCenter, 64);
+        VillageBounds bounds = VillageFortificationLayoutService.detectVillageBounds(
+                world, searchCenter, 64, excludedCols);
 
         if (bounds.foundPOIs() == 0) {
             return SkillExecutionResult.failure("No village detected nearby.");
         }
 
-        // Generate layout using convex hull
-        FortificationLayout layout = VillageFortificationLayoutService.generateLayout(world, bounds.center(), 64);
+        // Generate layout using convex hull (reusing filtered anchor scan)
+        List<WallPoint> detectedAnchors = VillageFortificationLayoutService.detectVillagePositions(
+                world, bounds.center(), 64, excludedCols);
+        FortificationLayout layout = VillageFortificationLayoutService.generateLayoutFromDetectedPositions(
+                world, bounds.center(), detectedAnchors, excludedCols);
 
         if (layout.edges().isEmpty()) {
             return SkillExecutionResult.failure("Could not generate wall layout. Hull computation failed.");
@@ -1814,7 +1857,6 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         }
 
         // Overlap detection: check existing walls for hull overlap
-        String worldKey = FortificationPersistenceService.serverWorldKey(server, world);
         List<SavedFortification> existingWalls = FortificationPersistenceService.listForWorld(server, worldKey);
         for (SavedFortification existing : existingWalls) {
             List<WallPoint> existingHull = existing.getHullWallPoints();
@@ -1859,8 +1901,6 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         if (layout.surfaceProfile() != null) {
             saved.setSurfaceProfile(layout.surfaceProfile().export());
         }
-        List<WallPoint> detectedAnchors = VillageFortificationLayoutService.detectVillagePositions(
-            world, bounds.center(), 64);
         saved.setSchemaVersion(2);
         saved.setSchemaRevision(1L);
         saved.setSchemaUpdatedAt(System.currentTimeMillis());

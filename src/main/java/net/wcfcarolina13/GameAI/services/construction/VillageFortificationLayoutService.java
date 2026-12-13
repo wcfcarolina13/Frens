@@ -255,7 +255,16 @@ public class VillageFortificationLayoutService {
      * Kept for compatibility with initial detection (foundPOIs check).
      */
     public static VillageBounds detectVillageBounds(ServerWorld world, BlockPos searchCenter, int searchRadius) {
-        List<WallPoint> positions = detectVillagePositions(world, searchCenter, searchRadius);
+        return detectVillageBounds(world, searchCenter, searchRadius, Set.of());
+    }
+
+    /**
+     * Scans for villagers, POI blocks, and village structure blocks (skipping any XZ columns in
+     * {@code excludedStructureColumns} during the structure-block pass) to compute village bounds.
+     */
+    public static VillageBounds detectVillageBounds(ServerWorld world, BlockPos searchCenter, int searchRadius,
+                                                    Set<Long> excludedStructureColumns) {
+        List<WallPoint> positions = detectVillagePositions(world, searchCenter, searchRadius, excludedStructureColumns);
         if (positions.isEmpty()) {
             LOGGER.warn("No village POIs found within {} blocks of {}", searchRadius, searchCenter.toShortString());
             return new VillageBounds(searchCenter, MIN_RADIUS, MIN_RADIUS, 0);
@@ -286,6 +295,17 @@ public class VillageFortificationLayoutService {
      * Scans villagers, POI blocks, and village structure blocks.
      */
     public static List<WallPoint> detectVillagePositions(ServerWorld world, BlockPos searchCenter, int searchRadius) {
+        return detectVillagePositions(world, searchCenter, searchRadius, Set.of());
+    }
+
+    /**
+     * Returns individual XZ positions of all detected village structures.
+     * Scans villagers, POI blocks/beds (never excluded), and village structure blocks (excluding
+     * any XZ columns in {@code excludedStructureColumns} so built Fortify walls are not mistaken
+     * for village structures).
+     */
+    public static List<WallPoint> detectVillagePositions(ServerWorld world, BlockPos searchCenter, int searchRadius,
+                                                         Set<Long> excludedStructureColumns) {
         int sr = searchRadius > 0 ? searchRadius : DEFAULT_SEARCH_RADIUS;
         Set<WallPoint> points = new HashSet<>();
 
@@ -364,8 +384,12 @@ public class VillageFortificationLayoutService {
         int expandedMinZ = minZ - STRUCTURE_SCAN_RANGE;
         int expandedMaxZ = maxZ + STRUCTURE_SCAN_RANGE;
 
+        boolean hasExclusions = excludedStructureColumns != null && !excludedStructureColumns.isEmpty();
         for (int x = expandedMinX; x <= expandedMaxX; x++) {
             for (int z = expandedMinZ; z <= expandedMaxZ; z++) {
+                if (hasExclusions && excludedStructureColumns.contains(packXZ(x, z))) {
+                    continue;
+                }
                 for (int y = scanYLow; y <= scanYHigh; y++) {
                     Block block = world.getBlockState(new BlockPos(x, y, z)).getBlock();
                     if (VILLAGE_STRUCTURE_BLOCKS.contains(block)) {
@@ -523,6 +547,16 @@ public class VillageFortificationLayoutService {
      * Returns a set of packed XZ coords padded by FOOTPRINT_BUFFER.
      */
     public static Set<Long> computeStructureFootprint(ServerWorld world, List<WallPoint> structurePositions) {
+        return computeStructureFootprint(world, structurePositions, Set.of());
+    }
+
+    /**
+     * Scan the village bounding box for structure blocks and POI blocks, skipping generic
+     * {@code VILLAGE_STRUCTURE_BLOCKS} in {@code excludedStructureColumns} (beds and POIs remain
+     * protected even inside excluded columns). Returns packed XZ coords padded by FOOTPRINT_BUFFER.
+     */
+    public static Set<Long> computeStructureFootprint(ServerWorld world, List<WallPoint> structurePositions,
+                                                      Set<Long> excludedStructureColumns) {
         if (structurePositions.isEmpty()) return Set.of();
 
         int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
@@ -547,14 +581,16 @@ public class VillageFortificationLayoutService {
         int yLow = cy - 6;
         int yHigh = cy + 16;
 
+        boolean hasExclusions = excludedStructureColumns != null && !excludedStructureColumns.isEmpty();
         Set<Long> rawPositions = new HashSet<>();
         for (int x = minX; x <= maxX; x++) {
             for (int z = minZ; z <= maxZ; z++) {
+                boolean excluded = hasExclusions && excludedStructureColumns.contains(packXZ(x, z));
                 for (int y = yLow; y <= yHigh; y++) {
                     Block block = world.getBlockState(new BlockPos(x, y, z)).getBlock();
-                    if (VILLAGE_STRUCTURE_BLOCKS.contains(block)
-                            || block instanceof BedBlock
-                            || poiBlocks.contains(block)) {
+                    if (block instanceof BedBlock
+                            || poiBlocks.contains(block)
+                            || (!excluded && VILLAGE_STRUCTURE_BLOCKS.contains(block))) {
                         rawPositions.add(packXZ(x, z));
                         break; // found structure at this XZ, no need to scan more Y
                     }
@@ -589,16 +625,32 @@ public class VillageFortificationLayoutService {
      * @return complete layout with all block positions, or a minimal layout if no village found
      */
     public static FortificationLayout generateLayout(ServerWorld world, BlockPos center, int searchRadius) {
-        // 1. Detect village structure positions
-        List<WallPoint> structurePositions = detectVillagePositions(world, center, searchRadius);
+        return generateLayout(world, center, searchRadius, Set.of());
+    }
 
-        if (structurePositions.isEmpty()) {
+    /**
+     * Main orchestrator with optional wall-column exclusions for structure detection and footprint.
+     */
+    public static FortificationLayout generateLayout(ServerWorld world, BlockPos center, int searchRadius,
+                                                     Set<Long> excludedStructureColumns) {
+        List<WallPoint> structurePositions = detectVillagePositions(world, center, searchRadius, excludedStructureColumns);
+        return generateLayoutFromDetectedPositions(world, center, structurePositions, excludedStructureColumns);
+    }
+
+    /**
+     * Build a complete fortification layout from already-detected village anchor positions,
+     * avoiding a duplicate world scan when callers (such as drift/expand) already scanned.
+     */
+    public static FortificationLayout generateLayoutFromDetectedPositions(ServerWorld world, BlockPos center,
+                                                                          List<WallPoint> structurePositions,
+                                                                          Set<Long> excludedStructureColumns) {
+        if (structurePositions == null || structurePositions.isEmpty()) {
             LOGGER.warn("No village structures found, cannot generate layout");
             return new FortificationLayout(center, List.of(), List.of(), List.of(), -1, 0, new SurfaceProfile());
         }
 
         // 2. Compute structure footprint for collision avoidance
-        Set<Long> structureFootprint = computeStructureFootprint(world, structurePositions);
+        Set<Long> structureFootprint = computeStructureFootprint(world, structurePositions, excludedStructureColumns);
 
         // 3. Compute convex hull
         List<WallPoint> hull = computeConvexHull(structurePositions);
@@ -622,7 +674,7 @@ public class VillageFortificationLayoutService {
      * place walls directly through newly detected village buildings.
      */
     public static FortificationLayout generateLayoutFromHull(List<WallPoint> hullVertices, ServerWorld world, BlockPos center) {
-        return generateLayoutFromHull(hullVertices, world, center, null);
+        return generateLayoutFromHull(hullVertices, world, center, null, Set.of());
     }
 
     /**
@@ -632,6 +684,17 @@ public class VillageFortificationLayoutService {
      */
     public static FortificationLayout generateLayoutFromHull(List<WallPoint> hullVertices, ServerWorld world,
                                                               BlockPos center, SurfaceProfile savedProfile) {
+        return generateLayoutFromHull(hullVertices, world, center, savedProfile, Set.of());
+    }
+
+    /**
+     * Generate layout from pre-computed hull vertices with an optional saved surface profile and
+     * excluded wall columns (so an existing wall's masonry is not treated as a village building
+     * when recomputing footprint during expand/merge).
+     */
+    public static FortificationLayout generateLayoutFromHull(List<WallPoint> hullVertices, ServerWorld world,
+                                                              BlockPos center, SurfaceProfile savedProfile,
+                                                              Set<Long> excludedStructureColumns) {
         if (hullVertices.size() < 3) {
             LOGGER.warn("Saved hull has {} points, cannot regenerate", hullVertices.size());
             return new FortificationLayout(center, List.of(), List.of(), hullVertices, -1, 0, new SurfaceProfile());
@@ -644,8 +707,9 @@ public class VillageFortificationLayoutService {
         if (savedProfile != null && savedProfile.hasSavedData()) {
             structureFootprint = Set.of(); // empty — trust the established layout
         } else {
-            List<WallPoint> structurePositions = detectVillagePositions(world, center, DEFAULT_SEARCH_RADIUS);
-            structureFootprint = computeStructureFootprint(world, structurePositions);
+            List<WallPoint> structurePositions = detectVillagePositions(
+                    world, center, DEFAULT_SEARCH_RADIUS, excludedStructureColumns);
+            structureFootprint = computeStructureFootprint(world, structurePositions, excludedStructureColumns);
         }
         return generateWallBlocks(hullVertices, world, center, structureFootprint, profile);
     }
