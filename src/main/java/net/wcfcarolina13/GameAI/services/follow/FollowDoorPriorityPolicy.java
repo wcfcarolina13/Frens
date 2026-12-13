@@ -31,6 +31,12 @@ public final class FollowDoorPriorityPolicy {
     /** Vertical separation (blocks) at which open-air LoS pursuit requires path planning (e.g. drop with stairs). */
     public static final double VERTICAL_GAP_PLAN_THRESHOLD = 3.0D;
 
+    /** Movement stagnation cap (follow ticks) at which clear-route bypass yields to forced waypoint replan. */
+    public static final int MAX_WAYPOINT_CLEAR_BYPASS_STAGNANT_TICKS = 12;
+
+    /** Squared commander displacement from the last planned target at which active waypoints are stale. */
+    public static final double COMMANDER_MOVED_REPLAN_DIST_SQ = 256.0D;
+
     private FollowDoorPriorityPolicy() {
     }
 
@@ -88,46 +94,94 @@ public final class FollowDoorPriorityPolicy {
         return !directBlocked && (canSee || targetDistSq >= LONG_RANGE_DIST_SQ);
     }
 
-    /**
-     * Whether a clear direct ray to the commander ({@code canSee && !commanderRouteBlocked}) may
-     * bypass obstacle and path planning and return early.
-     *
-     * <p>Never bypasses when either side is sealed. When no waypoints are active yet, also stops
-     * bypassing once movement stagnates ({@link #STAGNANT_KEEP_DOORS_TICKS}) or when vertical
-     * separation is at least {@link #VERTICAL_GAP_PLAN_THRESHOLD} blocks (where open-air diagonal
-     * rays read clear while the dropoff guard blocks stepping off the edge). When waypoints are
-     * already active, bypassing keeps the planned route (such as a staircase detour) intact.</p>
-     */
+    /** {@link #shouldBypassObstaclesOnClearRoute(boolean, boolean, boolean, int, double, boolean)} with {@code commanderMovedFar == false}. */
     public static boolean shouldBypassObstaclesOnClearRoute(boolean botSealed,
                                                             boolean commanderSealed,
                                                             boolean hasWaypoints,
                                                             int movementStagnant,
                                                             double absDeltaY) {
+        return shouldBypassObstaclesOnClearRoute(
+                botSealed, commanderSealed, hasWaypoints, movementStagnant, absDeltaY, false);
+    }
+
+    /**
+     * Whether a clear direct ray to the commander ({@code canSee && !commanderRouteBlocked}) may
+     * bypass obstacle and path planning and return early.
+     *
+     * <p>Never bypasses when either side is sealed. When waypoints are active, keeps bypassing
+     * while the bot is progressing along the planned route so staircase detours survive open-air
+     * line of sight, but stops bypassing once movement stagnates to
+     * {@link #MAX_WAYPOINT_CLEAR_BYPASS_STAGNANT_TICKS} (so blocked steps reach forced replan) or
+     * when {@code commanderMovedFar} is true (so stale waypoints replan to the new target). When
+     * no waypoints are active yet, stops bypassing at {@link #STAGNANT_KEEP_DOORS_TICKS} or when
+     * vertical separation is at least {@link #VERTICAL_GAP_PLAN_THRESHOLD} blocks.</p>
+     */
+    public static boolean shouldBypassObstaclesOnClearRoute(boolean botSealed,
+                                                            boolean commanderSealed,
+                                                            boolean hasWaypoints,
+                                                            int movementStagnant,
+                                                            double absDeltaY,
+                                                            boolean commanderMovedFar) {
         if (botSealed || commanderSealed) {
             return false;
         }
-        if (!hasWaypoints && (movementStagnant >= STAGNANT_KEEP_DOORS_TICKS
-                || absDeltaY >= VERTICAL_GAP_PLAN_THRESHOLD)) {
+        if (hasWaypoints) {
+            return !commanderMovedFar && movementStagnant < MAX_WAYPOINT_CLEAR_BYPASS_STAGNANT_TICKS;
+        }
+        if (movementStagnant >= STAGNANT_KEEP_DOORS_TICKS
+                || absDeltaY >= VERTICAL_GAP_PLAN_THRESHOLD) {
             return false;
         }
         return true;
     }
 
     /**
-     * Whether skipping the door magnet should also discard active follow waypoints.
+     * Whether skipping the door magnet (where {@code !(directBlocked || commanderRouteBlocked)}
+     * already holds) should also discard active follow waypoints.
      *
-     * <p>Preserves active waypoints when the direct route to the commander is blocked
-     * ({@code commanderRouteBlocked}, even if the line to the current local waypoint is clear) or
-     * when vertical separation is at least {@link #VERTICAL_GAP_PLAN_THRESHOLD} blocks, so a
-     * freshly planned staircase or cliff detour is never wiped on tick 1.</p>
+     * <p>Preserves active waypoints when vertical separation is at least
+     * {@link #VERTICAL_GAP_PLAN_THRESHOLD} blocks, so a freshly planned staircase or cliff detour
+     * is never wiped when open-air line of sight reads clear.</p>
      */
     public static boolean shouldClearWaypointsOnDoorMagnetSkip(boolean hasWaypoints,
+                                                               double absDeltaY) {
+        if (!hasWaypoints) {
+            return false;
+        }
+        return absDeltaY < VERTICAL_GAP_PLAN_THRESHOLD;
+    }
+
+    /**
+     * Whether the close-range visible door-corner guard ({@code target != null && canSee && !directBlocked && targetDistSq <= 64})
+     * should discard active follow waypoints.
+     *
+     * <p>Unlike {@link #shouldClearWaypointsOnDoorMagnetSkip}, {@code commanderRouteBlocked} can be
+     * {@code true} here (the local waypoint may be clear while the commander is behind a fence or
+     * around a stair turn). Preserves active waypoints whenever {@code commanderRouteBlocked} or
+     * {@code absDeltaY >= VERTICAL_GAP_PLAN_THRESHOLD}.</p>
+     */
+    public static boolean shouldClearWaypointsOnDoorCornerSkip(boolean hasWaypoints,
                                                                boolean commanderRouteBlocked,
                                                                double absDeltaY) {
         if (!hasWaypoints) {
             return false;
         }
         return !commanderRouteBlocked && absDeltaY < VERTICAL_GAP_PLAN_THRESHOLD;
+    }
+
+    /**
+     * Whether the visible door-corner guard ({@code target != null && canSee && !directBlocked})
+     * should skip door-corner escape and fall through to {@code maybeRequestFollowPathPlan} and
+     * stagnation persistence rather than returning early from {@code handleFollowObstacles}.
+     *
+     * <p>Returns {@code true} whenever waypoints are kept, the direct route to the commander is
+     * blocked, or vertical separation is at least {@link #VERTICAL_GAP_PLAN_THRESHOLD} blocks, so a
+     * stalled detour, fence obstruction, or cliff edge always reaches forced replanning.</p>
+     */
+    public static boolean shouldFallThroughToReplanOnDoorCornerSkip(boolean hasWaypoints,
+                                                                    boolean commanderRouteBlocked,
+                                                                    double absDeltaY) {
+        return hasWaypoints || commanderRouteBlocked || absDeltaY >= VERTICAL_GAP_PLAN_THRESHOLD;
     }
 
     /**

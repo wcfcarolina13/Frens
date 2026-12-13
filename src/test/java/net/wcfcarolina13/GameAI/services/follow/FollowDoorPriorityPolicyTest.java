@@ -151,6 +151,21 @@ class FollowDoorPriorityPolicyTest {
     void clearRoutePreservesActiveStaircaseWaypointsAtTallDrop() {
         assertTrue(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, true, 0, 8.0D));
         assertTrue(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, true, 6, 8.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, true, 11, 8.0D, false));
+    }
+
+    @Test
+    void clearRouteStopsBypassingActiveWaypointsWhenStagnationHitsReplanCap() {
+        assertTrue(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, true, 11, 8.0D, false));
+        assertFalse(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, true, 12, 8.0D, false));
+        assertFalse(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, true, 12, 0.0D, false));
+    }
+
+    @Test
+    void clearRouteStopsBypassingActiveWaypointsWhenCommanderMovedFar() {
+        assertTrue(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, true, 0, 8.0D, false));
+        assertFalse(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, true, 0, 8.0D, true));
+        assertFalse(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, true, 0, 0.0D, true));
     }
 
     @Test
@@ -161,20 +176,37 @@ class FollowDoorPriorityPolicyTest {
     }
 
     @Test
-    void doorMagnetSkipPreservesWaypointsWhenCommanderRouteBlockedOrVerticalGap() {
-        // Tick-1 staircase detour: first flat terrace waypoint is locally clear, but commander route is blocked
-        // and vertical separation is 8 blocks.
-        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, true, 0.0D));
-        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, true, 8.0D));
-        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, false, 8.0D));
-        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(false, false, 0.0D));
+    void doorMagnetSkipPreservesWaypointsAtVerticalGapAndClearsOnFlatGround() {
+        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, 8.0D));
+        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(false, 0.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, 0.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, 2.9D));
+        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, 3.0D));
     }
 
     @Test
-    void doorMagnetSkipWaypointClearBoundaryAtThreeBlocks() {
-        assertTrue(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, false, 0.0D));
-        assertTrue(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, false, 2.9D));
-        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, false, 3.0D));
+    void doorCornerSkipPreservesWaypointsWhenCommanderRouteBlockedOrVerticalGap() {
+        // Close visible commander behind fence on flat ground, or vertical stair detour: keep waypoints.
+        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorCornerSkip(true, true, 0.0D));
+        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorCornerSkip(true, true, 8.0D));
+        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorCornerSkip(true, false, 8.0D));
+        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorCornerSkip(false, false, 0.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorCornerSkip(true, false, 0.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorCornerSkip(true, false, 2.9D));
+        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorCornerSkip(true, false, 3.0D));
+    }
+
+    @Test
+    void doorCornerSkipFallsThroughToReplanWhenWaypointsKeptForFenceOrVerticalGap() {
+        // Flat-ground fence within 8 blocks (commanderRouteBlocked == true) and tall-drop stairs
+        // (absDeltaY >= 3.0) must NOT return early before maybeRequestFollowPathPlan.
+        assertTrue(FollowDoorPriorityPolicy.shouldFallThroughToReplanOnDoorCornerSkip(true, true, 0.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldFallThroughToReplanOnDoorCornerSkip(true, false, 3.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldFallThroughToReplanOnDoorCornerSkip(true, false, 8.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldFallThroughToReplanOnDoorCornerSkip(false, true, 0.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldFallThroughToReplanOnDoorCornerSkip(false, false, 3.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldFallThroughToReplanOnDoorCornerSkip(true, false, 0.0D));
+        assertFalse(FollowDoorPriorityPolicy.shouldFallThroughToReplanOnDoorCornerSkip(false, false, 2.9D));
     }
 
     @Test
@@ -183,7 +215,24 @@ class FollowDoorPriorityPolicyTest {
         boolean commanderRouteBlocked = true;
         boolean effectiveBlocked = directBlockedToWaypoint || commanderRouteBlocked;
         assertFalse(FollowDoorPriorityPolicy.shouldSkipDoorMagnet(true, effectiveBlocked, 128.0D, false, false, 0));
-        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(true, commanderRouteBlocked, 8.0D));
+        assertFalse(FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorCornerSkip(true, commanderRouteBlocked, 8.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldFallThroughToReplanOnDoorCornerSkip(true, commanderRouteBlocked, 8.0D));
+    }
+
+    @Test
+    void stalledStaircaseWaypointFallsThroughToReplanAfterTwelveStagnantTicks() {
+        // Simulate a bot pushing into a blocked stair step on a clear open-air route:
+        // stagnation persists across ticks 1..11 (bypass preserves waypoints), then at tick 12
+        // clear-route bypass yields, door-magnet skip is suppressed (>= 4), and door-corner
+        // falls through to forced replan.
+        for (int tick = 0; tick < FollowDoorPriorityPolicy.MAX_WAYPOINT_CLEAR_BYPASS_STAGNANT_TICKS; tick++) {
+            assertTrue(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, true, tick, 8.0D, false),
+                    "tick " + tick + " should keep walking active staircase waypoints");
+        }
+        int cap = FollowDoorPriorityPolicy.MAX_WAYPOINT_CLEAR_BYPASS_STAGNANT_TICKS;
+        assertFalse(FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(false, false, true, cap, 8.0D, false));
+        assertFalse(FollowDoorPriorityPolicy.shouldSkipDoorMagnet(true, false, 128.0D, false, false, cap));
+        assertTrue(FollowDoorPriorityPolicy.shouldFallThroughToReplanOnDoorCornerSkip(true, false, 8.0D));
     }
 
     @Test

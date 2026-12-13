@@ -4525,6 +4525,14 @@ public class BotEventHandler {
         // Use the direct-route check to the current nav goal as the "route clear" signal instead.
         boolean clearRoute = fixedGoalActive ? !commanderRouteBlocked : (canSee && !commanderRouteBlocked);
         boolean hasWaypoints = hasActiveFollowWaypoints(id);
+        boolean commanderMovedFar = false;
+        if (!fixedGoalActive && target != null) {
+            BlockPos lastPlannedTarget = FOLLOW_LAST_PATH_TARGET.get(id);
+            if (lastPlannedTarget != null) {
+                commanderMovedFar = lastPlannedTarget.getSquaredDistance(target.getBlockPos())
+                        >= net.wcfcarolina13.GameAI.services.follow.FollowDoorPriorityPolicy.COMMANDER_MOVED_REPLAN_DIST_SQ;
+            }
+        }
         double personalSpace = FOLLOW_PERSONAL_SPACE;
         if (target != null && st != null && st.followStandoffRange > 0.0D) {
             personalSpace = Math.max(personalSpace, st.followStandoffRange);
@@ -4542,7 +4550,7 @@ public class BotEventHandler {
                 return false;
             }
             if (net.wcfcarolina13.GameAI.services.follow.FollowDoorPriorityPolicy.shouldBypassObstaclesOnClearRoute(
-                    botSealed, commanderSealed, hasWaypoints, movementStagnant, absDeltaY)) {
+                    botSealed, commanderSealed, hasWaypoints, movementStagnant, absDeltaY, commanderMovedFar)) {
                 // Door-plan scratch state is raycast-scoped — dropping it is fine, it'll
                 // rebuild next tick if the bot encounters another door. But FOLLOW_WAYPOINTS
                 // is the pathfinder's considered plan, produced by cell-by-cell analysis
@@ -4552,12 +4560,21 @@ public class BotEventHandler {
                 // drops the bot into direct-pursuit (followInputStep), which has no obstacle
                 // awareness and freezes on the very wedges the pathfinder routed around.
                 // Keep the waypoints; let them be consumed naturally as the bot progresses.
-                // The commander-moved replan guard in maybeRequestFollowPathPlan handles
-                // stale plans when the commander relocates.
+                // Persist movement stagnation only while following stationary waypoints so a
+                // blocked stair step accumulates to MAX_WAYPOINT_CLEAR_BYPASS_STAGNANT_TICKS
+                // and falls through to forced replan, without falsely stagnating flat-ground
+                // sprint pursuit behind a moving commander when !hasWaypoints.
                 FOLLOW_DOOR_PLAN.remove(id);
                 FOLLOW_DOOR_LAST_BLOCK.remove(id);
                 FOLLOW_DOOR_STUCK_TICKS.remove(id);
                 FOLLOW_DOOR_RECOVERY.remove(id);
+                if (hasWaypoints) {
+                    if (movementStagnant == 0) {
+                        FOLLOW_STAGNANT_TICKS.remove(id);
+                    } else {
+                        FOLLOW_STAGNANT_TICKS.put(id, movementStagnant);
+                    }
+                }
                 maybeLogFollowDecision(bot, "commander-route clear (waypoints preserved): dist="
                         + String.format(Locale.ROOT, "%.2f", Math.sqrt(targetDistSq)));
                 return false;
@@ -4567,6 +4584,7 @@ public class BotEventHandler {
             } else {
                 maybeLogFollowDecision(bot, "commander-route clear but planning needed: hasWaypoints="
                         + hasWaypoints + " stagnant=" + movementStagnant
+                        + " commanderMovedFar=" + commanderMovedFar
                         + " absDeltaY=" + String.format(Locale.ROOT, "%.2f", absDeltaY));
             }
         }
@@ -4603,11 +4621,11 @@ public class BotEventHandler {
             FOLLOW_DOOR_STUCK_TICKS.remove(id);
             FOLLOW_DOOR_RECOVERY.remove(id);
             if (net.wcfcarolina13.GameAI.services.follow.FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(
-                    hasWaypoints, commanderRouteBlocked, absDeltaY)) {
+                    hasWaypoints, absDeltaY)) {
                 FOLLOW_WAYPOINTS.remove(id);
                 hasWaypoints = false;
             }
-            if (!fixedGoalActive && !hasWaypoints && !inPersonalSpace
+            if (!fixedGoalActive && (!hasWaypoints || commanderMovedFar) && !inPersonalSpace
                     && absDeltaY >= net.wcfcarolina13.GameAI.services.follow.FollowDoorPriorityPolicy.VERTICAL_GAP_PLAN_THRESHOLD) {
                 maybeRequestFollowPathPlan(bot, target, canSee, effectiveStagnant);
             }
@@ -4913,28 +4931,44 @@ public class BotEventHandler {
             if (returningToBase && !botSealed && !directBlocked) {
                 return false;
             }
+            boolean allowDoorCornerPlan = true;
             // If the commander is close and visible and we're not directly blocked, never detour through doors.
             // This prevents “door magnet” behavior when the bot is already in the right area.
             if (target != null && canSee && !directBlocked && targetDistSq <= 64.0D) {
-                if (net.wcfcarolina13.GameAI.services.follow.FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorMagnetSkip(
-                        hasActiveFollowWaypoints(id), commanderRouteBlocked, absDeltaY)) {
+                boolean activeWaypoints = hasActiveFollowWaypoints(id);
+                if (net.wcfcarolina13.GameAI.services.follow.FollowDoorPriorityPolicy.shouldClearWaypointsOnDoorCornerSkip(
+                        activeWaypoints, commanderRouteBlocked, absDeltaY)) {
                     FOLLOW_WAYPOINTS.remove(id);
+                    return false;
                 }
-                return false;
+                if (net.wcfcarolina13.GameAI.services.follow.FollowDoorPriorityPolicy.shouldFallThroughToReplanOnDoorCornerSkip(
+                        activeWaypoints, commanderRouteBlocked, absDeltaY)) {
+                    allowDoorCornerPlan = false;
+                } else {
+                    return false;
+                }
             }
             // Only treat doors as a sub-goal when we have reason to think we need to change rooms (blocked or no LoS).
-            if (target != null && !directBlocked && canSee) {
-                return false;
+            if (allowDoorCornerPlan && target != null && !directBlocked && canSee) {
+                if (net.wcfcarolina13.GameAI.services.follow.FollowDoorPriorityPolicy.shouldFallThroughToReplanOnDoorCornerSkip(
+                        hasActiveFollowWaypoints(id), commanderRouteBlocked, absDeltaY)) {
+                    allowDoorCornerPlan = false;
+                } else {
+                    return false;
+                }
             }
             // If the commander is far away, avoid “nearest door” distractions; follow will rely on direct pursuit
             // and (if enabled) wolf-teleport catch-up rather than local door heuristics.
-            if (target != null && !directBlocked && !canSee && targetDistSq >= 900.0D) { // ~30 blocks
+            if (allowDoorCornerPlan && target != null && !directBlocked && !canSee && targetDistSq >= 900.0D) { // ~30 blocks
                 return false;
             }
-            BlockPos goalBlock = navGoalBlock != null ? navGoalBlock : (target != null ? target.getBlockPos() : null);
-            if (goalBlock == null) {
+            BlockPos goalBlock = allowDoorCornerPlan
+                    ? (navGoalBlock != null ? navGoalBlock : (target != null ? target.getBlockPos() : null))
+                    : null;
+            if (allowDoorCornerPlan && goalBlock == null) {
                 return false;
             }
+            if (allowDoorCornerPlan) {
             BlockPos avoidDoor = currentAvoidDoor(id);
             long lastDoorMs = FOLLOW_LAST_DOOR_CROSS_MS.getOrDefault(id, -1L);
             if (lastDoorMs >= 0 && (System.currentTimeMillis() - lastDoorMs) < 5_000L) {
@@ -4986,6 +5020,7 @@ public class BotEventHandler {
                         return true;
                     }
                 }
+            }
             }
         }
 
@@ -5531,7 +5566,8 @@ public class BotEventHandler {
             double distSq = bot.getBlockPos().getSquaredDistance(currentTarget);
             // If the commander moved significantly, or is far outside the bounded planner window,
             // drop stale door-centric waypoints so the bot doesn't “stick” to an old door plan.
-            if (movedSq >= 256.0D || (!canSee && distSq >= 900.0D)) {
+            if (movedSq >= net.wcfcarolina13.GameAI.services.follow.FollowDoorPriorityPolicy.COMMANDER_MOVED_REPLAN_DIST_SQ
+                    || (!canSee && distSq >= 900.0D)) {
                 FOLLOW_WAYPOINTS.remove(botId);
             } else {
                 return;
