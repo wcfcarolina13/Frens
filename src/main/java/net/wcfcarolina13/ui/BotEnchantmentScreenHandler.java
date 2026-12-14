@@ -229,6 +229,13 @@ public class BotEnchantmentScreenHandler extends EnchantmentScreenHandler {
      */
     @Override
     public void onClosed(PlayerEntity player) {
+        // The client-side handler has no bot (clientFactory). Without this guard the close
+        // logging threw an NPE on the client, the screen never closed, and every later Esc threw
+        // again (1.1.311 sandbox, #28). Same guard as BotAnvilScreenHandler.onClosed.
+        if (bot == null) {
+            super.onClosed(player);
+            return;
+        }
         net.wcfcarolina13.GameAI.services.BotAnvilEnchantDiagnostics.logScreenClose(
                 "enchant-onClosed-pre", bot, player, this.getCursorStack(),
                 this.slots.get(0).getStack(), this.slots.get(1).getStack());
