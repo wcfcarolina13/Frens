@@ -104,7 +104,8 @@ public final class ListeningKeyNetworkManager {
         double lookRangeSq = ListeningKeyPolicy.LOOK_RANGE_BLOCKS * ListeningKeyPolicy.LOOK_RANGE_BLOCKS;
 
         List<ListeningKeyPolicy.Candidate> candidates = new ArrayList<>(registeredBots.size());
-        Map<String, ServerPlayerEntity> botByName = new HashMap<>();
+        Map<String, ServerPlayerEntity> botById = new HashMap<>();
+        boolean senderIsAdmin = BotAccessGate.isServerAdmin(sender);
 
         for (ServerPlayerEntity bot : registeredBots) {
             if (bot == null || bot.isRemoved() || !bot.isAlive()) {
@@ -132,19 +133,26 @@ public final class ListeningKeyNetworkManager {
             boolean followingPlayer = BotEventHandler.isFollowingPlayer(bot)
                     && sender.getUuid().equals(BotEventHandler.getFollowTargetUuid(bot));
 
-            String name = bot.getName() != null ? bot.getName().getString() : "";
-            if (name.isBlank()) {
+            UUID ownerUuid = net.wcfcarolina13.GameAI.services.BotTerritoryAuthorizationService.resolveBotOwnerUuid(bot);
+            boolean ownedOrAuthorized = senderIsAdmin
+                    || ownerUuid == null
+                    || ownerUuid.equals(sender.getUuid());
+
+            String name = bot.getName() != null ? bot.getName().getString().trim() : "";
+            if (name.isEmpty()) {
                 continue;
             }
-            candidates.add(new ListeningKeyPolicy.Candidate(name, lookedAt, rayDistSq, followingPlayer, distSq));
-            botByName.putIfAbsent(name, bot);
+            String botId = bot.getUuid().toString();
+            candidates.add(new ListeningKeyPolicy.Candidate(
+                    botId, name, lookedAt, rayDistSq, followingPlayer, distSq, ownedOrAuthorized));
+            botById.put(botId, bot);
         }
 
         ListeningKeyPolicy.Selection selection = ListeningKeyPolicy.pickTarget(candidates);
         if (!selection.hasTarget()) {
             return Optional.empty();
         }
-        ServerPlayerEntity chosen = botByName.get(selection.botName());
+        ServerPlayerEntity chosen = botById.get(selection.botId());
         if (chosen == null || chosen.isRemoved()) {
             return Optional.empty();
         }

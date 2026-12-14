@@ -72,21 +72,28 @@ public final class FirstTimeHowToTipService {
         registered = true;
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            saves = CompletableFuture.completedFuture(null);
             SEEN.clear();
             PENDING.clear();
             receiptsPath = server.getSavePath(WorldSavePath.ROOT).resolve(FirstTimeHowToTipStore.FILE_RELATIVE);
             try {
                 SEEN.addAll(FirstTimeHowToTipStore.loadSeen(receiptsPath));
-            } catch (IOException ex) {
+            } catch (Throwable ex) {
                 LOGGER.warn("[first-time-tip] could not read receipts: {}", ex.toString());
             }
         });
 
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
-            saves.join();
-            SEEN.clear();
-            PENDING.clear();
-            receiptsPath = null;
+            try {
+                saves.join();
+            } catch (Throwable ex) {
+                LOGGER.warn("[first-time-tip] failed waiting for receipt save on shutdown: {}", ex.toString());
+            } finally {
+                saves = CompletableFuture.completedFuture(null);
+                SEEN.clear();
+                PENDING.clear();
+                receiptsPath = null;
+            }
         });
 
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
@@ -207,7 +214,7 @@ public final class FirstTimeHowToTipService {
         saves = saves.thenRunAsync(() -> {
             try {
                 FirstTimeHowToTipStore.saveSeen(destination, snapshot);
-            } catch (IOException ex) {
+            } catch (Throwable ex) {
                 LOGGER.warn("[first-time-tip] could not save receipts: {}", ex.toString());
             }
         });
@@ -252,7 +259,7 @@ public final class FirstTimeHowToTipService {
     }
 
     private static boolean isPlayerInCombat(ServerPlayerEntity player) {
-        return player.hurtTime > 0 || player.getAttacker() != null;
+        return player.hurtTime > 0 || player.getAttacker() != null || player.getAttacking() != null;
     }
 
     private static boolean isBotInCombat(ServerPlayerEntity bot) {

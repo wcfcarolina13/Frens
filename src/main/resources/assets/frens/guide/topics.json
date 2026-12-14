@@ -49,14 +49,14 @@
       "details": [
         "Default key is V (key.frens.listening). Rebind it to any keyboard key or mouse button in Minecraft Options -> Controls.",
         "Two modes: Toggle (default, press once to turn on and again to turn off) and Hold (press-to-talk, active only while the key is held, including while the chat box is open).",
-        "Switch modes in a fren's menu under Admin -> Behavior -> Listening Key Mode, or run /frens listening toggle or /frens listening hold.",
+        "Switch modes in a fren's menu under Admin -> Behavior -> Listening Key Mode, or run /frenslisten toggle or /frenslisten hold.",
         "While active, a small HUD marker shows Listening and which fren will hear you.",
         "Priority order for unaddressed chat: (1) the fren you are looking at, else (2) the fren following you, else (3) the nearest fren within 32 blocks.",
         "Explicit names (like Jake, ...) and Bots, ... keep working as usual even while listening is active.",
         "Works with keyboard typing or any dictation tool (such as Wispr) that types into Minecraft chat, and works with or without AI chat enabled (how-to questions still answer from the Guide).",
         "First-time how-to tip: the first time you play with Frens in a world, one fren mentions in chat (after a greeting or your first command, never mid-combat) that you can ask how anything in Frens works by name, with Bots, ..., or with the listening key."
       ],
-      "command": "/frens listening toggle | /frens listening hold | /frens listening status",
+      "command": "UI: Admin -> Behavior -> Listening Key Mode (or /frenslisten toggle)",
       "shortcuts": "Default key: V (key.frens.listening) | Menu: Admin -> Behavior -> Listening Key Mode",
       "tags": "listening key push to talk ptt hold toggle hud wispr dictation voice chat without name first time tip how to"
     },
@@ -793,7 +793,7 @@
         "Fetch your drops after dying -> Retrieve Drops in the bot menu -> bot retrieve <bot> me",
         "Resume -> (bind key.frens.resume) -> bot resume <bot>",
         "Open Spells -> [ -> opens the Spells tab of your bot inventory in any world (rebind key.frens.open_spells)",
-        "Listening key -> V -> talk to a fren in chat without saying a name (Hold or Toggle mode in Behavior or /frens listening; rebind key.frens.listening)",
+        "Listening key -> V -> talk to a fren in chat without saying a name (Hold or Toggle mode in Behavior or /frenslisten, rebind key.frens.listening)",
         "Recruit Contact -> (optional bind key.frens.recruit_contact) -> opens recruitment contact flow",
         "Tip: hold Stop (\\) for the 1-0 hotkey overlay menu."
       ],

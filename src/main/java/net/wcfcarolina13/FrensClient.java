@@ -1250,21 +1250,22 @@ public class FrensClient implements ClientModInitializer {
                     (s, context, mouseX, mouseY, delta) -> renderListeningHud(context, true));
         });
 
+        // Use a dedicated client command root (/frenslisten) so we never collide with server-side
+        // /frens commands (/frens guide, /frens supply, /frens feed).
         net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT.register(
                 (dispatcher, registryAccess) -> dispatcher.register(
-                        net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("frens")
-                                .then(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("listening")
-                                        .then(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("hold")
-                                                .executes(ctx -> setListeningModeFromCommand(
-                                                        ctx.getSource(),
-                                                        net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Mode.HOLD)))
-                                        .then(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("toggle")
-                                                .executes(ctx -> setListeningModeFromCommand(
-                                                        ctx.getSource(),
-                                                        net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Mode.TOGGLE)))
-                                        .then(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("status")
-                                                .executes(ctx -> reportListeningStatus(ctx.getSource())))
+                        net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("frenslisten")
+                                .then(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("hold")
+                                        .executes(ctx -> setListeningModeFromCommand(
+                                                ctx.getSource(),
+                                                net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Mode.HOLD)))
+                                .then(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("toggle")
+                                        .executes(ctx -> setListeningModeFromCommand(
+                                                ctx.getSource(),
+                                                net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Mode.TOGGLE)))
+                                .then(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("status")
                                         .executes(ctx -> reportListeningStatus(ctx.getSource())))
+                                .executes(ctx -> reportListeningStatus(ctx.getSource()))
                 ));
     }
 
@@ -1374,16 +1375,8 @@ public class FrensClient implements ClientModInitializer {
         if (!listeningActive) {
             return net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.HudState.HIDDEN;
         }
-        String name = listeningTargetName;
-        net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Reason reason = listeningTargetReason;
-        if (!listeningServerSynced && (name == null || name.isBlank()) && client != null) {
-            String looked = findLookedAtBotName(client);
-            if (looked != null && !looked.isBlank()) {
-                name = looked;
-                reason = net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Reason.LOOKED_AT;
-            }
-        }
-        return net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.hudDisplay(true, name, reason);
+        return net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.hudDisplay(
+                true, listeningServerSynced, listeningTargetName, listeningTargetReason);
     }
 
     private static void renderListeningHud(DrawContext context, boolean onChatScreen) {

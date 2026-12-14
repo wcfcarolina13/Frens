@@ -120,5 +120,36 @@ class ListeningKeyPolicyTest {
         assertTrue(none.visible());
         assertFalse(none.hasTarget());
         assertEquals("Listening: no fren nearby", none.label());
+
+        ListeningKeyPolicy.HudState syncing = ListeningKeyPolicy.hudDisplay(true, false, "", ListeningKeyPolicy.Reason.NONE);
+        assertTrue(syncing.visible());
+        assertFalse(syncing.hasTarget());
+        assertEquals("Listening...", syncing.label());
+    }
+
+    @Test
+    void ownershipPreferredInMultiplayerWithFallbackWhenNoOwnedBotInRange() {
+        ListeningKeyPolicy.Candidate otherNear = new ListeningKeyPolicy.Candidate(
+                "uuid-alice", "AliceBot", false, Double.POSITIVE_INFINITY, false, 16.0D, false);
+        ListeningKeyPolicy.Candidate ownFarther = new ListeningKeyPolicy.Candidate(
+                "uuid-bob", "BobBot", false, Double.POSITIVE_INFINITY, false, 64.0D, true);
+
+        // Owned bot at 8 blocks beats another player's bot at 4 blocks.
+        ListeningKeyPolicy.Selection sel = ListeningKeyPolicy.pickTarget(List.of(otherNear, ownFarther));
+        assertEquals("uuid-bob", sel.botId());
+        assertEquals("BobBot", sel.botName());
+        assertEquals(ListeningKeyPolicy.Reason.NEAREST, sel.reason());
+
+        // If no owned bot is in range, still falls back to the nearby bot (e.g. for Guide how-to answers).
+        ListeningKeyPolicy.Selection fallback = ListeningKeyPolicy.pickTarget(List.of(otherNear));
+        assertEquals("uuid-alice", fallback.botId());
+        assertEquals("AliceBot", fallback.botName());
+
+        // Looking directly at another player's bot still targets it over an unlooked-at owned bot.
+        ListeningKeyPolicy.Candidate lookedOther = new ListeningKeyPolicy.Candidate(
+                "uuid-alice", "AliceBot", true, 9.0D, false, 16.0D, false);
+        ListeningKeyPolicy.Selection looked = ListeningKeyPolicy.pickTarget(List.of(lookedOther, ownFarther));
+        assertEquals("uuid-alice", looked.botId());
+        assertEquals(ListeningKeyPolicy.Reason.LOOKED_AT, looked.reason());
     }
 }

@@ -4785,7 +4785,6 @@ public class modCommandRegistry {
         if (bot == null || commander == null) {
             return 0;
         }
-        net.wcfcarolina13.GameAI.services.FirstTimeHowToTipService.notePlayerCommand(commander, bot);
 
         // Commander-issued override: always preempt idle hobbies.
         interruptAmbientHobbyIfAny(bot, "§cInterrupted by /bot come.");
@@ -4797,6 +4796,7 @@ public class modCommandRegistry {
                     "I don't have any navigation tools to find you.");
             return 0;
         }
+        net.wcfcarolina13.GameAI.services.FirstTimeHowToTipService.notePlayerCommand(commander, bot);
 
         // Come should be "self-healing": keep replanning like follow-walk does, instead of relying on a single
         // direct-path attempt that can be blocked by doorway/fence/corner geometry.
@@ -5950,6 +5950,10 @@ public class modCommandRegistry {
         String result = BotEventHandler.setStayMode(bot);
         ChatUtils.sendSystemMessage(context.getSource(), result);
         CompanionContextReactionService.playStopAck(bot);
+        if (context != null && context.getSource() != null) {
+            net.wcfcarolina13.GameAI.services.FirstTimeHowToTipService.notePlayerCommand(
+                    context.getSource().getPlayer(), bot);
+        }
         return 1;
     }
 
@@ -5958,6 +5962,9 @@ public class modCommandRegistry {
         interruptAmbientHobbyIfAny(bot, "§cInterrupted by /bot return_base.");
         String result = BotEventHandler.setReturnToBase(bot, commander);
         ChatUtils.sendSystemMessage(context.getSource(), result);
+        if (commander != null) {
+            net.wcfcarolina13.GameAI.services.FirstTimeHowToTipService.notePlayerCommand(commander, bot);
+        }
         return 1;
     }
 

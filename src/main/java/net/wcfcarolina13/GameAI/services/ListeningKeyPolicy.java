@@ -40,28 +40,45 @@ public final class ListeningKeyPolicy {
 
     /** Candidate fren evaluated for listening-key routing. */
     public record Candidate(
+            String botId,
             String botName,
             boolean lookedAt,
             double lookRayDistSq,
             boolean followingPlayer,
-            double distanceSq
+            double distanceSq,
+            boolean ownedOrAuthorized
     ) {
         public Candidate {
+            botId = botId == null ? "" : botId.trim();
             botName = botName == null ? "" : botName.trim();
+        }
+
+        /** Back-compat constructor for tests where botId equals botName and access is owned. */
+        public Candidate(String botName,
+                         boolean lookedAt,
+                         double lookRayDistSq,
+                         boolean followingPlayer,
+                         double distanceSq) {
+            this(botName, botName, lookedAt, lookRayDistSq, followingPlayer, distanceSq, true);
         }
     }
 
     /** Resolved target for an active listening key. */
-    public record Selection(String botName, Reason reason) {
-        public static final Selection NONE = new Selection("", Reason.NONE);
+    public record Selection(String botId, String botName, Reason reason) {
+        public static final Selection NONE = new Selection("", "", Reason.NONE);
 
         public Selection {
+            botId = botId == null ? "" : botId.trim();
             botName = botName == null ? "" : botName.trim();
             reason = reason == null ? Reason.NONE : reason;
         }
 
+        public Selection(String botName, Reason reason) {
+            this(botName, botName, reason);
+        }
+
         public boolean hasTarget() {
-            return !botName.isEmpty() && reason != Reason.NONE;
+            return !botId.isEmpty() && !botName.isEmpty() && reason != Reason.NONE;
         }
     }
 
@@ -170,7 +187,7 @@ public final class ListeningKeyPolicy {
         Candidate bestNearest = null;
 
         for (Candidate c : candidates) {
-            if (c == null || c.botName().isEmpty()) {
+            if (c == null || c.botId().isEmpty() || c.botName().isEmpty()) {
                 continue;
             }
             if (!Double.isFinite(c.distanceSq()) || c.distanceSq() < 0.0D || c.distanceSq() > MAX_RANGE_SQ) {
@@ -182,33 +199,45 @@ public final class ListeningKeyPolicy {
                 }
             }
             if (c.followingPlayer()) {
-                if (bestFollowing == null || isCloser(c, bestFollowing)) {
+                if (bestFollowing == null || isPreferredOver(c, bestFollowing)) {
                     bestFollowing = c;
                 }
             }
-            if (bestNearest == null || isCloser(c, bestNearest)) {
+            if (bestNearest == null || isPreferredOver(c, bestNearest)) {
                 bestNearest = c;
             }
         }
 
         if (bestLookedAt != null) {
-            return new Selection(bestLookedAt.botName(), Reason.LOOKED_AT);
+            return new Selection(bestLookedAt.botId(), bestLookedAt.botName(), Reason.LOOKED_AT);
         }
         if (bestFollowing != null) {
-            return new Selection(bestFollowing.botName(), Reason.FOLLOWING);
+            return new Selection(bestFollowing.botId(), bestFollowing.botName(), Reason.FOLLOWING);
         }
         if (bestNearest != null) {
-            return new Selection(bestNearest.botName(), Reason.NEAREST);
+            return new Selection(bestNearest.botId(), bestNearest.botName(), Reason.NEAREST);
         }
         return Selection.NONE;
     }
 
     /** Builds the compact HUD marker state for the current listening status and resolved target. */
     public static HudState hudDisplay(boolean active, String botName, Reason reason) {
+        return hudDisplay(active, true, botName, reason);
+    }
+
+    /**
+     * Builds the compact HUD marker state. While {@code active} is true and the first server
+     * target sync has not arrived yet ({@code !synced}), renders a neutral {@code "Listening..."}
+     * marker instead of guessing from client-side player entities.
+     */
+    public static HudState hudDisplay(boolean active, boolean synced, String botName, Reason reason) {
         if (!active) {
             return HudState.HIDDEN;
         }
         String cleanName = botName == null ? "" : botName.trim();
+        if (!synced && cleanName.isEmpty()) {
+            return new HudState(true, "Listening...", false);
+        }
         if (cleanName.isEmpty()) {
             return new HudState(true, "Listening: no fren nearby", false);
         }
@@ -221,9 +250,19 @@ public final class ListeningKeyPolicy {
     }
 
     private static boolean isBetterLookedAt(Candidate a, Candidate b) {
+        if (a.ownedOrAuthorized() != b.ownedOrAuthorized()) {
+            return a.ownedOrAuthorized();
+        }
         int rayCmp = Double.compare(a.lookRayDistSq(), b.lookRayDistSq());
         if (rayCmp != 0) {
             return rayCmp < 0;
+        }
+        return isCloser(a, b);
+    }
+
+    private static boolean isPreferredOver(Candidate a, Candidate b) {
+        if (a.ownedOrAuthorized() != b.ownedOrAuthorized()) {
+            return a.ownedOrAuthorized();
         }
         return isCloser(a, b);
     }
@@ -233,6 +272,10 @@ public final class ListeningKeyPolicy {
         if (distCmp != 0) {
             return distCmp < 0;
         }
-        return a.botName().compareToIgnoreCase(b.botName()) < 0;
+        int nameCmp = a.botName().compareToIgnoreCase(b.botName());
+        if (nameCmp != 0) {
+            return nameCmp < 0;
+        }
+        return a.botId().compareTo(b.botId()) < 0;
     }
 }
