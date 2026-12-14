@@ -697,7 +697,8 @@ public final class SoulGroupPromptAssembler {
                     : SoulTypes.Role.ASSISTANT;
             // 1.1.309 (#113): the lines of one scene replay as ONE assistant turn, the shape the
             // model is asked to produce. One message per line taught it that a reply is a single
-            // line (sandbox replay: 2 of 12 replies had a second speaker, 9 of 12 with this).
+            // line. With this and the wider history window (SoulGroupConversationService) a replay
+            // of the sandbox prompt gave a second speaker in 17 of 30 replies, 2 of 30 before.
             SoulTypes.Message newer = ordered.peekFirst();
             if (role == SoulTypes.Role.ASSISTANT && newer != null && newer.role() == SoulTypes.Role.ASSISTANT
                     && record.correlationId() != null && record.correlationId().equals(mergedScene)) {

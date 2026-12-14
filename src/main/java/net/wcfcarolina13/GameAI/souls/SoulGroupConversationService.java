@@ -93,6 +93,10 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
     private final SideChannelSink sideChannel;
     private final Object sceneLock = new Object();
     private final Map<UUID, Long> botRevisions = new java.util.HashMap<>();
+    /** Party records read per scene, before the assembler filters and caps them (#113). */
+    static final int HISTORY_FETCH_TURNS = SoulGroupPromptAssembler.MAX_HISTORY_TURNS * 4;
+    static final int HISTORY_FETCH_CHARS = SoulGroupPromptAssembler.MAX_HISTORY_CHARS * 4;
+
     private final Map<UUID, PendingScene> pendingScenes = new java.util.HashMap<>();
     private boolean closed;
 
@@ -268,8 +272,12 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
     private void continueAfterHeard(SoulGroupTypes.GroupSceneTurn turn, SoulTypes.TurnToken token,
                                      UUID correlationId, long submitStartNanos,
                                      CompletableFuture<Submission> outcome) {
-        partyStore.recentBefore(token, SoulGroupPromptAssembler.MAX_HISTORY_TURNS,
-                        SoulGroupPromptAssembler.MAX_HISTORY_CHARS)
+        // 1.1.309 (#113): over-fetch, because the assembler drops records before it applies its
+        // own 12-turn / 4000-char caps (failures, banter seeds, lines from bots not in this
+        // scene). Fetching exactly 12 left a window of one absent bot's lines and unanswered
+        // questions; a replay of the sandbox prompt then gave a second speaker in 1 of 30
+        // replies, against 17 of 30 with this window. The prompt stays bounded by the assembler.
+        partyStore.recentBefore(token, HISTORY_FETCH_TURNS, HISTORY_FETCH_CHARS)
                 .whenComplete((history, historyError) -> {
                     if (!isCurrent(turn, outcome)) {
                         outcome.complete(Submission.FAILED);
