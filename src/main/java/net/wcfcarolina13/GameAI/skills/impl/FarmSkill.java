@@ -4207,10 +4207,15 @@ public class FarmSkill implements Skill {
         for (int dy = 4; dy >= -4; dy--) {
             BlockPos pos = base.up(dy);
             BlockState state = world.getBlockState(pos);
-            if (state.isOf(Blocks.WATER)) {
-                continue;
-            }
-            if (!state.isAir() && !state.isReplaceable()) {
+            boolean air = state.isAir();
+            boolean replaceable = state.isReplaceable();
+            boolean water = state.isOf(Blocks.WATER);
+            // A crop on farmland is not ground: grading it as surface made levelGround mine the
+            // whole planted bed (#117). The farmland below is the surface. Only read the block
+            // below for a candidate, since each off-thread read is a server round trip.
+            boolean restsOnFarmland = !air && !replaceable && !water
+                    && world.getBlockState(pos.down()).isOf(Blocks.FARMLAND);
+            if (FarmSurfacePolicy.isSurface(air, replaceable, water, restsOnFarmland)) {
                 return pos.getY();
             }
         }
