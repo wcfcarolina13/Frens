@@ -36,6 +36,7 @@ import net.minecraft.world.GameMode;
 import net.minecraft.entity.EntityType;
 import net.wcfcarolina13.ChatUtils.ChatUtils;
 import net.wcfcarolina13.GameAI.services.BackgroundSweepPolicy;
+import net.wcfcarolina13.GameAI.services.GuardStuckPolicy;
 import net.wcfcarolina13.GameAI.services.DropReachPolicy;
 import net.wcfcarolina13.GameAI.services.DropStandHelper;
 import net.wcfcarolina13.GameAI.services.LeafClearAction;
@@ -3200,10 +3201,12 @@ public class BotEventHandler {
         }
 
         // Stuck detection: track position and check for stagnation.
-        GuardPatrolService.updateStuckTracker(bot.getUuid(), positionOf(bot));
+        boolean settled = bot.isOnGround() || bot.isTouchingWater();
+        GuardPatrolService.updateStuckTracker(bot.getUuid(), positionOf(bot), settled);
         long currentTick = server != null ? server.getTicks() : 0L;
-        if (GuardPatrolService.isStuck(bot.getUuid(), currentTick)) {
-            if (bot.getEntityWorld() instanceof ServerWorld sw && !BotFleeService.isAtSurface(bot, sw)) {
+        if (GuardStuckPolicy.judgeStuckNow(GuardPatrolService.isStuck(bot.getUuid(), currentTick), settled)) {
+            if (bot.getEntityWorld() instanceof ServerWorld sw
+                    && !SafePositionService.isRecoveryReadySurface(sw, guardSurfaceJudgeCell(bot))) {
                 startGuardSurfaceEscape(bot, sw, server, "Guard");
                 return true;
             }
@@ -3361,10 +3364,12 @@ public class BotEventHandler {
         }
 
         // Stuck detection: track position and check for stagnation.
-        GuardPatrolService.updateStuckTracker(bot.getUuid(), positionOf(bot));
+        boolean settled = bot.isOnGround() || bot.isTouchingWater();
+        GuardPatrolService.updateStuckTracker(bot.getUuid(), positionOf(bot), settled);
         long currentTick = server != null ? server.getTicks() : 0L;
-        if (GuardPatrolService.isStuck(bot.getUuid(), currentTick)) {
-            if (bot.getEntityWorld() instanceof ServerWorld sw && !BotFleeService.isAtSurface(bot, sw)) {
+        if (GuardStuckPolicy.judgeStuckNow(GuardPatrolService.isStuck(bot.getUuid(), currentTick), settled)) {
+            if (bot.getEntityWorld() instanceof ServerWorld sw
+                    && !SafePositionService.isRecoveryReadySurface(sw, guardSurfaceJudgeCell(bot))) {
                 startGuardSurfaceEscape(bot, sw, server, "Patrol");
                 return true;
             }
@@ -3407,6 +3412,20 @@ public class BotEventHandler {
             long nextPickTick = GuardPatrolService.getNextPatrolPickTick(bot.getUuid());
             if (nowTick >= nextPickTick) {
                 Vec3d next = groundedNear(bot, randomPointWithin(center, radius * 0.85D), center);
+                if (next == null) {
+                    // The point fell in a hole (PatrolPointPolicy): pick again shortly, and after
+                    // PatrolPointPolicy.MAX_HOLE_REROLLS misses in a row walk back to the centre.
+                    int misses = PATROL_HOLE_MISSES.merge(bot.getUuid(), 1, Integer::sum);
+                    if (!net.wcfcarolina13.GameAI.services.PatrolPointPolicy.fallBackToCentre(misses)) {
+                        GuardPatrolService.setNextPatrolPickTick(bot.getUuid(), nowTick + 10L);
+                        BotActions.stop(bot);
+                        return true;
+                    }
+                    LOGGER.info("[patrol] {} skipped {} points in holes; heading back to the centre",
+                            bot.getName().getString(), misses);
+                    next = center;
+                }
+                PATROL_HOLE_MISSES.remove(bot.getUuid());
                 GuardPatrolService.setPatrolTarget(bot.getUuid(), next);
                 GuardPatrolService.setNextPatrolPickTick(bot.getUuid(), nowTick + 40L + RANDOM.nextInt(40));
                 moveTowardStayingOutOfHoles(bot, next, 1.1D);
@@ -4376,6 +4395,23 @@ public class BotEventHandler {
     }
 
     /** Guard and patrol walking back to their point: a hole in front is stepped around (DropGuardExemptionPolicy). */
+    /**
+     * The cell the guard and patrol stuck check judges "at the surface" from (1.1.311, pit fall
+     * lane). A bot on the lip of a pit can stand with its centre over the hole, held up by the
+     * edge block: its block position is then the hole's column, the surface test said "not at the
+     * surface", and the surface escape's first local step dropped it into the pit. On the ground
+     * the supporting block's column is used instead ({@link GuardStuckPolicy#judgeFromSupport}).
+     */
+    private static BlockPos guardSurfaceJudgeCell(ServerPlayerEntity bot) {
+        BlockPos feet = bot.getBlockPos();
+        BlockPos support = bot.supportingBlockPos.orElse(null);
+        if (support == null || !GuardStuckPolicy.judgeFromSupport(bot.isOnGround(),
+                feet.getX(), feet.getZ(), support.getX(), support.getZ())) {
+            return feet;
+        }
+        return new BlockPos(support.getX(), feet.getY(), support.getZ());
+    }
+
     private static void moveTowardStayingOutOfHoles(ServerPlayerEntity bot, Vec3d target, double stopDistance) {
         FollowMovementService.moveToward(bot, target, stopDistance, false, () -> lowerShieldTracking(bot), true);
     }
@@ -7746,8 +7782,13 @@ public class BotEventHandler {
      * downhill hung in the air and the drop rules misjudged it. Takes the standable level nearest the
      * centre's height (within 12, below before above at equal distance), looking through leaves.
      * Points far below the centre are allowed: patrol judges drops from where it stands (Bradley's
-     * pick 2026-11-08), and a point over an escaped pit is the accepted risk.
+     * pick 2026-11-08). A point in a hole is not (1.1.311): the sandbox patrol picked the floor of a
+     * 3-deep pit beside its centre and walked in on purpose. {@code null} when the point is in a
+     * hole ({@link net.wcfcarolina13.GameAI.services.PatrolPointPolicy}); the caller picks again.
      */
+    /** Patrol points rejected in a row for lying in a hole (reset by any accepted point). */
+    private static final Map<UUID, Integer> PATROL_HOLE_MISSES = new ConcurrentHashMap<>();
+
     private static Vec3d groundedNear(ServerPlayerEntity bot, Vec3d point, Vec3d center) {
         if (!(bot.getEntityWorld() instanceof ServerWorld world) || point == null) {
             return point;
@@ -7764,6 +7805,17 @@ public class BotEventHandler {
                     && world.getBlockState(feet.up()).getCollisionShape(world, feet.up()).isEmpty()
                     && !belowState.getCollisionShape(world, below).isEmpty()
                     && !belowState.isIn(net.minecraft.registry.tag.BlockTags.LEAVES)) {
+                int walls = 0;
+                for (Direction d : Direction.Type.HORIZONTAL) {
+                    BlockPos n = feet.offset(d);
+                    if (!world.getBlockState(n).getCollisionShape(world, n).isEmpty()
+                            && !world.getBlockState(n.up()).getCollisionShape(world, n.up()).isEmpty()) {
+                        walls++;
+                    }
+                }
+                if (net.wcfcarolina13.GameAI.services.PatrolPointPolicy.isHole(walls, feet.getY(), bot.getBlockY())) {
+                    return null;
+                }
                 return new Vec3d(point.x, feet.getY(), point.z);
             }
         }
@@ -7865,6 +7917,7 @@ public class BotEventHandler {
                 TELEPORT_DETECT_LAST_POS.clear();
                 TELEPORT_GRACE_UNTIL_TICK.clear();
                 STOP_COMMAND_GRACE_UNTIL_TICK.clear();
+                PATROL_HOLE_MISSES.clear();
 
             botSpawnCount = 0;
 

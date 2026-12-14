@@ -23,7 +23,6 @@ public final class GuardPatrolService {
     private static final Map<UUID, Long> PATROL_NEXT_PICK_TICK = new ConcurrentHashMap<>();
 
     // Stuck detection for guard/patrol modes.
-    private static final double STUCK_MOVE_THRESHOLD_SQ = 0.25D; // 0.5 blocks squared
     private static final int STUCK_TICK_THRESHOLD = 60; // 3 seconds
     private static final long ESCAPE_COOLDOWN_TICKS = 600L; // 30 seconds after a failed escape
     private static final Map<UUID, Vec3d> STUCK_LAST_POS = new ConcurrentHashMap<>();
@@ -118,11 +117,17 @@ public final class GuardPatrolService {
 
     // ── Stuck detection ──────────────────────────────────────────────────
 
-    public static void updateStuckTracker(UUID botId, Vec3d currentPos) {
+    /**
+     * @param settled feet on the ground or in water; an airborne sample keeps the last settled
+     *                height, so jumping in place is not progress ({@link GuardStuckPolicy}).
+     */
+    public static void updateStuckTracker(UUID botId, Vec3d currentPos, boolean settled) {
         if (botId == null || currentPos == null) return;
         Vec3d lastPos = STUCK_LAST_POS.get(botId);
-        STUCK_LAST_POS.put(botId, currentPos);
-        if (lastPos != null && lastPos.squaredDistanceTo(currentPos) < STUCK_MOVE_THRESHOLD_SQ) {
+        double y = GuardStuckPolicy.comparedY(settled, currentPos.y, lastPos != null, lastPos != null ? lastPos.y : 0.0D);
+        Vec3d compared = new Vec3d(currentPos.x, y, currentPos.z);
+        STUCK_LAST_POS.put(botId, compared);
+        if (lastPos != null && !GuardStuckPolicy.moved(lastPos.x, lastPos.y, lastPos.z, compared.x, compared.y, compared.z)) {
             STUCK_TICKS.merge(botId, 1, Integer::sum);
         } else {
             STUCK_TICKS.remove(botId);
