@@ -642,4 +642,22 @@ class SoulGroupResponseValidatorTest {
         assertEquals(java.util.Optional.empty(),
                 SoulGroupResponseValidator.singleVoiceLine("##FRENS {}", SCENE, 0, "Roti"));
     }
+
+    @Test
+    void singleVoiceLineDropsScaffoldingInsteadOfVoicingIt() {
+        assertEquals(java.util.Optional.empty(),
+                SoulGroupResponseValidator.singleVoiceLine("Here is what Okie says:\nLet's dig.", SCENE, 2, "Roti"));
+        assertEquals(java.util.Optional.empty(),
+                SoulGroupResponseValidator.singleVoiceLine("Narrator: Okie nods.", SCENE, 2, "Roti"));
+        assertEquals(java.util.Optional.empty(),
+                SoulGroupResponseValidator.singleVoiceLine("Response: Sure thing.", SCENE, 2, "Roti"));
+    }
+
+    @Test
+    void singleVoiceLineKeepsANonRosterNameTagAsDialogue() {
+        // Pinned, not endorsed: a tag that is no roster, owner or meta name cannot be told from
+        // dialogue ("Look: a cave."), so an absent bot's tag stays in the text (open ruling).
+        assertEquals(java.util.Optional.of("Baddy: Count me in."),
+                SoulGroupResponseValidator.singleVoiceLine("Baddy: Count me in.", SCENE, 2, "Roti"));
+    }
 }

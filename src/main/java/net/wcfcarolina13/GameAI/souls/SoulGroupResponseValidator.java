@@ -296,7 +296,8 @@ public final class SoulGroupResponseValidator {
      * 1.1.310 (#113, #67): the one line a single-voice top-up reply may add for
      * {@code sceneRoster.get(targetIndex)}, or empty. Takes the first non-blank line only. A
      * leading speaker tag is checked against the FULL scene roster before anything else: the
-     * target's own tag is stripped; another roster member's tag, or the owner's, drops the reply
+     * target's own tag is stripped; another roster member's tag, the owner's, a scaffolding tag
+     * ("Narrator:") or a line ending in a colon (a preamble) drops the reply
      * (drop, never repair: the solo-roster leniency of {@link #parse} would otherwise hand that
      * line to the target). Anything else is kept whole and goes through {@link #parse} as
      * "Target: text" with a roster of one and a one-line cap, so every existing cleaning rule
@@ -314,7 +315,8 @@ public final class SoulGroupResponseValidator {
                 break;
             }
         }
-        if (first.isEmpty()) {
+        // "Here is what Okie says:" is a preamble; behind the "Target: " prefix parse would voice it.
+        if (first.isEmpty() || first.endsWith(":")) {
             return java.util.Optional.empty();
         }
         String body = first;
@@ -330,7 +332,7 @@ public final class SoulGroupResponseValidator {
             }
             if (idx == targetIndex) {
                 body = first.substring(colon + 1).strip();
-            } else if (idx >= 0 || isOwnerTag(tag, normalize(ownerDisplayName))) {
+            } else if (idx >= 0 || META_TAGS.contains(tag) || isOwnerTag(tag, normalize(ownerDisplayName))) {
                 return java.util.Optional.empty();
             }
         }
