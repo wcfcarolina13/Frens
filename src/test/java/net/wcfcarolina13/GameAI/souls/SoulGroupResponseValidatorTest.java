@@ -669,4 +669,26 @@ class SoulGroupResponseValidatorTest {
         assertEquals(java.util.Optional.of("hi"),
                 SoulGroupResponseValidator.singleVoiceLine("Okie: hi", SCENE, 2, "Roti"));
     }
+
+    @Test
+    void singleVoiceNamesWhyAReplyWasDropped() {
+        assertEquals("empty", dropToken(" \n "));
+        assertEquals("empty", dropToken(null));
+        assertEquals("preamble", dropToken("Here is what Okie says:\nLet's dig."));
+        assertEquals("preamble", dropToken("Narrator: Okie nods."));
+        assertEquals("other-tag", dropToken("Bob: I'd rather fish."));
+        assertEquals("owner-tag", dropToken("Roti: Sounds good."));
+        assertEquals("name-tag", dropToken("Baddy: Count me in."));
+        assertEquals("sentinel", dropToken("##FRENS {}"));
+        assertEquals("invalid", dropToken("(shrugs)"));
+        SoulGroupResponseValidator.SingleVoice kept = SoulGroupResponseValidator.singleVoice("Okie: hi", SCENE, 2, "Roti");
+        assertEquals(java.util.Optional.of("hi"), kept.line());
+        assertEquals(null, kept.drop());
+    }
+
+    private static String dropToken(String raw) {
+        SoulGroupResponseValidator.SingleVoice verdict = SoulGroupResponseValidator.singleVoice(raw, SCENE, 2, "Roti");
+        assertEquals(java.util.Optional.empty(), verdict.line());
+        return verdict.drop().token();
+    }
 }

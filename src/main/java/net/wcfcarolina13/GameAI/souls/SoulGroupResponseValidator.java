@@ -308,8 +308,40 @@ public final class SoulGroupResponseValidator {
      */
     static java.util.Optional<String> singleVoiceLine(String raw, List<String> sceneRoster, int targetIndex,
                                                       String ownerDisplayName) {
+        return singleVoice(raw, sceneRoster, targetIndex, ownerDisplayName).line();
+    }
+
+    /** Why {@link #singleVoice} dropped a top-up reply; logged as {@link #token()}, never with the text. */
+    enum SingleVoiceDrop {
+        EMPTY("empty"), OTHER_TAG("other-tag"), OWNER_TAG("owner-tag"), NAME_TAG("name-tag"),
+        PREAMBLE("preamble"), SENTINEL("sentinel"), INVALID("invalid");
+
+        private final String token;
+
+        SingleVoiceDrop(String token) {
+            this.token = token;
+        }
+
+        String token() {
+            return token;
+        }
+    }
+
+    /** A top-up reply's verdict: the kept line, or the reason it was dropped (exactly one is set). */
+    record SingleVoice(java.util.Optional<String> line, SingleVoiceDrop drop) {
+        static SingleVoice kept(String line) {
+            return new SingleVoice(java.util.Optional.of(line), null);
+        }
+
+        static SingleVoice dropped(SingleVoiceDrop drop) {
+            return new SingleVoice(java.util.Optional.empty(), drop);
+        }
+    }
+
+    /** As {@link #singleVoiceLine}, with the drop reason (1.1.310 sandbox: the log had none). */
+    static SingleVoice singleVoice(String raw, List<String> sceneRoster, int targetIndex, String ownerDisplayName) {
         if (raw == null || sceneRoster == null || targetIndex < 0 || targetIndex >= sceneRoster.size()) {
-            return java.util.Optional.empty();
+            return SingleVoice.dropped(raw == null ? SingleVoiceDrop.EMPTY : SingleVoiceDrop.INVALID);
         }
         String first = "";
         for (String candidate : raw.replace("\r", "").split("\n")) {
@@ -318,9 +350,12 @@ public final class SoulGroupResponseValidator {
                 break;
             }
         }
+        if (first.isEmpty()) {
+            return SingleVoice.dropped(SingleVoiceDrop.EMPTY);
+        }
         // "Here is what Okie says:" is a preamble; behind the "Target: " prefix parse would voice it.
-        if (first.isEmpty() || first.endsWith(":")) {
-            return java.util.Optional.empty();
+        if (first.endsWith(":")) {
+            return SingleVoice.dropped(SingleVoiceDrop.PREAMBLE);
         }
         String body = first;
         int colon = first.indexOf(':');
@@ -335,23 +370,31 @@ public final class SoulGroupResponseValidator {
             }
             if (idx == targetIndex) {
                 body = first.substring(colon + 1).strip();
-            } else if (idx >= 0 || META_TAGS.contains(tag) || isOwnerTag(tag, normalize(ownerDisplayName))
-                    || NAME_SHAPED_TAG.matcher(first.substring(0, colon).strip()).matches()) {
+            } else if (idx >= 0) {
+                return SingleVoice.dropped(SingleVoiceDrop.OTHER_TAG);
+            } else if (META_TAGS.contains(tag)) {
+                return SingleVoice.dropped(SingleVoiceDrop.PREAMBLE);
+            } else if (isOwnerTag(tag, normalize(ownerDisplayName))) {
+                return SingleVoice.dropped(SingleVoiceDrop.OWNER_TAG);
+            } else if (NAME_SHAPED_TAG.matcher(first.substring(0, colon).strip()).matches()) {
                 // A one-word capitalised tag ("Baddy:", "**Baddy:**") is another speaker's line, even
                 // one absent from the scene; never voice it as the target's. Costs "Look: a cave."
-                return java.util.Optional.empty();
+                return SingleVoice.dropped(SingleVoiceDrop.NAME_TAG);
             }
         }
+        if (body.isEmpty()) {
+            return SingleVoice.dropped(SingleVoiceDrop.EMPTY);
+        }
         // Behind the "Target: " prefix parse would no longer see a side-channel sentinel.
-        if (body.isEmpty() || sideChannelTail(cleanLine(body).replaceFirst("^[\"'“”‘’«]+", "")).isPresent()) {
-            return java.util.Optional.empty();
+        if (sideChannelTail(cleanLine(body).replaceFirst("^[\"'“”‘’«]+", "")).isPresent()) {
+            return SingleVoice.dropped(SingleVoiceDrop.SENTINEL);
         }
         String target = sceneRoster.get(targetIndex);
         SceneParse parse = new SoulGroupResponseValidator().parse(target + ": " + body, List.of(target), 1,
                 ownerDisplayName, false);
         return parse.accepted() && !parse.lines().isEmpty()
-                ? java.util.Optional.of(parse.lines().get(0).text())
-                : java.util.Optional.empty();
+                ? SingleVoice.kept(parse.lines().get(0).text())
+                : SingleVoice.dropped(SingleVoiceDrop.INVALID);
     }
 
     /**

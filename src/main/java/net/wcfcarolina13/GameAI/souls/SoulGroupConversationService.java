@@ -432,7 +432,9 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
      * silent bot, in roster order, gets one single-voice call
      * ({@link SoulGroupPromptAssembler#assembleSingleVoice}) that sees every line accepted so far.
      * A reply that is empty or tagged with someone else is dropped, never re-attributed
-     * ({@link SoulGroupResponseValidator#singleVoiceLine}), and retried once. A failed provider
+     * ({@link SoulGroupResponseValidator#singleVoice}), and retried once. With novelty on, a bot
+     * whose every scene line novelty would drop counts as silent, and a reply novelty would drop
+     * counts as dropped ({@link #noveltyPreview}, which never remembers). A failed provider
      * call leaves that bot silent; an overloaded one ends the top-ups. A cancelled or stale one
      * aborts the scene ({@link #abortCode}): it is closed like a cancelled scene call, never played.
      * Never more than {@link #MAX_TOP_UP_CALLS} calls, and none once the scene holds
@@ -472,9 +474,15 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
             this.lines = new ArrayList<>(firstLines);
             this.privateOwner = privateOwner;
             this.outcome = outcome;
+            // A bot whose every first-call line novelty would drop is silent too (1.1.310 sandbox:
+            // the repeat was dropped after the top-ups and the bot never spoke). Its lines stay in
+            // the list; the final applyNovelty still decides.
+            List<Boolean> keep = noveltyPreview(turn, firstLines);
             java.util.Set<Integer> spoke = new java.util.HashSet<>();
-            for (SoulGroupTypes.SceneLine line : firstLines) {
-                spoke.add(line.participantIndex());
+            for (int i = 0; i < firstLines.size(); i++) {
+                if (keep == null || keep.get(i)) {
+                    spoke.add(firstLines.get(i).participantIndex());
+                }
             }
             for (int i = 0; i < rosterNames.size(); i++) {
                 if (!spoke.contains(i)) {
@@ -501,10 +509,24 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
             retried = false;
         }
 
+        /** Lines the final novelty pass would keep now (all of them with novelty off). */
+        private int playableLines() {
+            List<Boolean> keep = noveltyPreview(turn, lines);
+            return keep == null ? lines.size() : (int) keep.stream().filter(Boolean::booleanValue).count();
+        }
+
+        /** Why a validated top-up line would still be dropped: a novelty repeat, else null. */
+        private String noveltyDrop(int index, String text) {
+            List<SoulGroupTypes.SceneLine> candidate = new ArrayList<>(lines);
+            candidate.add(new SoulGroupTypes.SceneLine(index, text));
+            List<Boolean> keep = noveltyPreview(turn, candidate);
+            return keep == null || keep.get(keep.size() - 1) ? null : "novelty";
+        }
+
         private void step() {
             try {
                 if (next >= silent.size() || calls >= MAX_TOP_UP_CALLS
-                        || lines.size() >= SoulGroupTypes.MAX_SCENE_LINES || !isCurrent(turn, outcome)) {
+                        || playableLines() >= SoulGroupTypes.MAX_SCENE_LINES || !isCurrent(turn, outcome)) {
                     finish();
                     return;
                 }
@@ -566,16 +588,18 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
                     step();
                     return;
                 }
-                java.util.Optional<String> line = SoulGroupResponseValidator.singleVoiceLine(
+                SoulGroupResponseValidator.SingleVoice verdict = SoulGroupResponseValidator.singleVoice(
                         result.text(), rosterNames, index, turn.ownerDisplayName());
-                if (line.isPresent()) {
-                    lines.add(new SoulGroupTypes.SceneLine(index, line.get()));
+                String dropReason = verdict.line().isPresent()
+                        ? noveltyDrop(index, verdict.line().get()) : verdict.drop().token();
+                if (dropReason == null) {
+                    lines.add(new SoulGroupTypes.SceneLine(index, verdict.line().get()));
                     privateOwner = ownerIfKept;
                     added++;
                     advance();
                 } else {
-                    LOGGER.info("[souls] scene correlationId={} top-up bot={} outcome=dropped retry={}",
-                            correlationId, rosterNames.get(index), !retried);
+                    LOGGER.info("[souls] scene correlationId={} top-up bot={} outcome=dropped retry={} reason={}",
+                            correlationId, rosterNames.get(index), !retried, dropReason);
                     if (retried) {
                         advance();
                     } else {
@@ -731,20 +755,8 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
         if (parsed.isEmpty() || !noveltyEnabled.getAsBoolean()) {
             return parsed;
         }
-        List<String> texts = new ArrayList<>(parsed.size());
-        List<List<String>> histories = new ArrayList<>(parsed.size());
         List<SoulNoveltyPolicy.Ring> rings = new ArrayList<>(parsed.size());
-        List<Object> speakerKeys = new ArrayList<>(parsed.size());
-        for (SoulGroupTypes.SceneLine line : parsed) {
-            texts.add(line.text());
-            SoulGroupTypes.SceneParticipant speaker = participantFor(turn, line.participantIndex());
-            SoulNoveltyPolicy.Ring ring = speaker == null ? null
-                    : noveltyRings.computeIfAbsent(speaker.botId(), id -> new SoulNoveltyPolicy.Ring());
-            rings.add(ring);
-            speakerKeys.add(speaker == null ? null : speaker.botId());
-            histories.add(ring == null ? List.of() : ring.snapshot());
-        }
-        List<SoulNoveltyPolicy.Verdict> verdicts = SoulNoveltyPolicy.filter(texts, histories, speakerKeys);
+        List<SoulNoveltyPolicy.Verdict> verdicts = noveltyVerdicts(turn, parsed, rings);
         List<SoulGroupTypes.SceneLine> kept = new ArrayList<>(parsed.size());
         for (SoulNoveltyPolicy.Verdict verdict : verdicts) {
             SoulGroupTypes.SceneLine line = parsed.get(verdict.index());
@@ -776,6 +788,47 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
                     speaker == null ? "?" : speaker.displayName(), verdict.reason());
         }
         return kept;
+    }
+
+    /**
+     * The novelty verdicts {@link #applyNovelty} acts on, from ring snapshots. With
+     * {@code ringsOut} the speakers' rings are created as needed and collected for remembering;
+     * without it nothing is created or remembered (a preview).
+     */
+    private List<SoulNoveltyPolicy.Verdict> noveltyVerdicts(SoulGroupTypes.GroupSceneTurn turn,
+                                                            List<SoulGroupTypes.SceneLine> parsed,
+                                                            List<SoulNoveltyPolicy.Ring> ringsOut) {
+        List<String> texts = new ArrayList<>(parsed.size());
+        List<List<String>> histories = new ArrayList<>(parsed.size());
+        List<Object> speakerKeys = new ArrayList<>(parsed.size());
+        for (SoulGroupTypes.SceneLine line : parsed) {
+            texts.add(line.text());
+            SoulGroupTypes.SceneParticipant speaker = participantFor(turn, line.participantIndex());
+            SoulNoveltyPolicy.Ring ring = speaker == null ? null
+                    : ringsOut != null ? noveltyRings.computeIfAbsent(speaker.botId(), id -> new SoulNoveltyPolicy.Ring())
+                    : noveltyRings.get(speaker.botId());
+            if (ringsOut != null) {
+                ringsOut.add(ring);
+            }
+            speakerKeys.add(speaker == null ? null : speaker.botId());
+            histories.add(ring == null ? List.of() : ring.snapshot());
+        }
+        return SoulNoveltyPolicy.filter(texts, histories, speakerKeys);
+    }
+
+    /**
+     * 1.1.310: whether {@link #applyNovelty} would keep each line if it ran now, without touching
+     * any ring; null with novelty off. Ignores the PLAYER floor rescue, so the top-ups can still
+     * give a silent bot a fresh line.
+     */
+    private List<Boolean> noveltyPreview(SoulGroupTypes.GroupSceneTurn turn, List<SoulGroupTypes.SceneLine> lines) {
+        if (!noveltyEnabled.getAsBoolean()) {
+            return null;
+        }
+        if (lines.isEmpty()) {
+            return List.of();
+        }
+        return noveltyVerdicts(turn, lines, null).stream().map(SoulNoveltyPolicy.Verdict::kept).toList();
     }
 
     /** Roster participant for a validated line index, or null if the index is somehow out of range. */

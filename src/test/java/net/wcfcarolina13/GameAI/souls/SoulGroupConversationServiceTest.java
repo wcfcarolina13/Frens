@@ -578,6 +578,73 @@ class SoulGroupConversationServiceTest {
         assertEquals(1, provider.requests.size(), "a full scene makes no top-up call");
     }
 
+    // 1.1.310 sandbox rerun: novelty dropped a repeated line AFTER the top-ups, so its bot ended
+    // silent. The top-ups now see what novelty would drop.
+    private SoulGroupConversationService noveltyOn() {
+        SoulSettings settings = new SoulSettings(true, true, "", "ollama", "test-model",
+                URI.create("http://127.0.0.1:11434"), Duration.ofSeconds(60), 8);
+        return new SoulGroupConversationService(partyStore, new SoulGroupPromptAssembler(), scheduler,
+                provider, new SoulGroupResponseValidator(), settings, player, status, () -> true);
+    }
+
+    private void playFullFirstScene(SoulGroupConversationService target) throws Exception {
+        replies("Jake: Mining tonight.\nSara: Fishing is safer.\nMilo: Count me in.");
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED,
+                target.submit(threeBotTurn(SoulGroupTypes.SceneKind.PLAYER, "bots, what next?")).get(2, SECONDS));
+        assertEquals(1, provider.requests.size(), "every bot spoke: no top-up");
+    }
+
+    @Test
+    void aBotWhoseOnlyLineNoveltyWouldDropGetsATopUp() throws Exception {
+        SoulGroupConversationService novel = noveltyOn();
+        playFullFirstScene(novel);
+        replies("Jake: Bring torches.\nSara: Fishing is safer.", "I will fish at dawn.", "Torches it is.");
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED,
+                novel.submit(threeBotTurn(SoulGroupTypes.SceneKind.PLAYER, "and tomorrow?")).get(2, SECONDS));
+
+        assertEquals(List.of("0:Bring torches.", "1:I will fish at dawn.", "2:Torches it is."),
+                spoken(player.enqueued.get(1)));
+        assertEquals(4, provider.requests.size(), "Sara (repeat) and Milo (silent) each get one top-up");
+    }
+
+    @Test
+    void aTopUpReplyNoveltyWouldDropIsRetried() throws Exception {
+        SoulGroupConversationService novel = noveltyOn();
+        playFullFirstScene(novel);
+        // Milo's first reply repeats his last line; the retry also must not echo Jake in this scene.
+        replies("Jake: Bring torches.\nSara: Pack food.", "Count me in.", "I'll carry the torches.");
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED,
+                novel.submit(threeBotTurn(SoulGroupTypes.SceneKind.PLAYER, "and tomorrow?")).get(2, SECONDS));
+
+        assertEquals(List.of("0:Bring torches.", "1:Pack food.", "2:I'll carry the torches."),
+                spoken(player.enqueued.get(1)));
+        assertEquals(4, provider.requests.size(), "first scene, scene call, the dropped repeat and its retry");
+    }
+
+    @Test
+    void aTopUpReplyRepeatingAnotherBotInTheSceneIsRetried() throws Exception {
+        SoulGroupConversationService novel = noveltyOn();
+        replies("Jake: Bring torches.\nSara: Pack food.", "Bring torches.", "Torches and food, then.");
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED,
+                novel.submit(threeBotTurn(SoulGroupTypes.SceneKind.PLAYER, "bots, what next?")).get(2, SECONDS));
+
+        assertEquals(List.of("0:Bring torches.", "1:Pack food.", "2:Torches and food, then."),
+                spoken(player.enqueued.get(0)));
+        assertEquals(3, provider.requests.size());
+    }
+
+    @Test
+    void withNoveltyOffARepeatedLineStillCountsAsSpoken() throws Exception {
+        playFullFirstScene(service);
+        replies("Jake: Bring torches.\nSara: Fishing is safer.", "Torches it is.");
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED,
+                service.submit(threeBotTurn(SoulGroupTypes.SceneKind.PLAYER, "and tomorrow?")).get(2, SECONDS));
+
+        assertEquals(List.of("0:Bring torches.", "1:Fishing is safer.", "2:Torches it is."),
+                spoken(player.enqueued.get(1)));
+        assertEquals(3, provider.requests.size(), "only Milo gets a top-up");
+    }
+
     @Test
     void ambientAndFullyAnsweredScenesMakeNoTopUpCall() throws Exception {
         replies("Jake: Quiet out here.");
