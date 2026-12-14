@@ -1080,4 +1080,47 @@ class SoulGroupPromptAssemblerTest {
         assertFalse(contract.contains("must be the LAST line"), contract);
         assertTrue(contract.contains("never speak on their behalf"), contract);
     }
+
+    // === 1.1.310 (#113, #67): single-voice top-up request ===
+
+    @Test
+    void singleVoiceDirectiveListsWhatWasSaidAndAsksForOneUntaggedLine() {
+        assertEquals("[Already said in this scene:\nBob: Let's mine.\nJake: Torches first.\n"
+                        + "Okie now answers Roti. Reply with ONLY what Okie says: one short line in their own"
+                        + " voice, no name prefix, nothing else.]",
+                SoulGroupPromptAssembler.singleVoiceDirective(List.of("Bob: Let's mine.", "Jake: Torches first."),
+                        "Okie", "Roti"));
+    }
+
+    @Test
+    void singleVoiceRequestCastsOnlyTheTargetButReplaysTheWholeScenesHistory() {
+        SoulGroupTypes.GroupSceneTurn turn = turn("bots, what next?");
+        List<SoulTypes.ConversationRecord> history = List.of(
+                record(1, SoulTypes.TurnKind.HEARD, "Bradley: hey guys"),
+                record(2, SoulTypes.TurnKind.SPOKEN, "Jake: Hey."),
+                record(3, SoulTypes.TurnKind.SPOKEN, "Sara: Hi there."));
+        SoulGroupPromptAssembler.Assembled assembled = assembler.assembleSingleVoice(UUID.randomUUID(), "m",
+                turn, 1, profile("frens:jake", "Jake"), history, List.of("Jake: Mining."), Duration.ofSeconds(60));
+        List<SoulTypes.Message> messages = assembled.request().messages();
+
+        assertTrue(messages.get(0).content().startsWith("SCENE CONTRACT"));
+        assertTrue(messages.get(0).content().contains("each companion answers in turn"));
+        assertFalse(messages.get(0).content().contains("##FRENS"));
+        String cast = messages.get(1).content();
+        assertTrue(cast.startsWith("CAST\nSara:"), cast);
+        assertFalse(cast.contains("Jake:"), cast);
+        assertFalse(messages.get(2).content().contains("Jake:"), messages.get(2).content());
+        // Both bots' past lines replay: the history filter uses the whole scene roster.
+        assertTrue(messages.stream().anyMatch(m -> m.content().contains("Jake: Hey.")));
+        assertTrue(messages.stream().anyMatch(m -> m.content().contains("Sara: Hi there.")));
+        SoulTypes.Message directive = messages.get(messages.size() - 2);
+        assertEquals(SoulTypes.Role.SYSTEM, directive.role());
+        assertEquals(SoulGroupPromptAssembler.singleVoiceDirective(List.of("Jake: Mining."), "Sara", "Bradley"),
+                directive.content());
+        SoulTypes.Message last = messages.get(messages.size() - 1);
+        assertEquals(SoulTypes.Role.USER, last.role());
+        assertEquals("Bradley: bots, what next?", last.content());
+        assertEquals(SoulGroupPromptAssembler.MAX_SINGLE_VOICE_OUTPUT_TOKENS,
+                assembled.request().maxOutputTokens());
+    }
 }

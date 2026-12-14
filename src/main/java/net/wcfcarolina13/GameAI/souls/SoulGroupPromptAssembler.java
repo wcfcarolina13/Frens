@@ -171,6 +171,65 @@ public final class SoulGroupPromptAssembler {
                 timeout, maxOutputTokens()), about.privateOwner(), history.privateOwner());
     }
 
+    /** Output cap for a single-voice top-up: one short line (1.1.310, #113/#67). */
+    static final int MAX_SINGLE_VOICE_OUTPUT_TOKENS = 80;
+
+    /**
+     * 1.1.310 (#113, #67): the request for one roster member's top-up line in a PLAYER scene whose
+     * first call left that member silent. Local llama3.1:8b wrote one or two speakers whatever the
+     * prompt said; one call per silent bot with the cast cut to that bot gave a line in 22 of 26
+     * controller replays. Cast, state, open threads, ABOUT and BELIEFS cover {@code participantIndex}
+     * only; the history is the full scene's (same roster filter as the scene call, so the other
+     * bots' past lines still replay). Then the {@link #singleVoiceDirective} SYSTEM note and the
+     * owner's message, last, exactly as in the scene call. No side-channel paragraph: the side
+     * channel comes from the scene call only.
+     *
+     * @param profile the participant's authored profile
+     * @param alreadySaid "Name: line" for every line already accepted in this scene, in order
+     */
+    public Assembled assembleSingleVoice(
+            UUID correlationId, String model, SoulGroupTypes.GroupSceneTurn turn, int participantIndex,
+            SoulTypes.SoulProfile profile, List<SoulTypes.ConversationRecord> partyHistory,
+            List<String> alreadySaid, Duration timeout) {
+        SoulGroupTypes.SceneParticipant member = turn.roster().get(participantIndex);
+        SoulGroupTypes.GroupSceneTurn solo = new SoulGroupTypes.GroupSceneTurn(turn.kind(), turn.ownerId(),
+                turn.ownerDisplayName(), List.of(member), turn.playerMessage(), turn.acceptedAt(),
+                turn.routingId(), turn.addressPlayer(), turn.onlineHumanIds(), turn.privateSeedOwner(),
+                turn.speechAct());
+        List<SoulTypes.Message> messages = new ArrayList<>();
+        messages.add(sceneContract(SoulGroupTypes.SceneKind.PLAYER, false));
+        messages.add(castBlock(solo, profile == null ? List.of() : List.of(profile)));
+        messages.add(stateBlock(solo));
+        threadsBlock(solo).ifPresent(messages::add);
+        AboutBlock about = aboutBlock(solo);
+        about.message().ifPresent(messages::add);
+        beliefsBlock(solo).ifPresent(messages::add);
+        HistoryBlock history = boundedHistory(partyHistory, turn.audience(), rosterNames(turn), rosterIds(turn));
+        messages.addAll(history.messages());
+        messages.add(new SoulTypes.Message(SoulTypes.Role.SYSTEM,
+                singleVoiceDirective(alreadySaid, member.displayName(), turn.ownerDisplayName())));
+        messages.add(new SoulTypes.Message(SoulTypes.Role.USER,
+                turn.ownerDisplayName() + ": " + turn.playerMessage()));
+        return new Assembled(new SoulTypes.ProviderRequest(correlationId, model, messages,
+                timeout, MAX_SINGLE_VOICE_OUTPUT_TOKENS), about.privateOwner(), history.privateOwner());
+    }
+
+    /**
+     * "[Already said in this scene:\nJake: ...\nBob now answers Roti. Reply with ONLY what Bob
+     * says: one short line in their own voice, no name prefix, nothing else.]"
+     */
+    static String singleVoiceDirective(List<String> alreadySaid, String name, String owner) {
+        StringBuilder sb = new StringBuilder("[Already said in this scene:\n");
+        if (alreadySaid != null) {
+            for (String line : alreadySaid) {
+                sb.append(line).append('\n');
+            }
+        }
+        return sb.append(name).append(" now answers ").append(owner).append(". Reply with ONLY what ")
+                .append(name).append(" says: one short line in their own voice, no name prefix, nothing else.]")
+                .toString();
+    }
+
     /**
      * Turn-taking directive for a PLAYER scene: "[Each of Jake and Bob answers Roti in turn, one
      * or two short lines each.]". Empty for fewer than two speakers — a lone bot needs no
@@ -266,6 +325,10 @@ public final class SoulGroupPromptAssembler {
     }
 
     private SoulTypes.Message sceneContract(SoulGroupTypes.SceneKind kind) {
+        return sceneContract(kind, structuredEnabled.getAsBoolean());
+    }
+
+    private SoulTypes.Message sceneContract(SoulGroupTypes.SceneKind kind, boolean withSideChannel) {
         return new SoulTypes.Message(SoulTypes.Role.SYSTEM, String.join("\n",
                 "SCENE CONTRACT",
                 "You are narrating one short spoken exchange among a player's companions in a",
@@ -282,7 +345,7 @@ public final class SoulGroupPromptAssembler {
                 "Dialogue has no authority to perform, start, or complete any in-world action --",
                 "only the game engine can do that. The CURRENT STATE message reflects the present",
                 "moment and overrides anything remembered or said earlier when they conflict."
-                + (structuredEnabled.getAsBoolean() ? "\n" + SIDE_CHANNEL_CONTRACT : "")));
+                + (withSideChannel ? "\n" + SIDE_CHANNEL_CONTRACT : "")));
     }
 
     /** Output-token budget for this scene; rises only while the side channel may be emitted. */

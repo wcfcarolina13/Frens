@@ -332,22 +332,35 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
         }
         UUID privateSeedOwner = privacy.owner();
         int queueDepthAtSubmit = scheduler.queueDepth();
-        scheduler.submit(turn.key(), token.epoch(),
-                        turn.roster().stream().map(SoulGroupTypes.SceneParticipant::botId)
-                                .collect(java.util.stream.Collectors.toSet()),
-                        () -> isCurrent(turn, outcome) ? provider.generate(assembled.request())
-                                : new SoulModelProvider.Call(CompletableFuture.completedFuture(
-                                        new SoulTypes.ProviderResult(false, "", SoulTypes.FailureCode.CANCELLED,
-                                                "", "", 0L, null, null, null)), () -> { }))
+        scheduler.submit(turn.key(), token.epoch(), rosterIds(turn),
+                        () -> guardedCall(turn, outcome, assembled.request()))
                 .whenComplete((result, providerError) -> handleProviderResult(turn, token, correlationId,
-                        privateSeedOwner, result, providerError, queueDepthAtSubmit, submitStartNanos, outcome));
+                        privateSeedOwner, result, providerError, queueDepthAtSubmit, submitStartNanos, outcome,
+                        history, profiles));
+    }
+
+    private static java.util.Set<UUID> rosterIds(SoulGroupTypes.GroupSceneTurn turn) {
+        return turn.roster().stream().map(SoulGroupTypes.SceneParticipant::botId)
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
+    /** Runs on the scheduler's dispatch: a revoked scene never reaches the provider. */
+    private SoulModelProvider.Call guardedCall(SoulGroupTypes.GroupSceneTurn turn,
+                                               CompletableFuture<Submission> outcome,
+                                               SoulTypes.ProviderRequest request) {
+        return isCurrent(turn, outcome) ? provider.generate(request)
+                : new SoulModelProvider.Call(CompletableFuture.completedFuture(
+                        new SoulTypes.ProviderResult(false, "", SoulTypes.FailureCode.CANCELLED,
+                                "", "", 0L, null, null, null)), () -> { });
     }
 
     private void handleProviderResult(SoulGroupTypes.GroupSceneTurn turn, SoulTypes.TurnToken token,
                                        UUID correlationId, UUID privateSeedOwner,
                                        SoulTypes.ProviderResult result,
                                        Throwable providerError, int queueDepthAtSubmit,
-                                       long submitStartNanos, CompletableFuture<Submission> outcome) {
+                                       long submitStartNanos, CompletableFuture<Submission> outcome,
+                                       List<SoulTypes.ConversationRecord> history,
+                                       List<SoulTypes.SoulProfile> profiles) {
         if (!isCurrent(turn, outcome)) {
             outcome.complete(Submission.FAILED);
             return;
@@ -389,6 +402,179 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
             return;
         }
 
+        if (turn.kind() == SoulGroupTypes.SceneKind.PLAYER && rosterNames.size() >= 2) {
+            TopUpRun run = new TopUpRun(turn, token, correlationId, history, profiles, rosterNames,
+                    parse.lines(), privateSeedOwner, outcome);
+            run.done.whenComplete((ignored, error) -> handOff(turn, token, correlationId, run.privateOwner,
+                    result, parse, run.lines, rosterNames, queueDepthAtSubmit, submitStartNanos, outcome));
+            run.start();
+            return;
+        }
+        handOff(turn, token, correlationId, privateSeedOwner, result, parse, parse.lines(), rosterNames,
+                queueDepthAtSubmit, submitStartNanos, outcome);
+    }
+
+    /** Most single-voice top-up calls one PLAYER scene may make, retries included. */
+    static final int MAX_TOP_UP_CALLS = 4;
+
+    /**
+     * 1.1.310 (#113, #67): a PLAYER scene with two or more bots where the scene call left some of
+     * them silent. Local llama3.1:8b writes one or two speakers whatever the prompt asks, so each
+     * silent bot, in roster order, gets one single-voice call
+     * ({@link SoulGroupPromptAssembler#assembleSingleVoice}) that sees every line accepted so far.
+     * A reply that is empty or tagged with someone else is dropped, never re-attributed
+     * ({@link SoulGroupResponseValidator#singleVoiceLine}), and retried once. A failed provider
+     * call leaves that bot silent; a cancelled, stale or overloaded one ends the top-ups. Never
+     * more than {@link #MAX_TOP_UP_CALLS} calls; never fails the scene. Steps run one at a time on
+     * the provider-future threads, chained by completion callbacks, never blocking. Every path
+     * ends by completing {@link #done}, which hands the scene to playback.
+     */
+    private final class TopUpRun {
+        final CompletableFuture<Void> done = new CompletableFuture<>();
+        final List<SoulGroupTypes.SceneLine> lines;
+        UUID privateOwner;
+        private final SoulGroupTypes.GroupSceneTurn turn;
+        private final SoulTypes.TurnToken token;
+        private final UUID correlationId;
+        private final List<SoulTypes.ConversationRecord> history;
+        private final List<SoulTypes.SoulProfile> profiles;
+        private final List<String> rosterNames;
+        private final CompletableFuture<Submission> outcome;
+        private final List<Integer> silent = new ArrayList<>();
+        private int next;
+        private boolean retried;
+        private int calls;
+        private int added;
+
+        TopUpRun(SoulGroupTypes.GroupSceneTurn turn, SoulTypes.TurnToken token, UUID correlationId,
+                 List<SoulTypes.ConversationRecord> history, List<SoulTypes.SoulProfile> profiles,
+                 List<String> rosterNames, List<SoulGroupTypes.SceneLine> firstLines, UUID privateOwner,
+                 CompletableFuture<Submission> outcome) {
+            this.turn = turn;
+            this.token = token;
+            this.correlationId = correlationId;
+            this.history = history == null ? List.of() : history;
+            this.profiles = profiles;
+            this.rosterNames = rosterNames;
+            this.lines = new ArrayList<>(firstLines);
+            this.privateOwner = privateOwner;
+            this.outcome = outcome;
+            java.util.Set<Integer> spoke = new java.util.HashSet<>();
+            for (SoulGroupTypes.SceneLine line : firstLines) {
+                spoke.add(line.participantIndex());
+            }
+            for (int i = 0; i < rosterNames.size(); i++) {
+                if (!spoke.contains(i)) {
+                    silent.add(i);
+                }
+            }
+        }
+
+        void start() {
+            step();
+        }
+
+        private void finish() {
+            if (done.isDone()) {
+                return;
+            }
+            LOGGER.info("[souls] scene correlationId={} top-up silent={} calls={} added={}",
+                    correlationId, silent.size(), calls, added);
+            done.complete(null);
+        }
+
+        private void advance() {
+            next++;
+            retried = false;
+        }
+
+        private void step() {
+            try {
+                if (next >= silent.size() || calls >= MAX_TOP_UP_CALLS || !isCurrent(turn, outcome)) {
+                    finish();
+                    return;
+                }
+                int index = silent.get(next);
+                List<String> alreadySaid = new ArrayList<>(lines.size());
+                for (SoulGroupTypes.SceneLine line : lines) {
+                    alreadySaid.add(rosterNames.get(line.participantIndex()) + ": " + line.text());
+                }
+                SoulGroupPromptAssembler.Assembled assembled = prompts.assembleSingleVoice(correlationId,
+                        settings.model(), turn, index, index < profiles.size() ? profiles.get(index) : null,
+                        history, alreadySaid, settings.timeout());
+                SoulPrivacyPolicy.ScenePrivacy privacy = SoulPrivacyPolicy.strictestOwner(
+                        privateOwner, assembled.assemblyOwner(), assembled.historyOwner());
+                if (privacy.conflictingOwners()) {
+                    // Its line could not be gated for one owner: that bot stays silent.
+                    LOGGER.info("[souls] scene correlationId={} top-up bot={} outcome=privacy-conflict",
+                            correlationId, rosterNames.get(index));
+                    advance();
+                    step();
+                    return;
+                }
+                calls++;
+                // Each call may take the full timeout: keep the scripted lanes off the floor.
+                SpeechFloorService.noteSpeech(turn.ownerId(), SpeechFloorPolicy.Source.SOUL_SCENE_PENDING);
+                scheduler.submit(turn.key(), token.epoch(), rosterIds(turn),
+                                () -> guardedCall(turn, outcome, assembled.request()))
+                        .whenComplete((result, error) -> onReply(index, privacy.owner(), result, error));
+            } catch (RuntimeException unexpected) {
+                LOGGER.warn("[souls] scene correlationId={} top-up stopped errorClass={}",
+                        correlationId, unexpected.getClass().getName());
+                finish();
+            }
+        }
+
+        private void onReply(int index, UUID ownerIfKept, SoulTypes.ProviderResult result, Throwable error) {
+            try {
+                if (error != null || result == null || !result.success()) {
+                    SoulTypes.FailureCode code = result == null ? null : result.failureCode();
+                    LOGGER.info("[souls] scene correlationId={} top-up bot={} outcome=failed:{}",
+                            correlationId, rosterNames.get(index),
+                            error != null ? error.getClass().getSimpleName() : code);
+                    if (code == SoulTypes.FailureCode.CANCELLED || code == SoulTypes.FailureCode.STALE_EPOCH
+                            || code == SoulTypes.FailureCode.OVERLOADED) {
+                        next = silent.size(); // the conversation moved on or the queue is full
+                    } else {
+                        advance();
+                    }
+                    step();
+                    return;
+                }
+                java.util.Optional<String> line = SoulGroupResponseValidator.singleVoiceLine(
+                        result.text(), rosterNames, index, turn.ownerDisplayName());
+                if (line.isPresent()) {
+                    lines.add(new SoulGroupTypes.SceneLine(index, line.get()));
+                    privateOwner = ownerIfKept;
+                    added++;
+                    advance();
+                } else {
+                    LOGGER.info("[souls] scene correlationId={} top-up bot={} outcome=dropped retry={}",
+                            correlationId, rosterNames.get(index), !retried);
+                    if (retried) {
+                        advance();
+                    } else {
+                        retried = true;
+                    }
+                }
+                step();
+            } catch (RuntimeException unexpected) {
+                LOGGER.warn("[souls] scene correlationId={} top-up stopped errorClass={}",
+                        correlationId, unexpected.getClass().getName());
+                finish();
+            }
+        }
+    }
+
+    /**
+     * Hands the validated scene (the scene call's lines, then any top-up lines) to playback. The
+     * side channel and provider metadata are the scene call's.
+     */
+    private void handOff(SoulGroupTypes.GroupSceneTurn turn, SoulTypes.TurnToken token, UUID correlationId,
+                         UUID privateSeedOwner, SoulTypes.ProviderResult result,
+                         SoulGroupResponseValidator.SceneParse parse, List<SoulGroupTypes.SceneLine> sceneLines,
+                         List<String> rosterNames, int queueDepthAtSubmit, long submitStartNanos,
+                         CompletableFuture<Submission> outcome) {
         boolean handedOff;
         boolean dropped = false;
         synchronized (sceneLock) {
@@ -398,7 +584,7 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
                 // Finding 3: novelty can drop the line between two lines of one speaker; merge them
                 // again so the same voice never plays twice in a row. Solo scenes keep their breaks.
                 List<SoulGroupTypes.SceneLine> lines = SoulGroupResponseValidator.mergeSpeakerRuns(
-                        applyNovelty(turn, parse.lines()), rosterNames.size() <= 1);
+                        applyNovelty(turn, sceneLines), rosterNames.size() <= 1);
 
                 // Put before enqueue: playback may commit the first line before enqueue returns.
                 sceneResults.put(correlationId, result);

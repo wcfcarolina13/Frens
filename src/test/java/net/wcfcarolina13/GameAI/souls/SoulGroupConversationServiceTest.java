@@ -440,6 +440,98 @@ class SoulGroupConversationServiceTest {
         assertEquals("Mining tonight. Bring torches.", lines.get(0).text());
     }
 
+    // === 1.1.310 (#113, #67): single-voice top-ups for silent bots in a PLAYER scene ===
+
+    private static final UUID MILO_ID = UUID.randomUUID();
+
+    private static SoulGroupTypes.GroupSceneTurn threeBotTurn(SoulGroupTypes.SceneKind kind, String message) {
+        return new SoulGroupTypes.GroupSceneTurn(kind, OWNER_ID, "Bradley",
+                List.of(new SoulGroupTypes.SceneParticipant(JAKE_ID, "frens:jake", "Jake", grounding(JAKE_ID, "Jake")),
+                        new SoulGroupTypes.SceneParticipant(SARA_ID, "frens:jake", "Sara", grounding(SARA_ID, "Sara")),
+                        new SoulGroupTypes.SceneParticipant(MILO_ID, "frens:jake", "Milo", grounding(MILO_ID, "Milo"))),
+                message, Instant.EPOCH, UUID.randomUUID());
+    }
+
+    private void replies(String... texts) {
+        provider.clear();
+        for (String text : texts) {
+            provider.enqueue(CompletableFuture.completedFuture(new SoulTypes.ProviderResult(
+                    true, text, null, "test", "test-model", 5L, null, null, null)));
+        }
+    }
+
+    private static List<String> spoken(GroupScenePlayback.PlayableScene scene) {
+        return scene.lines().stream().map(line -> line.participantIndex() + ":" + line.text()).toList();
+    }
+
+    @Test
+    void silentBotInAPlayerSceneGetsOneTopUpLineAfterTheSceneLines() throws Exception {
+        replies("Jake: Mining tonight.\nSara: Fishing is safer.", "Count me in for mining.");
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED,
+                service.submit(threeBotTurn(SoulGroupTypes.SceneKind.PLAYER, "bots, what next?")).get(2, SECONDS));
+
+        assertEquals(List.of("0:Mining tonight.", "1:Fishing is safer.", "2:Count me in for mining."),
+                spoken(player.enqueued.get(0)));
+        assertEquals(2, provider.requests.size());
+        List<SoulTypes.Message> topUp = provider.requests.get(1).messages();
+        assertEquals(SoulGroupPromptAssembler.singleVoiceDirective(
+                        List.of("Jake: Mining tonight.", "Sara: Fishing is safer."), "Milo", "Bradley"),
+                topUp.get(topUp.size() - 2).content());
+        assertEquals("Bradley: bots, what next?", topUp.get(topUp.size() - 1).content());
+    }
+
+    @Test
+    void topUpTaggedWithAnotherBotIsDroppedAndRetriedOnce() throws Exception {
+        replies("Jake: Mining tonight.\nSara: Fishing is safer.", "Jake: I said mining.", "Milo: Fishing, then.");
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED,
+                service.submit(threeBotTurn(SoulGroupTypes.SceneKind.PLAYER, "bots, what next?")).get(2, SECONDS));
+
+        assertEquals(List.of("0:Mining tonight.", "1:Fishing is safer.", "2:Fishing, then."),
+                spoken(player.enqueued.get(0)));
+        assertEquals(3, provider.requests.size());
+    }
+
+    @Test
+    void aSecondDroppedTopUpLeavesTheBotSilentWithoutFailingTheScene() throws Exception {
+        replies("Jake: Mining tonight.", "Jake: again", "Milo: wrong bot", "Milo: Fine.", "unused");
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED,
+                service.submit(threeBotTurn(SoulGroupTypes.SceneKind.PLAYER, "bots, what next?")).get(2, SECONDS));
+
+        // Sara: dropped twice (no third try). Milo: first try kept.
+        assertEquals(List.of("0:Mining tonight.", "2:Fine."), spoken(player.enqueued.get(0)));
+        assertEquals(4, provider.requests.size());
+        assertTrue(status.messages.isEmpty());
+    }
+
+    @Test
+    void failedTopUpCallLeavesTheBotSilentAndTheSceneStillPlays() throws Exception {
+        provider.clear();
+        provider.enqueue(CompletableFuture.completedFuture(new SoulTypes.ProviderResult(
+                true, "Jake: Mining tonight.\nSara: Fishing is safer.", null, "test", "test-model",
+                5L, null, null, null)));
+        provider.enqueue(CompletableFuture.completedFuture(new SoulTypes.ProviderResult(
+                false, "", SoulTypes.FailureCode.TIMEOUT, "test", "test-model", 5L, null, null, null)));
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED,
+                service.submit(threeBotTurn(SoulGroupTypes.SceneKind.PLAYER, "bots, what next?")).get(2, SECONDS));
+
+        assertEquals(List.of("0:Mining tonight.", "1:Fishing is safer."), spoken(player.enqueued.get(0)));
+        assertEquals(2, provider.requests.size(), "a failed call is not retried");
+        assertTrue(status.messages.isEmpty());
+    }
+
+    @Test
+    void ambientAndFullyAnsweredScenesMakeNoTopUpCall() throws Exception {
+        replies("Jake: Quiet out here.");
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED,
+                service.submit(threeBotTurn(SoulGroupTypes.SceneKind.BANTER, "seed")).get(2, SECONDS));
+        assertEquals(1, provider.requests.size());
+        assertEquals(List.of("0:Quiet out here."), spoken(player.enqueued.get(0)));
+
+        replies("Jake: Mining tonight.\nSara: Fishing is safer.");
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED, service.submit(turn).get(2, SECONDS));
+        assertEquals(2, provider.requests.size(), "every bot spoke: no top-up");
+    }
+
     // === Fakes ===
 
     @Test

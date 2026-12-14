@@ -293,6 +293,60 @@ public final class SoulGroupResponseValidator {
     }
 
     /**
+     * 1.1.310 (#113, #67): the one line a single-voice top-up reply may add for
+     * {@code sceneRoster.get(targetIndex)}, or empty. Takes the first non-blank line only. A
+     * leading speaker tag is checked against the FULL scene roster before anything else: the
+     * target's own tag is stripped; another roster member's tag, or the owner's, drops the reply
+     * (drop, never repair: the solo-roster leniency of {@link #parse} would otherwise hand that
+     * line to the target). Anything else is kept whole and goes through {@link #parse} as
+     * "Target: text" with a roster of one and a one-line cap, so every existing cleaning rule
+     * (stage directions, quotes, length cap, side-channel sentinel) still applies.
+     */
+    static java.util.Optional<String> singleVoiceLine(String raw, List<String> sceneRoster, int targetIndex,
+                                                      String ownerDisplayName) {
+        if (raw == null || sceneRoster == null || targetIndex < 0 || targetIndex >= sceneRoster.size()) {
+            return java.util.Optional.empty();
+        }
+        String first = "";
+        for (String candidate : raw.replace("\r", "").split("\n")) {
+            if (!candidate.isBlank()) {
+                first = candidate.strip();
+                break;
+            }
+        }
+        if (first.isEmpty()) {
+            return java.util.Optional.empty();
+        }
+        String body = first;
+        int colon = first.indexOf(':');
+        String tag = colon > 0 && colon <= MAX_SPEAKER_TAG_CHARS ? normalize(first.substring(0, colon)) : "";
+        if (!tag.isEmpty()) {
+            int idx = -1;
+            for (int i = 0; i < sceneRoster.size(); i++) {
+                if (normalize(sceneRoster.get(i)).equals(tag)) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (idx == targetIndex) {
+                body = first.substring(colon + 1).strip();
+            } else if (idx >= 0 || isOwnerTag(tag, normalize(ownerDisplayName))) {
+                return java.util.Optional.empty();
+            }
+        }
+        // Behind the "Target: " prefix parse would no longer see a side-channel sentinel.
+        if (body.isEmpty() || sideChannelTail(cleanLine(body).replaceFirst("^[\"'“”‘’«]+", "")).isPresent()) {
+            return java.util.Optional.empty();
+        }
+        String target = sceneRoster.get(targetIndex);
+        SceneParse parse = new SoulGroupResponseValidator().parse(target + ": " + body, List.of(target), 1,
+                ownerDisplayName, false);
+        return parse.accepted() && !parse.lines().isEmpty()
+                ? java.util.Optional.of(parse.lines().get(0).text())
+                : java.util.Optional.empty();
+    }
+
+    /**
      * Strips one or more MATCHED wrapping quote pairs — {@code "…"}, {@code “…”}, {@code '…'},
      * {@code ‘…’}, {@code «…»} — from a line (1.1.223: the model quoted its dialogue, the quotes
      * were spoken, and replayed in party history so the next scene quoted too). Never strips a

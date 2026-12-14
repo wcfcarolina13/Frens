@@ -597,4 +597,49 @@ class SoulGroupResponseValidatorTest {
         assertEquals("Well, fine. Let's go.", parse.lines().get(0).text());
         assertEquals("Sure.", parse.lines().get(1).text());
     }
+
+    // === 1.1.310 (#113, #67): single-voice top-up replies ===
+
+    private static final List<String> SCENE = List.of("Bob", "Jake", "Okie");
+
+    @Test
+    void singleVoiceLineStripsTheTargetsOwnTag() {
+        assertEquals(java.util.Optional.of("Let's dig in."),
+                SoulGroupResponseValidator.singleVoiceLine("Okie: Let's dig in.", SCENE, 2, "Roti"));
+    }
+
+    @Test
+    void singleVoiceLineDropsAReplyTaggedWithAnotherRosterBot() {
+        assertEquals(java.util.Optional.empty(),
+                SoulGroupResponseValidator.singleVoiceLine("Bob: I'd rather fish.", SCENE, 2, "Roti"));
+        assertEquals(java.util.Optional.empty(),
+                SoulGroupResponseValidator.singleVoiceLine("**Jake:** Torches first.", SCENE, 2, "Roti"));
+    }
+
+    @Test
+    void singleVoiceLineDropsAReplyWrittenForTheOwner() {
+        assertEquals(java.util.Optional.empty(),
+                SoulGroupResponseValidator.singleVoiceLine("Roti: Sounds good.", SCENE, 2, "RotiWokeman"));
+    }
+
+    @Test
+    void singleVoiceLineKeepsAnUntaggedReplyAndOnlyItsFirstLine() {
+        assertEquals(java.util.Optional.of("Mining sounds fun."),
+                SoulGroupResponseValidator.singleVoiceLine("\n  \"Mining sounds fun.\"\nBob: me too", SCENE, 2, "Roti"));
+        // A colon that is not a roster or owner tag is ordinary dialogue.
+        assertEquals(java.util.Optional.of("Look: a cave."),
+                SoulGroupResponseValidator.singleVoiceLine("Look: a cave.", SCENE, 2, "Roti"));
+    }
+
+    @Test
+    void singleVoiceLineIsEmptyForBlankOrStageDirectionOnlyReplies() {
+        assertEquals(java.util.Optional.empty(), SoulGroupResponseValidator.singleVoiceLine("", SCENE, 0, "Roti"));
+        assertEquals(java.util.Optional.empty(), SoulGroupResponseValidator.singleVoiceLine(" \n\n ", SCENE, 0, "Roti"));
+        assertEquals(java.util.Optional.empty(), SoulGroupResponseValidator.singleVoiceLine(null, SCENE, 0, "Roti"));
+        assertEquals(java.util.Optional.empty(), SoulGroupResponseValidator.singleVoiceLine("Bob:", SCENE, 0, "Roti"));
+        assertEquals(java.util.Optional.empty(),
+                SoulGroupResponseValidator.singleVoiceLine("(shrugs)", SCENE, 0, "Roti"));
+        assertEquals(java.util.Optional.empty(),
+                SoulGroupResponseValidator.singleVoiceLine("##FRENS {}", SCENE, 0, "Roti"));
+    }
 }
