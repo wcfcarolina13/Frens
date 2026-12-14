@@ -44,9 +44,11 @@ final class SoulSceneDiff {
                 .filter(n -> !n.isEmpty()).orElse(playerName == null ? "the player" : playerName);
 
         // First sightings — checked against the registry BEFORE this scene's keys are added.
+        // #170: keyed and phrased on the bare type, so "cow x4" after "cow x2" is not a new sighting.
         for (String animal : situation.nearbyAnimals()) {
-            if (seen.add("animal:" + animal.toLowerCase(Locale.ROOT))) {
-                out.add(change("animals", "the first " + animal + " any of you have seen"));
+            if (seen.add(SoulSeenKeys.animalKey(animal))) {
+                out.add(change("animals", "the first " + SoulSeenKeys.bareAnimalName(animal)
+                        + " any of you have seen"));
             }
         }
         for (String facility : situation.facilities()) {

@@ -59,6 +59,45 @@ class SoulSceneDiffTest {
     }
 
     @Test
+    void aGrowingHerdIsNotANewFirstSighting() {
+        Set<String> seen = new HashSet<>();
+        SoulTypes.GroundingSnapshot two = grounding("clear", "day", "plains", 20f, 18, "",
+                List.of("cow x2"), List.of(), Optional.empty(), null);
+        List<SoulBanterSeed.Anchor> first = SoulSceneDiff.diff(null, two, seen, "Bradley");
+        assertEquals("the first cow any of you have seen", first.get(0).phrase());
+        assertEquals(Set.of("animal:cow", "biome:plains"), seen);
+
+        SoulTypes.GroundingSnapshot four = grounding("clear", "day", "plains", 20f, 18, "",
+                List.of("cow x4", "wolf"), List.of(), Optional.empty(), null);
+        List<SoulBanterSeed.Anchor> next = SoulSceneDiff.diff(two, four, seen, "Bradley");
+        assertEquals(List.of("the first wolf any of you have seen"),
+                next.stream().map(SoulBanterSeed.Anchor::phrase).toList());
+    }
+
+    @Test
+    void legacyHerdCountKeysLoadAsTheBareType() {
+        SoulTypes.SoulMind mind = SoulMindOps.withSeen(SoulTypes.SoulMind.empty(),
+                new java.util.LinkedHashSet<>(List.of("animal:sheep x2", "animal:cow x2", "animal:cow",
+                        "facility:chest", "biome:plains")));
+        assertEquals(List.of("animal:sheep", "animal:cow", "facility:chest", "biome:plains"),
+                List.copyOf(mind.seen()));
+        Set<String> seen = new HashSet<>(mind.seen());
+        SoulTypes.GroundingSnapshot herd = grounding("clear", "day", "plains", 20f, 18, "",
+                List.of("cow x4"), List.of(), Optional.empty(), null);
+        assertTrue(SoulSceneDiff.diff(null, herd, seen, "Bradley").isEmpty());
+    }
+
+    @Test
+    void seenKeysStripOnlyATrailingHerdCount() {
+        assertEquals("cow", SoulSeenKeys.bareAnimalName("cow x12"));
+        assertEquals("fox", SoulSeenKeys.bareAnimalName(" fox "));
+        assertEquals("xavier", SoulSeenKeys.bareAnimalName("xavier"));
+        assertEquals("animal:cow", SoulSeenKeys.animalKey("Cow x3"));
+        assertEquals("facility:chest x2", SoulSeenKeys.normalise("facility:chest x2"));
+        assertEquals("animal:cow", SoulSeenKeys.normalise("animal:cow x2"));
+    }
+
+    @Test
     void changesBetweenScenesBecomeHighWeightAnchors() {
         Set<String> seen = new HashSet<>();
         SoulTypes.GroundingSnapshot before = grounding("rain", "dusk", "taiga", 20f, 18, "iron axe",

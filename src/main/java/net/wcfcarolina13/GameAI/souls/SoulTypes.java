@@ -449,7 +449,8 @@ public final class SoulTypes {
             playerStance = playerStance == null ? Stance.BASELINE : playerStance;
             threads = threads == null ? List.of() : List.copyOf(threads);
             memories = memories == null ? List.of() : List.copyOf(memories);
-            seen = seen == null ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(seen));
+            // #170: legacy herd-count animal keys ("animal:cow x2") collapse to the bare type on load.
+            seen = seen == null ? Set.of() : Collections.unmodifiableSet(SoulSeenKeys.normaliseAll(seen));
             playerMemories = playerMemories == null ? List.of() : List.copyOf(playerMemories);
             archivedPlayerMemories = archivedPlayerMemories == null ? List.of() : List.copyOf(archivedPlayerMemories);
             digestCursors = digestCursors == null ? Map.of() : Map.copyOf(digestCursors);
