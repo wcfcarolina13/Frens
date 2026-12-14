@@ -277,23 +277,20 @@ final class FortifyLayoutHelper {
     int pickNearestRemainingEdge(ServerPlayerEntity bot, FortificationLayout layout,
                                  Set<Integer> visited) {
         int totalEdges = layout.edges().size();
-        BlockPos botPos = bot.getBlockPos();
-        int nearest = -1;
-        double nearestDistSq = Double.MAX_VALUE;
+        int[] startX = new int[totalEdges];
+        int[] startZ = new int[totalEdges];
+        int[] endX = new int[totalEdges];
+        int[] endZ = new int[totalEdges];
         for (int i = 0; i < totalEdges; i++) {
-            if (visited.contains(i)) continue;
             WallEdge edge = layout.edges().get(i);
-            double midX = (edge.start().x() + edge.end().x()) / 2.0;
-            double midZ = (edge.start().z() + edge.end().z()) / 2.0;
-            double dx = botPos.getX() - midX;
-            double dz = botPos.getZ() - midZ;
-            double distSq = dx * dx + dz * dz;
-            if (distSq < nearestDistSq) {
-                nearestDistSq = distSq;
-                nearest = i;
-            }
+            startX[i] = edge.start().x();
+            startZ[i] = edge.start().z();
+            endX[i] = edge.end().x();
+            endZ[i] = edge.end().z();
         }
-        return nearest;
+        BlockPos botPos = bot.getBlockPos();
+        return FortifyEdgePickPolicy.pickNearest(botPos.getX(), botPos.getZ(),
+                startX, startZ, endX, endZ, visited);
     }
 
     /**

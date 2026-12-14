@@ -2098,7 +2098,8 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
             }
 
             if (edgePlaceBlocks.isEmpty()) {
-                completedEdges.add(ei);
+                // Must also mark it visited, or the picker returns this edge forever (#49).
+                FortifyEdgePickPolicy.markEmptyEdge(completedEdges, edgesVisited, ei);
                 continue;
             }
 
