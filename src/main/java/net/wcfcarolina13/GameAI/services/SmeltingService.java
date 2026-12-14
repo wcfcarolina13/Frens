@@ -709,18 +709,41 @@ public final class SmeltingService {
 
                 ItemStack output = furnace.getStack(2);
                 if (!output.isEmpty()) {
-                    ItemStack remaining = evacuateOutput(liveBot, source, output.copy(), STATION_REACH_SQ);
-                    debitPendingFood(liveBot, liveWorld, furnacePos, output.getItem(),
-                            remaining == null ? 0 : output.getCount() - remaining.getCount());
-                    if (remaining != null && remaining.isEmpty()) {
-                        furnace.setStack(2, ItemStack.EMPTY);
-                        ChatUtils.sendSystemMessage(source, "Cleared furnace output.");
-                    } else if (remaining != null && remaining.getCount() < output.getCount()) {
-                        furnace.setStack(2, remaining);
-                        ChatUtils.sendSystemMessage(source, "Cleared some furnace output.");
-                    } else {
-                        ChatUtils.sendSystemMessage(source, "Inventory full. Clear furnace output first.");
-                        return;
+                    // Food in the output may be the player's: take only what the pending-batch
+                    // ledger says this bot is owed here and leave the rest (#163).
+                    boolean outputFood = output.getComponents().get(net.minecraft.component.DataComponentTypes.FOOD) != null;
+                    int owedHere = outputFood
+                            ? PendingCookLedger.owed(liveBot.getUuid(), dimensionId(liveWorld), furnacePos.asLong(), itemId(output.getItem()))
+                            : 0;
+                    int outputCount = output.getCount();
+                    int want = FurnaceOutputOwnershipPolicy.preloadTake(outputFood, outputCount, owedHere);
+                    if (want > 0) {
+                        ItemStack remaining = evacuateOutput(liveBot, source, output.copyWithCount(want), STATION_REACH_SQ);
+                        int taken = remaining == null ? 0 : want - remaining.getCount();
+                        debitPendingFood(liveBot, liveWorld, furnacePos, output.getItem(), taken);
+                        if (taken <= 0) {
+                            ChatUtils.sendSystemMessage(source, "Inventory full. Clear furnace output first.");
+                            return;
+                        }
+                        int left = outputCount - taken;
+                        furnace.setStack(2, left <= 0 ? ItemStack.EMPTY : output.copyWithCount(left));
+                        ChatUtils.sendSystemMessage(source, left <= 0 ? "Cleared furnace output." : "Cleared some furnace output.");
+                    }
+                    int foreignLeft = outputCount - want;
+                    if (foreignLeft > 0) {
+                        Item batchRaw = !inputWillBeReplaced(furnace.getStack(0), itemFilter, cookables)
+                                ? furnace.getStack(0).getItem() : pickDesiredCookable(cookables);
+                        ItemStack batchCooked = cookedResultFor(liveWorld, furnacePos, batchRaw);
+                        boolean sameItem = batchCooked != null && ItemStack.areItemsAndComponentsEqual(batchCooked, output);
+                        LOGGER.info("Food cook: {} left {} {} in the furnace output at {}, not its own (owed {}), batch stacks onto it: {}",
+                                liveBot.getName().getString(), foreignLeft, output.getItem().getName().getString(),
+                                furnacePos.toShortString(), owedHere, sameItem);
+                        if (FurnaceOutputOwnershipPolicy.foreignOutputBlocksBatch(foreignLeft, sameItem)) {
+                            ChatUtils.sendSystemMessage(source, "The furnace output holds " + foreignLeft + " "
+                                    + output.getItem().getName().getString()
+                                    + " that isn't mine, so I left it. Take it out first, or point me at another furnace.");
+                            return;
+                        }
                     }
                 }
 
@@ -1099,19 +1122,44 @@ public final class SmeltingService {
         if (bot == null || world == null || pos == null || raw == null || count <= 0) {
             return;
         }
-        var cookType = recipeTypeFor(world.getBlockState(pos));
-        var recipe = cookType == null ? null : findMatchingCookingRecipe(new ItemStack(raw), world, cookType);
-        if (recipe == null) {
-            return;
-        }
-        ItemStack cooked = recipe.value().craft(new SingleStackRecipeInput(new ItemStack(raw)), world.getRegistryManager());
-        if (cooked.isEmpty() || cooked.getComponents().get(net.minecraft.component.DataComponentTypes.FOOD) == null) {
+        ItemStack cooked = cookedResultFor(world, pos, raw);
+        if (cooked == null || cooked.getComponents().get(net.minecraft.component.DataComponentTypes.FOOD) == null) {
             return;
         }
         int owed = PendingCookLedger.record(bot.getUuid(), dimensionId(world), pos.asLong(), itemId(raw),
                 itemId(cooked.getItem()), count, world.getServer().getTicks());
         LOGGER.info("Auto-cook: pending batch recorded for {}: {} {} at {} ({} owed)",
                 bot.getName().getString(), count, cooked.getName().getString(), pos.toShortString(), owed);
+    }
+
+    /** What {@code raw} cooks into at the station at {@code pos}, or null when it doesn't cook there. */
+    private static ItemStack cookedResultFor(ServerWorld world, BlockPos pos, Item raw) {
+        if (world == null || pos == null || raw == null) {
+            return null;
+        }
+        var cookType = recipeTypeFor(world.getBlockState(pos));
+        var recipe = cookType == null ? null : findMatchingCookingRecipe(new ItemStack(raw), world, cookType);
+        if (recipe == null) {
+            return null;
+        }
+        ItemStack cooked = recipe.value().craft(new SingleStackRecipeInput(new ItemStack(raw)), world.getRegistryManager());
+        return cooked.isEmpty() ? null : cooked;
+    }
+
+    /**
+     * Whether the input slot's item will be cleared out before loading (same test as the load path
+     * below the output sweep): empty, or not the filtered item and not the first cookable.
+     */
+    private static boolean inputWillBeReplaced(ItemStack input, String itemFilter, Map<Item, List<ItemStack>> cookables) {
+        if (input.isEmpty()) {
+            return true;
+        }
+        boolean autoCook = itemFilter == null || itemFilter.isBlank();
+        if (autoCook || matchesFilter(input, itemFilter)) {
+            return false;
+        }
+        Item desired = pickDesiredCookable(cookables);
+        return desired == null || !input.isOf(desired);
     }
 
     /** Server thread. The bot took {@code taken} of {@code item} from this furnace's output by another path. */
