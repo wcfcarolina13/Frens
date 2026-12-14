@@ -626,9 +626,11 @@ class SoulGroupResponseValidatorTest {
     void singleVoiceLineKeepsAnUntaggedReplyAndOnlyItsFirstLine() {
         assertEquals(java.util.Optional.of("Mining sounds fun."),
                 SoulGroupResponseValidator.singleVoiceLine("\n  \"Mining sounds fun.\"\nBob: me too", SCENE, 2, "Roti"));
-        // A colon that is not a roster or owner tag is ordinary dialogue.
-        assertEquals(java.util.Optional.of("Look: a cave."),
-                SoulGroupResponseValidator.singleVoiceLine("Look: a cave.", SCENE, 2, "Roti"));
+        // A colon after a multi-word or lowercase prefix is ordinary dialogue.
+        assertEquals(java.util.Optional.of("Here's the thing: it's dark."),
+                SoulGroupResponseValidator.singleVoiceLine("Here's the thing: it's dark.", SCENE, 2, "Roti"));
+        assertEquals(java.util.Optional.of("well: maybe."),
+                SoulGroupResponseValidator.singleVoiceLine("well: maybe.", SCENE, 2, "Roti"));
     }
 
     @Test
@@ -654,10 +656,17 @@ class SoulGroupResponseValidatorTest {
     }
 
     @Test
-    void singleVoiceLineKeepsANonRosterNameTagAsDialogue() {
-        // Pinned, not endorsed: a tag that is no roster, owner or meta name cannot be told from
-        // dialogue ("Look: a cave."), so an absent bot's tag stays in the text (open ruling).
-        assertEquals(java.util.Optional.of("Baddy: Count me in."),
+    void singleVoiceLineDropsAReplyTaggedWithANameOutsideTheScene() {
+        // An absent bot's line is never put in the target's mouth. Accepted cost: a one-word
+        // capitalised lead-in such as "Look: a cave." is dropped too (the caller retries once).
+        assertEquals(java.util.Optional.empty(),
                 SoulGroupResponseValidator.singleVoiceLine("Baddy: Count me in.", SCENE, 2, "Roti"));
+        assertEquals(java.util.Optional.empty(),
+                SoulGroupResponseValidator.singleVoiceLine("**Baddy:** hi", SCENE, 2, "Roti"));
+        assertEquals(java.util.Optional.empty(),
+                SoulGroupResponseValidator.singleVoiceLine("Look: a cave.", SCENE, 2, "Roti"));
+        // The target's own tag is still stripped and the line kept.
+        assertEquals(java.util.Optional.of("hi"),
+                SoulGroupResponseValidator.singleVoiceLine("Okie: hi", SCENE, 2, "Roti"));
     }
 }

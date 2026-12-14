@@ -31,6 +31,8 @@ public final class SoulGroupResponseValidator {
     private static final int MIN_TRUNCATION_SENTENCE_CHARS = 80;
 
     private static final Pattern SECTION_SIGN_CODE = Pattern.compile("§.");
+    /** One capitalised word, optionally wrapped in markdown emphasis: how a speaker tag looks. */
+    private static final Pattern NAME_SHAPED_TAG = Pattern.compile("^\\*{0,2}[A-Z][A-Za-z0-9_]*\\*{0,2}$");
 
     /**
      * Sentinel opening the optional structured side channel (ontology Phase 3c). A line whose
@@ -297,7 +299,8 @@ public final class SoulGroupResponseValidator {
      * {@code sceneRoster.get(targetIndex)}, or empty. Takes the first non-blank line only. A
      * leading speaker tag is checked against the FULL scene roster before anything else: the
      * target's own tag is stripped; another roster member's tag, the owner's, a scaffolding tag
-     * ("Narrator:") or a line ending in a colon (a preamble) drops the reply
+     * ("Narrator:"), any other one-word capitalised name tag ("Baddy:", absent from the scene) or a
+     * line ending in a colon (a preamble) drops the reply
      * (drop, never repair: the solo-roster leniency of {@link #parse} would otherwise hand that
      * line to the target). Anything else is kept whole and goes through {@link #parse} as
      * "Target: text" with a roster of one and a one-line cap, so every existing cleaning rule
@@ -332,7 +335,10 @@ public final class SoulGroupResponseValidator {
             }
             if (idx == targetIndex) {
                 body = first.substring(colon + 1).strip();
-            } else if (idx >= 0 || META_TAGS.contains(tag) || isOwnerTag(tag, normalize(ownerDisplayName))) {
+            } else if (idx >= 0 || META_TAGS.contains(tag) || isOwnerTag(tag, normalize(ownerDisplayName))
+                    || NAME_SHAPED_TAG.matcher(first.substring(0, colon).strip()).matches()) {
+                // A one-word capitalised tag ("Baddy:", "**Baddy:**") is another speaker's line, even
+                // one absent from the scene; never voice it as the target's. Costs "Look: a cave."
                 return java.util.Optional.empty();
             }
         }
