@@ -41,23 +41,6 @@ public final class DropGuardExemptionPolicy {
     }
 
     /**
-     * Guard and patrol: a cell ahead whose stand level is {@link #GUARD_MIN_DEPTH} or more below the
-     * ground being guarded ({@code referenceY}, the guard point's Y) is a drop the bot does not take
-     * unless its target is down there. Depth is measured from that reference, not from the bot's
-     * current level: the pit a guard climbed out of is reached by its own hand-dug stair, three
-     * 1-block steps (120, 119, 118, 117 in the sandbox scan 2026-11-08), so no single step is ever
-     * 2 deep from where the bot stands. With the reference, the first tread (1 below) is fine and the
-     * second (2 below) is refused, on the ground and in the air alike. {@code currentLevel}: the
-     * level the bot stands at (or would land at) in its own column.
-     */
-    /**
-     * PATROL's reference level ("from where it stands"). On the ground the feet are the level the
-     * bot stands at. Scanning its own column read the hole's floor instead when the bot's centre
-     * hung over a pit lip, held up by the edge block: the pit then looked level, nothing was
-     * refused, and the sidestep dragged the bot in (1.1.311 sandbox). In the air the column scan
-     * gives the level it would land at, as before.
-     */
-    /**
      * The ground drop guard used to stand aside while the bot used an item. Guard and patrol keep
      * it (1.1.311): a guarding bot ate rotten flesh while walking back to its post and the walk
      * went on without the hole check, into the pit beside it (sandbox, one fall in six runs).
@@ -67,10 +50,27 @@ public final class DropGuardExemptionPolicy {
         return usingItem && !stayOutOfHoles;
     }
 
+    /**
+     * PATROL's reference level ("from where it stands"). On the ground the feet are the level the
+     * bot stands at. Scanning its own column read the hole's floor instead when the bot's centre
+     * hung over a pit lip, held up by the edge block: the pit then looked level, nothing was
+     * refused, and the sidestep dragged the bot in (1.1.311 sandbox). In the air the column scan
+     * gives the level it would land at, as before.
+     */
     public static int patrolReferenceY(boolean onGround, int feetBlockY, int scannedStandLevel) {
         return onGround ? feetBlockY : scannedStandLevel;
     }
 
+    /**
+     * Guard and patrol: a cell ahead whose stand level is {@link #GUARD_MIN_DEPTH} or more below the
+     * ground being guarded ({@code referenceY}, the guard point's Y) is a drop the bot does not take
+     * unless its target is down there. Depth is measured from that reference, not from the bot's
+     * current level: the pit a guard climbed out of is reached by its own hand-dug stair, three
+     * 1-block steps (120, 119, 118, 117 in the sandbox scan 2026-11-08), so no single step is ever
+     * 2 deep from where the bot stands. With the reference, the first tread (1 below) is fine and the
+     * second (2 below) is refused, on the ground and in the air alike. {@code currentLevel}: the
+     * level the bot stands at (or would land at) in its own column.
+     */
     public static boolean refusesStep(int standLevelAhead, int currentLevel, int referenceY, boolean targetDownThere) {
         // Only a step down is refused: a guard already below the reference (it followed a target
         // down, or was knocked into a dip) still walks level or climbs back.

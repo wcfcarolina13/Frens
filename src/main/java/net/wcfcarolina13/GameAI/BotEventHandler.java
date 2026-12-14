@@ -4394,7 +4394,6 @@ public class BotEventHandler {
         FollowMovementService.moveToward(bot, target, stopDistance, sprint, () -> lowerShieldTracking(bot), stayOutOfHoles);
     }
 
-    /** Guard and patrol walking back to their point: a hole in front is stepped around (DropGuardExemptionPolicy). */
     /**
      * The cell the guard and patrol stuck check judges "at the surface" from (1.1.311, pit fall
      * lane). A bot on the lip of a pit can stand with its centre over the hole, held up by the
@@ -4412,6 +4411,7 @@ public class BotEventHandler {
         return new BlockPos(support.getX(), feet.getY(), support.getZ());
     }
 
+    /** Guard and patrol walking back to their point: a hole in front is stepped around (DropGuardExemptionPolicy). */
     private static void moveTowardStayingOutOfHoles(ServerPlayerEntity bot, Vec3d target, double stopDistance) {
         FollowMovementService.moveToward(bot, target, stopDistance, false, () -> lowerShieldTracking(bot), true);
     }
@@ -7777,6 +7777,9 @@ public class BotEventHandler {
         return BotThreatService.findHostilesAround(player, radius);
     }
 
+    /** Patrol points rejected in a row for lying in a hole (reset by any accepted point). */
+    private static final Map<UUID, Integer> PATROL_HOLE_MISSES = new ConcurrentHashMap<>();
+
     /**
      * A patrol point on the ground: randomPointWithin keeps the centre's Y, so on a slope a point
      * downhill hung in the air and the drop rules misjudged it. Takes the standable level nearest the
@@ -7786,9 +7789,6 @@ public class BotEventHandler {
      * 3-deep pit beside its centre and walked in on purpose. {@code null} when the point is in a
      * hole ({@link net.wcfcarolina13.GameAI.services.PatrolPointPolicy}); the caller picks again.
      */
-    /** Patrol points rejected in a row for lying in a hole (reset by any accepted point). */
-    private static final Map<UUID, Integer> PATROL_HOLE_MISSES = new ConcurrentHashMap<>();
-
     private static Vec3d groundedNear(ServerPlayerEntity bot, Vec3d point, Vec3d center) {
         if (!(bot.getEntityWorld() instanceof ServerWorld world) || point == null) {
             return point;
