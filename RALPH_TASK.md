@@ -1205,6 +1205,25 @@ or been dropped (the 1.1.202 field session became the 1.1.308 one, consolidation
       filtered out still get hit when it attacks the bot?
 - [ ] Close GitHub issue #128 (all six items shipped by 1.1.308).
 
+### Unscheduled ideas (Bradley 2026-12-14, not in a build yet)
+- [ ] **Guide search chatbot.** When the Guide search box finds nothing useful, offer an "Ask" action that
+      answers from Guide text with links to the cards it used. Reuse the `GuideQuestionMatcher` /
+      `GuideChatAnswer` grounding. The AI answer needs AI chat on; without it, fall back to the best
+      matches. It never starts actions.
+- [ ] **Listening key ("whoever is listening").** A key binding so a player can talk to frens without
+      naming one, with a setting for Hold (press to talk) or Toggle (sticky). While it is on, an
+      unaddressed chat line is routed as if addressed: to the bot the player is looking at, else the bot
+      following them, else the nearest bot in range. A HUD marker shows that it is on and who will hear.
+      It works with any dictation tool that types into chat, so the mod needs no speech-to-text. Reuses
+      the routing for "Bots, ..." and the DM follow-up window.
+- [ ] **First-time how-to tip.** The first time a player plays with Frens (stored per player per world,
+      so it survives restarts and shows once), a fren mentions in chat, at a natural moment, that you can
+      ask it how to use the mod ("Jake, how do I fast travel?") and that "Bots, ..." asks everyone
+      (mention the listening key too once it exists). After the first greeting or the first command the
+      player gives, never mid-combat or while another bot is speaking, at most once, from one bot. Hook
+      point is likely `GreetingPolicy` and the first-sighting path. Works with AI chat off (Guide answers
+      need no AI). Text only, no new voice clip.
+
 ### Found by the 1.1.308 sandbox pass (2026-12-13)
 Evidence is in the field checklist row named in brackets. Not fixed in this pass.
 - [x] **P1 (S)** ✅ 1.1.309 `ead8e0b4`: Fortify resume spins a worker at full CPU for up to 30 minutes when an edge has no
