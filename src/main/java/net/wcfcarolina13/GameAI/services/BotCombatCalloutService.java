@@ -541,7 +541,17 @@ public final class BotCombatCalloutService {
         }
 
         if (line != null) {
-            sayWithSound(bot, line.text, line.sound);
+            // 1.1.309 (#58): one post-combat line per audience. When a fight ends for several
+            // companions at once, the first to speak closes the owner's speech floor and the
+            // rest stay quiet (IN_COMBAT is already cleared above, so they do not retry).
+            UUID audience = resolveAudience(bot);
+            if (!PostCombatCalloutGate.maySpeak(audience)) {
+                LOGGER.debug("[combat-callout] {} post-combat line dropped: floor closed, remainingMs={}",
+                        bot.getName().getString(),
+                        net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorService.remainingMs(audience));
+            } else if (sayWithSound(bot, line.text, line.sound)) {
+                PostCombatCalloutGate.noteSpoken(audience);
+            }
         }
         LOGGER.debug("Bot {} combat ended", bot.getName().getString());
     }
@@ -695,12 +705,22 @@ public final class BotCombatCalloutService {
         return true;
     }
     
-    private static void sayWithSound(ServerPlayerEntity bot, String line, SoundEvent sound) {
+    /** The player a bot's post-combat line is aimed at (its controller), or null. Server thread. */
+    private static UUID resolveAudience(ServerPlayerEntity bot) {
+        if (bot == null || !(bot.getEntityWorld() instanceof net.minecraft.server.world.ServerWorld world)) {
+            return null;
+        }
+        ServerPlayerEntity controller = CompanionCommunicationPolicy.resolveController(world.getServer(), bot);
+        return controller == null ? null : controller.getUuid();
+    }
+
+    /** @return false when the line was throttled and nothing was said. */
+    private static boolean sayWithSound(ServerPlayerEntity bot, String line, SoundEvent sound) {
         BotDialoguePlayer.PlayResult res = BotDialoguePlayer.playSoundForBotDetailed(bot, sound, VoiceLineCategory.COMBAT_ALERTS);
 
         // If the line was throttled, do nothing (avoid falling back to chat spam).
         if (res == BotDialoguePlayer.PlayResult.THROTTLED) {
-            return;
+            return false;
         }
 
         // Show overhead text for all combat callouts (whether audio played or fell back to chat).
@@ -716,6 +736,7 @@ public final class BotCombatCalloutService {
                     true
             );
         }
+        return true;
     }
 
     private static void tryPlayHurtGrunt(ServerPlayerEntity bot, UUID botId, long now, float amount) {
