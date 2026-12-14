@@ -20,9 +20,10 @@ Quick reference for the most-used controls.
 - Fetch your drops after dying -&gt; Retrieve Drops in the bot menu -&gt; bot retrieve &lt;bot&gt; me
 - Resume -&gt; (bind key.frens.resume) -&gt; bot resume &lt;bot&gt;
 - Open Spells -&gt; [ -&gt; opens the Spells tab of your bot inventory in any world (rebind key.frens.open_spells)
+- Listening key -&gt; V -&gt; talk to a fren in chat without saying a name (Hold or Toggle mode in Behavior or /frens listening; rebind key.frens.listening)
 - Recruit Contact -&gt; (optional bind key.frens.recruit_contact) -&gt; opens recruitment contact flow
 - Tip: hold Stop (\) for the 1-0 hotkey overlay menu.
 
 **Command:** `/bot follow toggle <bot> | bot go_to_look | bot stop <bot> | bot resume <bot>`
 
-**Where:** Minecraft Controls: Follow, Go To Look, Open Guide, Stop, Leash, Resume, Open Spells, Recruit Contact
+**Where:** Minecraft Controls: Follow, Go To Look, Open Guide, Stop, Leash, Resume, Open Spells, Listening Key, Recruit Contact

@@ -33,11 +33,32 @@
         "They must be within 32 blocks in the same world. Normally only your owned bots qualify. Operators can also address other owners' bots.",
         "If only one companion qualifies, they receive the message directly. A group conversation does not require every bot to reply.",
         "Voice input works the same way if your dictation sends the words into normal Minecraft chat. Frens does not provide microphone transcription itself.",
-        "When you are the only player online, everyone, guys, y'all and you two work too."
+        "When you are the only player online, everyone, guys, y'all and you two work too.",
+        "You can ask any fren how something in Frens works right in chat (for example: Jake, how do I fast travel?) and they answer from the Guide even with AI chat off. To talk without saying a name, use the Listening Key (V by default)."
       ],
       "command": "Normal chat: Bots, what should we do next? (no slash)",
-      "shortcuts": "Open Guide: {guideKey} | Search: group chat, earshot, or voice",
+      "shortcuts": "Open Guide: {guideKey} | Listening key: V | Search: group chat, listening key, or voice",
       "tags": "talk speaking address all nearby owned companions souls soul party earshot voice microphone dictation everyone guys"
+    },
+    {
+      "id": "basics_listening_key",
+      "category": "Basics",
+      "title": "Listening Key (Talk Without a Name)",
+      "summary": "Press or hold one key to route normal chat to a fren without typing their name.",
+      "answer": "Press V (or hold it in Hold mode) so the Listening marker appears on screen, then type or dictate into chat without saying a name. It routes to the fren you are looking at, else the one following you, else the nearest fren within 32 blocks.",
+      "details": [
+        "Default key is V (key.frens.listening). Rebind it to any keyboard key or mouse button in Minecraft Options -> Controls.",
+        "Two modes: Toggle (default, press once to turn on and again to turn off) and Hold (press-to-talk, active only while the key is held, including while the chat box is open).",
+        "Switch modes in a fren's menu under Admin -> Behavior -> Listening Key Mode, or run /frens listening toggle or /frens listening hold.",
+        "While active, a small HUD marker shows Listening and which fren will hear you.",
+        "Priority order for unaddressed chat: (1) the fren you are looking at, else (2) the fren following you, else (3) the nearest fren within 32 blocks.",
+        "Explicit names (like Jake, ...) and Bots, ... keep working as usual even while listening is active.",
+        "Works with keyboard typing or any dictation tool (such as Wispr) that types into Minecraft chat, and works with or without AI chat enabled (how-to questions still answer from the Guide).",
+        "First-time how-to tip: the first time you play with Frens in a world, one fren mentions in chat (after a greeting or your first command, never mid-combat) that you can ask how anything in Frens works by name, with Bots, ..., or with the listening key."
+      ],
+      "command": "/frens listening toggle | /frens listening hold | /frens listening status",
+      "shortcuts": "Default key: V (key.frens.listening) | Menu: Admin -> Behavior -> Listening Key Mode",
+      "tags": "listening key push to talk ptt hold toggle hud wispr dictation voice chat without name first time tip how to"
     },
     {
       "id": "basics_stop",
@@ -725,10 +746,10 @@
       "summary": "High-level summary of what already exists, what is being polished now, and what optional AI work is planned next.",
       "answer": "The Roadmap card in the Guide lists what works now, what is being polished and what is planned. AI chat is optional, and everything else works without it.",
       "details": [
-        "Available now: per-bot controls, recruitment progression, admin permissions, village Fortify with towers, gatehouse and moat that stay put through drift and expand, followers that take the stairs down tall drops, optional AI companions (Soul Chat), and Learning Mode v1 demonstration capture.",
+        "Available now: per-bot controls, recruitment progression, admin permissions, village Fortify with towers, gatehouse and moat that stay put through drift and expand, followers that take the stairs down tall drops, a listening key (Hold or Toggle) with a HUD target marker to talk without naming a fren, a one-time how-to chat tip, optional AI companions (Soul Chat), and Learning Mode v1 demonstration capture.",
         "Active now: a full field check of the 1.1.308 build in real play, then a fix for bots that fall back into a pit they just climbed out of.",
         "Planned next: fresh Guide and wiki screenshots, plus fixes from the field check.",
-        "Under consideration: a host setting that lets LAN guests command bots, a choice of which mobs a bot attacks, an Ask button for when a Guide search finds nothing, a listening key to talk to frens without naming one, and a first-time tip that you can ask a fren how to use the mod.",
+        "Under consideration: a host setting that lets LAN guests command bots, a choice of which mobs a bot attacks, and an Ask button for when a Guide search finds nothing.",
         "Optional AI work: Soul Chat polish and turning learning captures into safer bot-control improvements.",
         "Voice expansion is still on the list, but current voiced dialogue remains an optional add-on rather than a core requirement."
       ],
@@ -772,12 +793,13 @@
         "Fetch your drops after dying -> Retrieve Drops in the bot menu -> bot retrieve <bot> me",
         "Resume -> (bind key.frens.resume) -> bot resume <bot>",
         "Open Spells -> [ -> opens the Spells tab of your bot inventory in any world (rebind key.frens.open_spells)",
+        "Listening key -> V -> talk to a fren in chat without saying a name (Hold or Toggle mode in Behavior or /frens listening; rebind key.frens.listening)",
         "Recruit Contact -> (optional bind key.frens.recruit_contact) -> opens recruitment contact flow",
         "Tip: hold Stop (\\) for the 1-0 hotkey overlay menu."
       ],
       "command": "bot follow toggle <bot> | bot go_to_look | bot stop <bot> | bot resume <bot>",
-      "shortcuts": "Minecraft Controls: Follow, Go To Look, Open Guide, Stop, Leash, Resume, Open Spells, Recruit Contact",
-      "tags": "shortcut hotkey keybind follow stop goto go to look leash release leads lead retrieve death drops"
+      "shortcuts": "Minecraft Controls: Follow, Go To Look, Open Guide, Stop, Leash, Resume, Open Spells, Listening Key, Recruit Contact",
+      "tags": "shortcut hotkey keybind follow stop goto go to look leash release leads lead retrieve death drops listening key"
     },
     {
       "id": "items_nav_artifacts",

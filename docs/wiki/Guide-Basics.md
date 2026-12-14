@@ -31,10 +31,28 @@ Start chat with Bots or All bots instead of naming each companion.
 - If only one companion qualifies, they receive the message directly. A group conversation does not require every bot to reply.
 - Voice input works the same way if your dictation sends the words into normal Minecraft chat. Frens does not provide microphone transcription itself.
 - When you are the only player online, everyone, guys, y'all and you two work too.
+- You can ask any fren how something in Frens works right in chat (for example: Jake, how do I fast travel?) and they answer from the Guide even with AI chat off. To talk without saying a name, use the Listening Key (V by default).
 
 **Command:** Normal chat: Bots, what should we do next? (no slash)
 
-**Where:** Open Guide: ] | Search: group chat, earshot, or voice
+**Where:** Open Guide: ] | Listening key: V | Search: group chat, listening key, or voice
+
+## Listening Key (Talk Without a Name)
+
+Press or hold one key to route normal chat to a fren without typing their name.
+
+- Default key is V (key.frens.listening). Rebind it to any keyboard key or mouse button in Minecraft Options -&gt; Controls.
+- Two modes: Toggle (default, press once to turn on and again to turn off) and Hold (press-to-talk, active only while the key is held, including while the chat box is open).
+- Switch modes in a fren's menu under Admin -&gt; Behavior -&gt; Listening Key Mode, or run /frens listening toggle or /frens listening hold.
+- While active, a small HUD marker shows Listening and which fren will hear you.
+- Priority order for unaddressed chat: (1) the fren you are looking at, else (2) the fren following you, else (3) the nearest fren within 32 blocks.
+- Explicit names (like Jake, ...) and Bots, ... keep working as usual even while listening is active.
+- Works with keyboard typing or any dictation tool (such as Wispr) that types into Minecraft chat, and works with or without AI chat enabled (how-to questions still answer from the Guide).
+- First-time how-to tip: the first time you play with Frens in a world, one fren mentions in chat (after a greeting or your first command, never mid-combat) that you can ask how anything in Frens works by name, with Bots, ..., or with the listening key.
+
+**Command:** /frens listening toggle | /frens listening hold | /frens listening status
+
+**Where:** Default key: V (key.frens.listening) | Menu: Admin -&gt; Behavior -&gt; Listening Key Mode
 
 ## Stop
 

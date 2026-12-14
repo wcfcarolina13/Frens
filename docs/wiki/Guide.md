@@ -8,6 +8,7 @@ Every card from the Guide screen in game (press ] by default). `<bot>` stands fo
 
 - [Set up AI companions](Guide-Basics.md#set-up-ai-companions): Optional: let companions talk back in their own words. Frens works fully without it.
 - [Talk to Nearby Bots (Group Chat)](Guide-Basics.md#talk-to-nearby-bots-group-chat): Start chat with Bots or All bots instead of naming each companion.
+- [Listening Key (Talk Without a Name)](Guide-Basics.md#listening-key-talk-without-a-name): Press or hold one key to route normal chat to a fren without typing their name.
 - [Stop](Guide-Basics.md#stop): Immediately cancels whatever the bot is doing.
 - [Stand Down](Guide-Basics.md#stand-down): Bot pauses follow + drop-sweep for 60s, then auto-resumes follow.
 - [Resume](Guide-Basics.md#resume): Resumes a paused pending task when available.
