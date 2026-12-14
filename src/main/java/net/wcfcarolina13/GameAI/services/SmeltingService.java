@@ -915,90 +915,6 @@ public final class SmeltingService {
         return nearest != null && botPos.getSquaredDistance(nearest) <= COMMANDER_LOOK_RANGE * COMMANDER_LOOK_RANGE;
     }
 
-    public static boolean hasReadyFoodOutput(ServerPlayerEntity bot, ServerWorld world) {
-        return findReadyFoodFurnace(bot, world) != null;
-    }
-
-    public static boolean startCollectFinishedFood(ServerPlayerEntity bot, ServerCommandSource source) {
-        if (bot == null || source == null) {
-            return false;
-        }
-        if (!(bot.getEntityWorld() instanceof ServerWorld world)) {
-            return false;
-        }
-        // A pending-batch trip is already on its way: one furnace trip at a time.
-        if (PendingCookLedger.tripInFlight(bot.getUuid())) {
-            return false;
-        }
-        BlockPos furnacePos = findReadyFoodFurnace(bot, world);
-        if (furnacePos == null) {
-            return false;
-        }
-        BlockPos approach = chooseApproach(world, furnacePos);
-        if (approach == null) {
-            return false;
-        }
-
-        var server = source.getServer();
-        var worldKey = world.getRegistryKey();
-        UUID botId = bot.getUuid();
-        BlockPos targetPos = furnacePos.toImmutable();
-        BlockPos standPos = approach.toImmutable();
-        boolean allowTeleport = SkillPreferences.teleportDuringSkills(bot);
-
-        CompletableFuture.runAsync(() -> {
-            boolean moveSucceeded = false;
-            try {
-                MovementService.MovementPlan plan = new MovementService.MovementPlan(
-                        MovementService.Mode.DIRECT,
-                        standPos,
-                        standPos,
-                        null,
-                        null,
-                        bot.getHorizontalFacing());
-                MovementService.MovementResult moveRes = MovementService.execute(bot.getCommandSource(), bot, plan, allowTeleport, true);
-                moveSucceeded = moveRes.success() || bot.getBlockPos().getSquaredDistance(standPos) <= STATION_REACH_SQ;
-            } catch (Exception e) {
-                LOGGER.debug("Auto-collect movement failed: {}", e.getMessage());
-            }
-
-            final boolean reached = moveSucceeded;
-            server.execute(() -> {
-                ServerWorld liveWorld = server.getWorld(worldKey);
-                ServerPlayerEntity liveBot = server.getPlayerManager().getPlayer(botId);
-                if (liveWorld == null || liveBot == null || liveBot.isRemoved()) {
-                    return;
-                }
-                var be = liveWorld.getBlockEntity(targetPos);
-                if (!(be instanceof AbstractFurnaceBlockEntity furnace)) {
-                    BotFurnaceRegistryService.removeSharedFurnace(liveBot, liveWorld, targetPos);
-                    return;
-                }
-                BotFurnaceRegistryService.registerFurnace(liveBot, targetPos, liveWorld, "smelt");
-                if (!ensureStationInteractable(liveBot, targetPos, STATION_REACH_SQ)) {
-                    return;
-                }
-                ItemStack output = furnace.getStack(2);
-                if (output.isEmpty() || output.getComponents().get(net.minecraft.component.DataComponentTypes.FOOD) == null) {
-                    return;
-                }
-                ItemStack remaining = evacuateOutput(liveBot, source, output.copy(), STATION_REACH_SQ);
-                debitPendingFood(liveBot, liveWorld, targetPos, output.getItem(),
-                        remaining == null ? 0 : output.getCount() - remaining.getCount());
-                if (remaining == null) {
-                    return;
-                }
-                if (remaining.isEmpty()) {
-                    furnace.setStack(2, ItemStack.EMPTY);
-                } else if (remaining.getCount() < output.getCount()) {
-                    furnace.setStack(2, remaining);
-                }
-                furnace.markDirty();
-            });
-        });
-        return true;
-    }
-
     /**
      * Goes back for food this bot left cooking ({@link PendingCookLedger}): walks to the furnace off
      * the server thread, then on the server thread takes at most what the bot is still owed of the
@@ -1333,40 +1249,6 @@ public final class SmeltingService {
     private static boolean isFurnaceLike(ServerWorld world, BlockPos pos) {
         var state = world.getBlockState(pos);
         return state.isOf(Blocks.FURNACE) || state.isOf(Blocks.BLAST_FURNACE) || state.isOf(Blocks.SMOKER);
-    }
-
-    private static BlockPos findReadyFoodFurnace(ServerPlayerEntity bot, ServerWorld world) {
-        if (bot == null || world == null) {
-            return null;
-        }
-        BlockPos origin = bot.getBlockPos();
-        for (BlockPos pos : BotFurnaceRegistryService.listValidSharedFurnacePositions(bot, world, origin, 64.0D * 64.0D)) {
-            var be = world.getBlockEntity(pos);
-            if (!(be instanceof AbstractFurnaceBlockEntity furnace)) {
-                continue;
-            }
-            ItemStack output = furnace.getStack(2);
-            if (output.isEmpty()) {
-                continue;
-            }
-            if (output.getComponents().get(net.minecraft.component.DataComponentTypes.FOOD) == null) {
-                continue;
-            }
-            return pos.toImmutable();
-        }
-
-        BlockPos nearest = findNearestFurnace(world, origin, 16, 4);
-        if (nearest != null) {
-            var be = world.getBlockEntity(nearest);
-            if (be instanceof AbstractFurnaceBlockEntity furnace) {
-                ItemStack output = furnace.getStack(2);
-                if (!output.isEmpty() && output.getComponents().get(net.minecraft.component.DataComponentTypes.FOOD) != null) {
-                    BotFurnaceRegistryService.registerFurnace(bot, nearest, world, "smelt");
-                    return nearest.toImmutable();
-                }
-            }
-        }
-        return null;
     }
 
     private static BlockPos findNearestFurnace(ServerWorld world, BlockPos origin, int radius, int ySpan) {

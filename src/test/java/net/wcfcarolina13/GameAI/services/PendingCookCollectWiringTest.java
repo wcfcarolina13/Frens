@@ -16,13 +16,12 @@ class PendingCookCollectWiringTest {
     }
 
     @Test
-    void pendingCollectRunsBeforeTheHungryCollectAndTheHungerGate() throws IOException {
+    void pendingCollectRunsBeforeTheHungerGate() throws IOException {
         String src = read("GameAI/services/BotAutoCookingService.java");
         int tick = src.indexOf("public static void onServerTick(");
-        int pending = src.indexOf("tryCollectPendingBatch(server, bot, world, source, nowTick)", tick);
-        int hungry = src.indexOf("shouldCollectReadyFood(hunger,", tick);
+        int pending = src.indexOf("tryCollectPendingBatch(server, bot, world, source, nowTick, hunger)", tick);
         int gate = src.indexOf("if (hunger > COOK_HUNGER_THRESHOLD) {", tick);
-        assertTrue(pending > tick && hungry > pending && gate > hungry, "pending collect sits before the hunger rules");
+        assertTrue(pending > tick && gate > pending, "pending collect sits before the hunger rules");
         int reset = src.indexOf("public static void resetSession()");
         int clear = src.indexOf("PendingCookLedger.clear();", reset);
         assertTrue(reset > 0 && clear > reset && clear < src.indexOf("private BotAutoCookingService()"),
@@ -38,10 +37,26 @@ class PendingCookCollectWiringTest {
         assertTrue(body.contains("recordPendingFood(liveBot, liveWorld, furnacePos, input.getItem(), topped);"), "top-up records");
         assertTrue(body.contains("recordPendingFood(liveBot, liveWorld, furnacePos, raw, count)"), "fresh load records");
         assertTrue(body.contains("debitPendingFood(liveBot, liveWorld, furnacePos, output.getItem(),"), "pre-load sweep debits");
-        int collect = src.indexOf("public static boolean startCollectFinishedFood(");
-        int collectEnd = src.indexOf("public static boolean startCollectPendingFood(", collect);
-        assertTrue(src.substring(collect, collectEnd).contains("debitPendingFood(liveBot, liveWorld, targetPos, output.getItem(),"),
-                "hungry collect debits");
+    }
+
+    /** #161: the hungry collect took any food output nearby, the player's too; it now goes through the ledger. */
+    @Test
+    void hungryCollectTakesOnlyLedgerFoodAndBacksOffAfterAFailedTrip() throws IOException {
+        String smelt = read("GameAI/services/SmeltingService.java");
+        assertTrue(!smelt.contains("startCollectFinishedFood(") && !smelt.contains("findReadyFoodFurnace(")
+                        && !smelt.contains("hasReadyFoodOutput("),
+                "no collect path takes food output the ledger does not name");
+        String src = read("GameAI/services/BotAutoCookingService.java");
+        int tick = src.indexOf("public static void onServerTick(");
+        int tickEnd = src.indexOf("private static boolean startFuelGatherThenCook(", tick);
+        assertTrue(!src.substring(tick, tickEnd).contains("SmeltingService.startCollect"),
+                "the tick starts no collect of its own");
+        int pending = src.indexOf("private static boolean tryCollectPendingBatch(");
+        int backoff = src.indexOf("if (nowTick < NEXT_PENDING_TICK.getOrDefault(id, 0L)) {", pending);
+        int hungry = src.indexOf("pendingDecisionForHunger(waitOrNot, hunger, view.outputCooked())", pending);
+        int trip = src.indexOf("SmeltingService.startCollectPendingFood(", pending);
+        assertTrue(backoff > pending && hungry > backoff && trip > hungry,
+                "the hungry take sits after the retry back-off and goes through the pending trip");
     }
 
     @Test
@@ -56,15 +71,10 @@ class PendingCookCollectWiringTest {
     }
 
     @Test
-    void stopClearsTheLedgerAndTheHungryCollectWaitsForAPendingTrip() throws IOException {
+    void stopClearsTheLedger() throws IOException {
         String reg = read("Commands/modCommandRegistry.java");
         int stop = reg.indexOf("private static int executeStop(");
         int stopEnd = reg.indexOf("static int executeSkillTargets(", stop);
         assertTrue(reg.substring(stop, stopEnd).contains("PendingCookLedger.clearBot(bot.getUuid());"), "/bot stop clears");
-        String smelt = read("GameAI/services/SmeltingService.java");
-        int collect = smelt.indexOf("public static boolean startCollectFinishedFood(");
-        int find = smelt.indexOf("findReadyFoodFurnace(bot, world);", collect);
-        int guard = smelt.indexOf("PendingCookLedger.tripInFlight(bot.getUuid())", collect);
-        assertTrue(guard > collect && guard < find, "hungry collect skips while a pending trip is in flight");
     }
 }

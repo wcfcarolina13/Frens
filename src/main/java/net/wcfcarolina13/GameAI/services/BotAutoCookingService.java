@@ -110,15 +110,10 @@ public final class BotAutoCookingService {
             int hunger = bot.getHungerManager().getFoodLevel();
             ServerCommandSource source = bot.getCommandSource().withSilent();
             // Food the bot left cooking comes back once it is done, hungry or not; only what it put in.
-            if (tryCollectPendingBatch(server, bot, world, source, nowTick)) {
+            // A hungry bot also goes for what it is owed before the batch is done. Food in a furnace
+            // that the ledger does not name may be the player's: it is never collected (#161).
+            if (tryCollectPendingBatch(server, bot, world, source, nowTick, hunger)) {
                 continue;
-            }
-            if (shouldCollectReadyFood(hunger, SmeltingService.hasReadyFoodOutput(bot, world))) {
-                if (SmeltingService.startCollectFinishedFood(bot, source)) {
-                    NEXT_DECISION_TICK.put(bot.getUuid(), nowTick + COLLECT_COOLDOWN_TICKS + RNG.nextInt(40));
-                    LOGGER.info("Auto-cook: collecting finished output for {}", bot.getName().getString());
-                    continue;
-                }
             }
 
             if (hunger > COOK_HUNGER_THRESHOLD) {
@@ -327,7 +322,7 @@ public final class BotAutoCookingService {
      * its way (the rest of this tick's auto-cook waits for it); false lets the usual rules run.
      */
     private static boolean tryCollectPendingBatch(MinecraftServer server, ServerPlayerEntity bot, ServerWorld world,
-                                                  ServerCommandSource source, long nowTick) {
+                                                  ServerCommandSource source, long nowTick, int hunger) {
         UUID id = bot.getUuid();
         if (PendingCookLedger.tripInFlight(id)) {
             return true;
@@ -361,8 +356,9 @@ public final class BotAutoCookingService {
                 continue;
             }
             int owed = PendingCookLedger.owed(id, entry.dimension(), entry.pos(), entry.cookedItem());
-            PendingCookCollectPolicy.Decision decision = PendingCookCollectPolicy.decide(owed, view.outputCooked() > 0,
+            PendingCookCollectPolicy.Decision waitOrNot = PendingCookCollectPolicy.decide(owed, view.outputCooked() > 0,
                     view.outputCooked(), view.outputMax(), view.inputRaw() > 0, view.lit());
+            PendingCookCollectPolicy.Decision decision = pendingDecisionForHunger(waitOrNot, hunger, view.outputCooked());
             if (decision == PendingCookCollectPolicy.Decision.DROP) {
                 PendingCookLedger.remove(id, entry.dimension(), entry.pos());
                 LOGGER.info("Auto-cook: pending batch dropped for {} at {}: none of its {} is left in the furnace",
@@ -389,8 +385,9 @@ public final class BotAutoCookingService {
                 NEXT_PENDING_TICK.put(id, nowTick + PENDING_RETRY_TICKS);
                 return false;
             }
-            LOGGER.info("Auto-cook: collecting pending batch for {}: {} of {} {} at {}",
-                    botName, take, owed, view.outputName(), pos.toShortString());
+            LOGGER.info("Auto-cook: collecting pending batch for {}: {} of {} {} at {}{}",
+                    botName, take, owed, view.outputName(), pos.toShortString(),
+                    waitOrNot == decision ? "" : " (hungry, not waiting for the rest)");
             NEXT_DECISION_TICK.put(id, nowTick + COLLECT_COOLDOWN_TICKS + RNG.nextInt(40));
             return true;
         }
@@ -452,6 +449,21 @@ public final class BotAutoCookingService {
 
     static boolean shouldCollectReadyFood(int hungerLevel, boolean hasReadyFoodOutput) {
         return hungerLevel <= COOK_HUNGER_THRESHOLD && hasReadyFoodOutput;
+    }
+
+    /**
+     * A hungry bot does not wait for the rest of its batch: some of its own cooked food in the
+     * output turns a WAIT into a TAKE (still at most what it is owed, {@link PendingCookCollectPolicy#take}).
+     * This replaced the older hungry collect, which took any food output nearby, the player's too (#161).
+     *
+     * @param outputCooked the output count of the cooked item the bot is owed there
+     */
+    static PendingCookCollectPolicy.Decision pendingDecisionForHunger(PendingCookCollectPolicy.Decision decision,
+                                                                     int hungerLevel, int outputCooked) {
+        if (decision == PendingCookCollectPolicy.Decision.WAIT && shouldCollectReadyFood(hungerLevel, outputCooked > 0)) {
+            return PendingCookCollectPolicy.Decision.TAKE;
+        }
+        return decision;
     }
 
     private static boolean isEligible(ServerPlayerEntity bot) {
