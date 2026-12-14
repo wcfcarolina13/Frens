@@ -546,7 +546,8 @@ public final class BotCombatCalloutService {
             // rest stay quiet (IN_COMBAT is already cleared above, so they do not retry).
             UUID audience = resolveAudience(bot);
             if (!PostCombatCalloutGate.maySpeak(audience)) {
-                LOGGER.debug("[combat-callout] {} post-combat line dropped: floor closed, remainingMs={}",
+                // INFO: at most once per bot per fight, and the sandbox runs this logger above DEBUG.
+                LOGGER.info("[combat-callout] {} post-combat line dropped: floor closed, remainingMs={}",
                         bot.getName().getString(),
                         net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorService.remainingMs(audience));
             } else if (sayWithSound(bot, line.text, line.sound)) {
