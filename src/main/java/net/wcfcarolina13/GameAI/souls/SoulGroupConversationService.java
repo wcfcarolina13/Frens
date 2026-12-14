@@ -433,7 +433,8 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
      * ({@link SoulGroupPromptAssembler#assembleSingleVoice}) that sees every line accepted so far.
      * A reply that is empty or tagged with someone else is dropped, never re-attributed
      * ({@link SoulGroupResponseValidator#singleVoice}), and retried once. With novelty on, a bot
-     * whose every scene line novelty would drop counts as silent, and a reply novelty would drop
+     * whose every scene line novelty would drop counts as silent (served after the bots that wrote
+     * no line, so repeaters cannot use up the call cap), and a reply novelty would drop
      * counts as dropped ({@link #noveltyPreview}, which never remembers). A failed provider
      * call leaves that bot silent; an overloaded one ends the top-ups. A cancelled or stale one
      * aborts the scene ({@link #abortCode}): it is closed like a cancelled scene call, never played.
@@ -477,15 +478,25 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
             // A bot whose every first-call line novelty would drop is silent too (1.1.310 sandbox:
             // the repeat was dropped after the top-ups and the bot never spoke). Its lines stay in
             // the list; the final applyNovelty still decides.
+            // Bots with no first-call line go first, then the repeaters, each in roster order: two
+            // repeaters (call + retry each) could otherwise use up the call cap before a bot that
+            // said nothing at all got its call.
             List<Boolean> keep = noveltyPreview(turn, firstLines);
+            java.util.Set<Integer> wrote = new java.util.HashSet<>();
             java.util.Set<Integer> spoke = new java.util.HashSet<>();
             for (int i = 0; i < firstLines.size(); i++) {
+                wrote.add(firstLines.get(i).participantIndex());
                 if (keep == null || keep.get(i)) {
                     spoke.add(firstLines.get(i).participantIndex());
                 }
             }
             for (int i = 0; i < rosterNames.size(); i++) {
-                if (!spoke.contains(i)) {
+                if (!wrote.contains(i)) {
+                    silent.add(i);
+                }
+            }
+            for (int i = 0; i < rosterNames.size(); i++) {
+                if (wrote.contains(i) && !spoke.contains(i)) {
                     silent.add(i);
                 }
             }

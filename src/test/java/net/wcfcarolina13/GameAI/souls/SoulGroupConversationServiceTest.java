@@ -598,11 +598,12 @@ class SoulGroupConversationServiceTest {
     void aBotWhoseOnlyLineNoveltyWouldDropGetsATopUp() throws Exception {
         SoulGroupConversationService novel = noveltyOn();
         playFullFirstScene(novel);
-        replies("Jake: Bring torches.\nSara: Fishing is safer.", "I will fish at dawn.", "Torches it is.");
+        // Milo (wrote nothing) is served before Sara (her only line repeats).
+        replies("Jake: Bring torches.\nSara: Fishing is safer.", "Torches it is.", "I will fish at dawn.");
         assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED,
                 novel.submit(threeBotTurn(SoulGroupTypes.SceneKind.PLAYER, "and tomorrow?")).get(2, SECONDS));
 
-        assertEquals(List.of("0:Bring torches.", "1:I will fish at dawn.", "2:Torches it is."),
+        assertEquals(List.of("0:Bring torches.", "2:Torches it is.", "1:I will fish at dawn."),
                 spoken(player.enqueued.get(1)));
         assertEquals(4, provider.requests.size(), "Sara (repeat) and Milo (silent) each get one top-up");
     }
@@ -631,6 +632,25 @@ class SoulGroupConversationServiceTest {
         assertEquals(List.of("0:Bring torches.", "1:Pack food.", "2:Torches and food, then."),
                 spoken(player.enqueued.get(0)));
         assertEquals(3, provider.requests.size());
+    }
+
+    @Test
+    void aBotThatSaidNothingIsToppedUpBeforeBotsWhoseLinesRepeat() throws Exception {
+        SoulGroupConversationService novel = noveltyOn();
+        playFullFirstScene(novel);
+        // Jake and Sara repeat themselves and their top-ups repeat again; Milo wrote nothing. Two
+        // repeaters (call + retry each) would use up the cap if they went first.
+        replies("Jake: Mining tonight.\nSara: Fishing is safer.", "I'll bring the torches.",
+                "Mining tonight.", "Mining tonight.", "Fishing is safer.", "unused");
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED,
+                novel.submit(threeBotTurn(SoulGroupTypes.SceneKind.PLAYER, "and tomorrow?")).get(2, SECONDS));
+
+        List<SoulTypes.Message> firstTopUp = provider.requests.get(2).messages();
+        assertEquals(SoulGroupPromptAssembler.singleVoiceDirective(
+                        List.of("Jake: Mining tonight.", "Sara: Fishing is safer."), "Milo", "Bradley"),
+                firstTopUp.get(firstTopUp.size() - 2).content(), "Milo gets the first top-up");
+        assertEquals(List.of("2:I'll bring the torches."), spoken(player.enqueued.get(1)));
+        assertEquals(2 + SoulGroupConversationService.MAX_TOP_UP_CALLS, provider.requests.size());
     }
 
     @Test
