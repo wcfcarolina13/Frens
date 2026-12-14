@@ -10,9 +10,9 @@ High-level summary of what already exists, what is being polished now, and what 
 
 - Available now: per-bot controls, recruitment progression, admin permissions, village Fortify with towers, gatehouse and moat that stay put through drift and expand, followers that take the stairs down tall drops, optional AI companions (Soul Chat), and Learning Mode v1 demonstration capture.
 - Active now: a full field check of the 1.1.308 build in real play, then a fix for bots that fall back into a pit they just climbed out of.
-- Planned next: fresh Guide and wiki screenshots, plus fixes from the field check, such as bots defending your animals from mobs that are not attacking the bot.
+- Planned next: fresh Guide and wiki screenshots, plus fixes from the field check.
 - Under consideration: a host setting that lets LAN guests command bots, and a choice of which mobs a bot attacks.
-- Optional AI work: Soul Chat polish, such as every bot answering a question asked to the whole group, and turning learning captures into safer bot-control improvements.
+- Optional AI work: Soul Chat polish and turning learning captures into safer bot-control improvements.
 - Voice expansion is still on the list, but current voiced dialogue remains an optional add-on rather than a core requirement.
 
 **Command:** UI-only reference

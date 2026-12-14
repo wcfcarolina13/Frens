@@ -8,7 +8,7 @@ Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded ha
 
 **State:** main code unchanged at 1.1.308 (`0a073ac4`). This session built the 1.1.308 field checklist (`docs/testing/FIELD_SESSION_1.1.308.md`, replaces the 1.1.202 file), ran a muted sandbox pass on the 1.1.308 jar, replaced the 2026-09-03 lineup (archived in `docs/handoffs/ARCHIVE_2026.md`) with the Backlog Lineup 2026-12-13 below, and refreshed the Guide Roadmap card and its wiki page. No mod code changed and `mod_version` was not bumped.
 
-**Field checklist:** 204 source items (the open 1.1.202 items with the still-open 1.1.175 ones, the memory digest checklist, the four hunger checks, the 15 tamed-animal checks, the two community sandbox tests and the five "retest in sandbox" lines). 7 dropped with a reason each, 166 SANDBOX, 31 HUMAN. Sandbox pass: 21 PASS, 10 FAIL, 135 NOT RUN (the two-player rig batch and the chest, Fortify carve and village stagings were not run). Each FAIL is a line under "Found by the 1.1.308 sandbox pass" in the lineup. The hunger checks were rewritten to current code (auto-hunt at food 10 or less, reserve 8, no stop-at-4 target) and all four pass. Five uncertain backlog lines were retested: four ticked, soilFail reproduces.
+**Field checklist:** 204 source items (the open 1.1.202 items with the still-open 1.1.175 ones, the memory digest checklist, the four hunger checks, the 15 tamed-animal checks, the two community sandbox tests and the five "retest in sandbox" lines). 7 dropped with a reason each, 166 SANDBOX, 31 HUMAN. Sandbox pass: 22 PASS, 10 FAIL, 134 NOT RUN (the two-player rig batch and the chest, Fortify carve and village stagings were not run). Each FAIL is a line under "Found by the 1.1.308 sandbox pass" in the lineup. The hunger checks were rewritten to current code (auto-hunt at food 10 or less, reserve 8, no stop-at-4 target) and all four pass. Five uncertain backlog lines were retested: four ticked, soilFail reproduces.
 
 **Next:** Lane 1 (Bradley's HUMAN session, three blocks in one sitting, then the remaining SANDBOX items and an autopsy build), Lane 2 the pit fall (`diag/pit-fall-trace`), Lane 3 #115 screenshots, Lane 4 rulings (LAN guest toggle, mob attack filter vs self-defense).
 
@@ -1144,12 +1144,12 @@ or been dropped (the 1.1.202 field session became the 1.1.308 one, consolidation
 ### Lane 1: field session 1.1.308
 - [ ] **Guided field session on 1.1.308.** Checklist `docs/testing/FIELD_SESSION_1.1.308.md`
       (replaces the 1.1.202 file; protocol in `docs/testing/GUIDED_SESSION_PROTOCOL.md`). 204 source
-      items: 7 dropped, 166 SANDBOX, 31 HUMAN. The sandbox pass on 2026-12-13 ran 31 of them: 21 pass,
+      items: 7 dropped, 166 SANDBOX, 31 HUMAN. The sandbox pass on 2026-12-13 ran 32 of them: 22 pass,
       10 fail (lines below). Still to do:
   - [ ] HUMAN session: 31 items in three blocks (sandbox voices and installers, screens at a small
         window, then Bradley's main world: first start, plate gate, stairs, Fortify #128 drift/expand, night skip,
         an hour of play for tick-guard and fall checks).
-  - [ ] Remaining SANDBOX items (135 not run): the two-player rig batch (33 items plus tamed T9 and
+  - [ ] Remaining SANDBOX items (134 not run): the two-player rig batch (33 items plus tamed T9 and
         T12, includes the #139 guest steps), chest and supply staging, Fortify carve staging, village
         staging for tamed T4-T7, and the custom skin URL (waits on the reporter's URL).
 - [ ] **Post-session autopsy** in the established pattern; fixes as one build.
@@ -1179,19 +1179,20 @@ Evidence is in the field checklist row named in brackets. Not fixed in this pass
       gets one line (`lines=1`); a repeat fails `MALFORMED` with `dropped rawLine=0
       reason=UNKNOWN_SPEAKER` (17:46:11, again 17:46:45) [#113, #67].
 - [ ] **P2 (S)** Scripted ambient lines play inside a soul scene window: `ambient_had_plan`,
-      `ambient_giant_statue`, `ambient_thinking`, `idle_still_standing` during scenes 474855a7,
-      e13df26d, 857a6fa1 [#59, #63, #116].
+      `ambient_giant_statue` (scene 474855a7) and `ambient_thinking` (e13df26d) reached the player
+      during scenes; both paths are floor-gated, so the floor was open mid-scene [#59, #63, #116].
 - [ ] **P3 (S)** Two bots say post-combat lines in the same second (`post_combat_single_easy` and
       `post_combat_single_must_hurt`, 17:50:47; three more at 17:51:17-19) [#58].
 - [ ] **P2 (S)** `/bot soul reset <bot>` does not stick: a PARTY digest 13 s after the reset kept 5
       memories and `/bot soul memory` listed them again [#176].
 - [ ] **P2 (M)** A melee bot never defends an owned or named animal from an attacker that is not
       targeting the bot: `DangerousPursuitGate.shouldEngageNonAggro` lets melee bots engage only mobs
-      that target them, so the animal-defense target is dropped (NoAI husk hit a named wolf for 24 s
+      that target them unless the bot has a ranged weapon. The gate (1.1.97) came after the defense
+      service and has no exemption for a defended attacker, so the target is dropped (NoAI husk hit a named wolf for 24 s
       six blocks away, never engaged) [T1]. Blocks tamed checks T2, T5, T11, T13, T15.
 - [ ] **P3 (M)** A datapack-changed recipe is ignored: with the stone pickaxe recipe changed to
-      need an iron ingot, a bot crafted one from cobblestone and sticks [C-recipe]. Not cross-checked
-      with a hand craft.
+      need an iron ingot, a bot crafted one from cobblestone and sticks [C-recipe]. Tool crafts use a
+      hard-coded material table (`CraftingHelper.craftToolMaterialAware`), not the recipe manager.
 - [ ] **P3 (S)** The hunger auto-cook path loads one raw kind per furnace batch; the bot eats the
       other raw kinds (raw chicken and porkchop eaten, food 10 to 19) [H2 side finding].
 - [ ] **P2 (S)** At the end of a sunset return, a bot arrived at base, then walked off the edge of a
