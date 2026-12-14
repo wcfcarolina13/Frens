@@ -3758,6 +3758,9 @@ public class BotEventHandler {
         COMBAT_TARGET.remove(bot.getUuid());
         long now = server != null ? server.getTicks() : 0L;
         if (net.wcfcarolina13.GameAI.services.GolemFleePolicy.shouldLog(GOLEM_FLEE_LOG_TICK.getOrDefault(bot.getUuid(), -1L), now)) {
+            // Prune on write: an entry past the throttle window throttles nothing, and bots
+            // that left would otherwise stay in the map for the life of the JVM.
+            GOLEM_FLEE_LOG_TICK.values().removeIf(last -> net.wcfcarolina13.GameAI.services.GolemFleePolicy.shouldLog(last, now));
             GOLEM_FLEE_LOG_TICK.put(bot.getUuid(), now);
             LOGGER.info("Golem flee: {} runs from an iron golem targeting it at {} blocks",
                     bot.getName().getString(), String.format("%.1f", Math.sqrt(bestSq)));

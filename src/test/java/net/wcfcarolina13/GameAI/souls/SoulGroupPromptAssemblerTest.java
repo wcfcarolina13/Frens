@@ -1011,6 +1011,30 @@ class SoulGroupPromptAssemblerTest {
                 record(0, SoulTypes.TurnKind.SPOKEN, "no tag here"), roster));
     }
 
+    // 1.1.309 review (#113): a colon in a line from a scene with only present bots is not a tag.
+    @Test
+    void colonInALineFromAnAllPresentSceneIsNotASpeakerTag() {
+        List<String> roster = List.of("Jake", "Okie");
+        SoulTypes.ConversationRecord look = record(1, SoulTypes.TurnKind.SPOKEN, "Look: a cave");
+        assertFalse(SoulGroupPromptAssembler.isAbsentSpeakerLine(look, roster, true));
+        assertTrue(SoulGroupPromptAssembler.isAbsentSpeakerLine(
+                record(1, SoulTypes.TurnKind.SPOKEN, "Baddy: hi"), roster, false));
+
+        UUID jake = UUID.randomUUID();
+        UUID baddy = UUID.randomUUID();
+        UUID presentScene = UUID.randomUUID();
+        UUID absentScene = UUID.randomUUID();
+        List<SoulTypes.ConversationRecord> history = List.of(
+                new SoulTypes.ConversationRecord(presentScene, 0L, 0L, SoulTypes.TurnKind.HEARD,
+                        "Bradley: what's that", Instant.EPOCH, "", "", null, null, List.of(jake)),
+                new SoulTypes.ConversationRecord(absentScene, 0L, 1L, SoulTypes.TurnKind.HEARD,
+                        "Bradley: hey guys", Instant.EPOCH, "", "", null, null, List.of(jake, baddy)),
+                new SoulTypes.ConversationRecord(UUID.randomUUID(), 0L, 2L, SoulTypes.TurnKind.HEARD,
+                        "Bradley: old", Instant.EPOCH, "", "", null, null, List.of()));
+        Set<UUID> scenes = SoulGroupPromptAssembler.allPresentScenes(history, Set.of(jake));
+        assertEquals(Set.of(presentScene), scenes);
+    }
+
     @Test
     void linesOfOneSceneReplayAsOneAssistantTurn() {
         UUID first = UUID.randomUUID();

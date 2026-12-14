@@ -727,6 +727,9 @@ public final class SmeltingService {
                         }
                         int left = outputCount - taken;
                         furnace.setStack(2, left <= 0 ? ItemStack.EMPTY : output.copyWithCount(left));
+                        // Saved now, not with the batch below: the refusal can return before any
+                        // later markDirty, and an unlit furnace would save the old output (dup).
+                        furnace.markDirty();
                         ChatUtils.sendSystemMessage(source, left <= 0 ? "Cleared furnace output." : "Cleared some furnace output.");
                     }
                     int foreignLeft = outputCount - want;
@@ -739,9 +742,11 @@ public final class SmeltingService {
                                 liveBot.getName().getString(), foreignLeft, output.getItem().getName().getString(),
                                 furnacePos.toShortString(), owedHere, sameItem);
                         if (FurnaceOutputOwnershipPolicy.foreignOutputBlocksBatch(foreignLeft, sameItem)) {
+                            // Neutral wording: the ledger is in memory, so after a restart this
+                            // can be the bot's own leftovers.
                             ChatUtils.sendSystemMessage(source, "The furnace output holds " + foreignLeft + " "
                                     + output.getItem().getName().getString()
-                                    + " that isn't mine, so I left it. Take it out first, or point me at another furnace.");
+                                    + " I wasn't told to take, so I'm leaving it. Take it out first, or point me at another furnace.");
                             return;
                         }
                     }

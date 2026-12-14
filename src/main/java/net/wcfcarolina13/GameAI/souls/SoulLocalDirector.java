@@ -353,9 +353,11 @@ public final class SoulLocalDirector {
                         playerId, routingId, error.toString());
             }
             if (error != null || submission == SoulGroupConversationService.Submission.FAILED) {
-                // Unconditional: no line of this scene will supersede the reservation. Map op
-                // only, safe on the provider worker that completes the future.
-                SpeechFloorService.releasePending(playerId);
+                // No line of this scene will supersede the reservation. Released through the
+                // group service's guard (#59 review), never directly: a player-asked scene still
+                // generating for this owner keeps its own reservation. Map ops only, safe on the
+                // provider worker that completes the future.
+                runtime.releaseScenePendingFloor(playerId);
                 if (nextEligibleAtMs.replace(playerId, armedUntilMs,
                         clock.getAsLong() + RETRY_AFTER_VETO_MS)) {
                     recordVerdict(playerId, "fired-but-failed");

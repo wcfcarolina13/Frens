@@ -230,6 +230,36 @@ class SoulGroupConversationServiceTest {
                 "a failed scene releases its reservation");
     }
 
+    // 1.1.309 review (#59): a director's failure release goes through the service's guard, so
+    // it cannot drop the reservation of a player-asked scene that is still generating.
+    @Test
+    void guardedReleaseKeepsAStillGeneratingScenesReservation() throws Exception {
+        net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorService.clear(OWNER_ID);
+        provider.clear();
+        CompletableFuture<SoulTypes.ProviderResult> generation = new CompletableFuture<>();
+        provider.enqueue(generation);
+        CompletableFuture<SoulGroupConversationService.Submission> submission = service.submit(turn);
+        assertTrue(provider.started.await(2, SECONDS));
+
+        service.releaseFloorUnlessBusy(OWNER_ID);
+        assertFalse(net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorService.isFloorOpen(OWNER_ID,
+                net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorPolicy.Source.SCRIPTED_AMBIENT),
+                "another scene's failure must not release a generating scene's reservation");
+
+        generation.complete(new SoulTypes.ProviderResult(
+                true, "Baddy: not in this scene", null, "test", "test-model", 5L, null, null, null));
+        assertEquals(SoulGroupConversationService.Submission.FAILED, submission.get(2, SECONDS));
+        // The completion hook may still be removing the pending entry; poll like the test above.
+        long deadline = System.currentTimeMillis() + 2_000L;
+        while (service.hasPendingScene(turn.routingId()) && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10L);
+        }
+        service.releaseFloorUnlessBusy(OWNER_ID);
+        assertTrue(net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorService.isFloorOpen(OWNER_ID,
+                net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorPolicy.Source.SCRIPTED_AMBIENT),
+                "with nothing pending the guarded release opens the floor");
+    }
+
     @Test
     void commitLineAppendsTaggedSpokenRecordsInOrder() throws Exception {
         service.submit(turn).get(2, SECONDS);

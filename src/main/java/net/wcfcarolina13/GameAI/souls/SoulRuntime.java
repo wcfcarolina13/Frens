@@ -543,6 +543,20 @@ public final class SoulRuntime {
     }
 
     /**
+     * Failure release for a director's pending-scene floor reservation. Goes through the group
+     * service's guarded release so it cannot drop another scene's reservation for the same owner
+     * (#59 review). With no group service there is no other scene, so it releases directly.
+     */
+    public void releaseScenePendingFloor(UUID ownerId) {
+        SoulGroupConversationService groupService = pipelineRef.get().groupService();
+        if (groupService != null) {
+            groupService.releaseFloorUnlessBusy(ownerId);
+        } else {
+            net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorService.releasePending(ownerId);
+        }
+    }
+
+    /**
      * Submits a group-scene turn to the currently installed pipeline's group service. Same
      * plain-read discipline and fail-closed shape as {@link #submitTurn}; additionally fails
      * closed when no group service exists (the test-seam pipeline, or no playback machine).

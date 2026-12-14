@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -119,7 +120,7 @@ public final class SoulGroupPromptAssembler {
         AboutBlock about = aboutBlock(turn);
         about.message().ifPresent(messages::add);
         beliefsBlock(turn).ifPresent(messages::add);
-        HistoryBlock history = boundedHistory(partyHistory, turn.audience(), rosterNames(turn));
+        HistoryBlock history = boundedHistory(partyHistory, turn.audience(), rosterNames(turn), rosterIds(turn));
         messages.addAll(history.messages());
         // A PLAYER scene with several companions: without this every model answered with one
         // line from one bot (field finding 2). A separate SYSTEM message, so the owner's user
@@ -341,6 +342,29 @@ public final class SoulGroupPromptAssembler {
         }
         return java.util.regex.Pattern.compile("\\b" + java.util.regex.Pattern.quote(profileName.strip()) + "\\b")
                 .matcher(identity).replaceAll(java.util.regex.Matcher.quoteReplacement(botName.strip()));
+    }
+
+    private static Set<UUID> rosterIds(SoulGroupTypes.GroupSceneTurn turn) {
+        Set<UUID> ids = new java.util.HashSet<>();
+        for (SoulGroupTypes.SceneParticipant participant : turn.roster()) {
+            ids.add(participant.botId());
+        }
+        return ids;
+    }
+
+    /** Scenes whose HEARD record lists participants, every one of them in {@code rosterIds}. */
+    static Set<UUID> allPresentScenes(List<SoulTypes.ConversationRecord> history, Set<UUID> rosterIds) {
+        Set<UUID> scenes = new java.util.HashSet<>();
+        if (history == null || rosterIds == null || rosterIds.isEmpty()) {
+            return scenes;
+        }
+        for (SoulTypes.ConversationRecord record : history) {
+            if (record.kind() == SoulTypes.TurnKind.HEARD && !record.participants().isEmpty()
+                    && rosterIds.containsAll(record.participants())) {
+                scenes.add(record.correlationId());
+            }
+        }
+        return scenes;
     }
 
     private static List<String> rosterNames(SoulGroupTypes.GroupSceneTurn turn) {
@@ -636,7 +660,20 @@ public final class SoulGroupPromptAssembler {
      * as MALFORMED). A line with no speaker tag is kept.
      */
     static boolean isAbsentSpeakerLine(SoulTypes.ConversationRecord record, List<String> rosterNames) {
-        if (record.kind() != SoulTypes.TurnKind.SPOKEN || rosterNames == null || rosterNames.isEmpty()) {
+        return isAbsentSpeakerLine(record, rosterNames, false);
+    }
+
+    /**
+     * As {@link #isAbsentSpeakerLine(SoulTypes.ConversationRecord, List)}, with
+     * {@code sceneAllPresent}: the line's scene (its HEARD record's participants) had only bots
+     * that are in this roster. Then nobody in it is absent, so a leading word that is not a
+     * roster name is not a speaker tag ("Look: a cave") and the line is kept (1.1.309 review).
+     * An unknown scene (its HEARD record outside the window) keeps the plain name check.
+     */
+    static boolean isAbsentSpeakerLine(SoulTypes.ConversationRecord record, List<String> rosterNames,
+                                       boolean sceneAllPresent) {
+        if (sceneAllPresent || record.kind() != SoulTypes.TurnKind.SPOKEN
+                || rosterNames == null || rosterNames.isEmpty()) {
             return false;
         }
         String content = record.content();
@@ -657,8 +694,10 @@ public final class SoulGroupPromptAssembler {
     }
 
     private HistoryBlock boundedHistory(List<SoulTypes.ConversationRecord> partyHistory,
-                                       SoulPrivacyPolicy.Audience audience, List<String> rosterNames) {
+                                       SoulPrivacyPolicy.Audience audience, List<String> rosterNames,
+                                       Set<UUID> rosterIds) {
         List<SoulTypes.ConversationRecord> relevant = new ArrayList<>();
+        Set<UUID> allPresentScenes = allPresentScenes(partyHistory, rosterIds);
         // 1.1.296: the owner's HEARD line in a privately seeded scene shares that scene's mark.
         for (SoulTypes.ConversationRecord record : SoulPrivacyPolicy.withInheritedPrivacy(partyHistory)) {
             if (record.kind() == SoulTypes.TurnKind.HEARD
@@ -668,7 +707,7 @@ public final class SoulGroupPromptAssembler {
             if (!SoulPrivacyPolicy.admitsRecord(record, audience)) {
                 continue; // privately seeded line; this scene's audience may not hear it
             }
-            if (isAbsentSpeakerLine(record, rosterNames)) {
+            if (isAbsentSpeakerLine(record, rosterNames, allPresentScenes.contains(record.correlationId()))) {
                 continue; // a bot not in this scene; replaying it invites the model to cast it
             }
             if (record.kind() == SoulTypes.TurnKind.HEARD || record.kind() == SoulTypes.TurnKind.SPOKEN) {

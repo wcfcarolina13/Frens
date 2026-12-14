@@ -28,8 +28,12 @@ public final class GolemFleePolicy {
                 && Math.abs(dy) <= SCAN_HALF_VERTICAL;
     }
 
-    /** True when the flee log line may print again ({@code lastLogTick} &lt; 0 means never logged). */
+    /**
+     * True when the flee log line may print again ({@code lastLogTick} &lt; 0 means never logged).
+     * A tick ahead of now is from an earlier server in this JVM (ticks restart at 0), so it
+     * counts as stale too. The same test prunes stale entries from the throttle map.
+     */
     public static boolean shouldLog(long lastLogTick, long nowTick) {
-        return lastLogTick < 0 || nowTick - lastLogTick >= LOG_INTERVAL_TICKS;
+        return lastLogTick < 0 || nowTick < lastLogTick || nowTick - lastLogTick >= LOG_INTERVAL_TICKS;
     }
 }

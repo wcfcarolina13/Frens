@@ -31,4 +31,10 @@ class GolemFleePolicyTest {
         assertFalse(GolemFleePolicy.shouldLog(1000L, 1050L));
         assertTrue(GolemFleePolicy.shouldLog(1000L, 1100L));
     }
+
+    @Test
+    void aTickFromAnEarlierServerIsStale() {
+        // Ticks restart at 0 with each server in the JVM; a leftover entry must not mute the log.
+        assertTrue(GolemFleePolicy.shouldLog(50_000L, 20L));
+    }
 }

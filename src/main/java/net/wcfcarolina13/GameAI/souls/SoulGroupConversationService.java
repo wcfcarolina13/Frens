@@ -187,6 +187,27 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
         scheduler.invalidate(key, newEpoch);
     }
 
+    /**
+     * The one guarded release of {@code ownerId}'s pending-scene floor reservation (#59 review):
+     * kept while another scene for the same owner is still generating (it holds its own
+     * reservation) or a scene is playing (its playback releases on finish). The banter and local
+     * directors route their failure release through here, so a failed ambient scene cannot drop
+     * a player-asked scene's reservation. Map ops only, safe off the server thread.
+     */
+    public void releaseFloorUnlessBusy(UUID ownerId) {
+        if (ownerId == null) {
+            return;
+        }
+        boolean otherPending;
+        synchronized (sceneLock) {
+            otherPending = pendingScenes.values().stream()
+                    .anyMatch(other -> Objects.equals(other.ownerId(), ownerId));
+        }
+        if (!otherPending && !player.hasActiveScene(ownerId)) {
+            SpeechFloorService.releasePending(ownerId);
+        }
+    }
+
     public CompletableFuture<Submission> submit(SoulGroupTypes.GroupSceneTurn turn) {
         Objects.requireNonNull(turn, "turn");
         UUID correlationId = turn.routingId();
@@ -222,17 +243,11 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
         SpeechFloorService.noteSpeech(turn.ownerId(), SpeechFloorPolicy.Source.SOUL_SCENE_PENDING);
         outcome.whenComplete((result, error) -> {
             if (error != null || result == Submission.FAILED) {
-                boolean otherPending;
                 synchronized (sceneLock) {
                     pendingScenes.remove(correlationId, pending);
-                    otherPending = pendingScenes.values().stream()
-                            .anyMatch(other -> Objects.equals(other.ownerId(), turn.ownerId()));
                 }
-                // No line of this scene will supersede the reservation. Kept while another scene
-                // for the same owner is still pending, which holds its own reservation.
-                if (!otherPending) {
-                    SpeechFloorService.releasePending(turn.ownerId());
-                }
+                // No line of this scene will supersede the reservation.
+                releaseFloorUnlessBusy(turn.ownerId());
             }
         });
         long submitStartNanos = System.nanoTime();
@@ -438,7 +453,7 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
     /**
      * Phase 3c: hand the validated {@code ##FRENS} tail to the pure parser and route whatever
      * survives to the {@link SideChannelSink}. Runs on the provider-future worker thread; the sink
-     * owns its own thread hop. The absent-sentinel case is the expected common one and is silent.
+     * owns its own thread hop. Logs one {@code side-channel outcome=} INFO line per scene.
      *
      * <p>The logged {@code applied} counts are elements ACCEPTED FOR APPLICATION at this seam —
      * the store write is asynchronous, so a per-mind day-guard may still no-op one of them.
@@ -450,37 +465,41 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
     private void applySideChannel(SoulGroupTypes.GroupSceneTurn turn, UUID correlationId,
                                   UUID privateSeedOwner, List<String> rosterNames,
                                   java.util.Optional<String> raw, BooleanSupplier current) {
+        // 1.1.309 (#54 diagnostic): exactly one INFO line per started scene, whatever the
+        // outcome, so a sandbox run can tell "the model wrote no tail" from every other case.
         if (raw.isEmpty()) {
-            return; // no sentinel — never an error, never logged
+            logSideChannelOutcome("absent", correlationId, "");
+            return;
         }
         if (!SoulPrivacyPolicy.mayDeriveSharedArtifacts(privateSeedOwner)) {
-            LOGGER.debug("[souls] private-seeded scene: skipped thread/side-channel correlationId={}",
-                    correlationId);
+            logSideChannelOutcome("private", correlationId, " chars=" + raw.get().length());
             return;
         }
         if (!structuredEnabled.getAsBoolean()) {
             // The validator stripped the line regardless, so nothing was spoken either way.
-            LOGGER.debug("[souls] side-channel ignored (disabled) correlationId={} chars={}",
-                    correlationId, raw.get().length());
+            logSideChannelOutcome("disabled", correlationId, " chars=" + raw.get().length());
             return;
         }
         SoulSideChannelOps.SideEffects effects = SoulSideChannelOps.parse(
                 raw, new java.util.LinkedHashSet<>(rosterNames), turn.ownerDisplayName());
         if (effects.unparsed()) {
-            LOGGER.info("[souls] side-channel unparsed correlationId={} chars={}",
-                    correlationId, raw.get().length());
+            logSideChannelOutcome("unparsed", correlationId, " chars=" + raw.get().length());
             return;
         }
         if (effects.isEmpty()) {
-            return; // a well-formed but empty tail says nothing worth a log line
+            logSideChannelOutcome("empty", correlationId, " chars=" + raw.get().length());
+            return;
         }
         int stanceSeen = effects.stanceDeltas().size() + effects.droppedStance();
         int factsSeen = effects.facts().size() + effects.droppedFacts();
         sideChannel.applyIfCurrent(turn, effects, current);
-        LOGGER.info("[souls] side-channel correlationId={} stance={}/{} facts={}/{} dropped={}",
-                correlationId, effects.stanceDeltas().size(), stanceSeen,
-                effects.facts().size(), factsSeen,
-                effects.droppedStance() + effects.droppedFacts());
+        logSideChannelOutcome("applied", correlationId, " stance=" + effects.stanceDeltas().size() + "/" + stanceSeen
+                + " facts=" + effects.facts().size() + "/" + factsSeen
+                + " dropped=" + (effects.droppedStance() + effects.droppedFacts()));
+    }
+
+    private static void logSideChannelOutcome(String outcome, UUID correlationId, String detail) {
+        LOGGER.info("[souls] side-channel outcome={} correlationId={}{}", outcome, correlationId, detail);
     }
 
     /**

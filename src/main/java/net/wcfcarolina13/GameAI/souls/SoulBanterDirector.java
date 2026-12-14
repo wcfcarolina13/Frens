@@ -442,11 +442,11 @@ public final class SoulBanterDirector {
                         lane, playerId, routingId, error.getClass().getName());
             }
             if (error != null || submission == SoulGroupConversationService.Submission.FAILED) {
-                // Unconditional, unlike the refund below: the refund can lose to a
-                // notePlayerScene re-arm, but no line of this scene will ever supersede the
-                // reservation, so it must be dropped either way. May run on a provider worker
-                // (or synchronously here when the future is already complete) — map op only.
-                SpeechFloorService.releasePending(playerId);
+                // No line of this scene will supersede the reservation. Released through the
+                // group service's guard (#59 review), never directly: a player-asked scene still
+                // generating for this owner keeps its own reservation. Map ops only, safe on the
+                // provider worker that completes the future.
+                runtime.releaseScenePendingFloor(playerId);
                 if (cooldowns(lane).replace(playerId, armedUntilMs,
                         clock.getAsLong() + RETRY_AFTER_VETO_MS)) {
                     recordVerdict(playerId, lane, "fired-but-failed");
