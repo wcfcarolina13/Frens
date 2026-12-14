@@ -199,6 +199,37 @@ class SoulGroupConversationServiceTest {
         assertTrue(player.enqueued.isEmpty());
     }
 
+    // 1.1.309 (#59, #63, #116): a scene the player asked for holds the scripted lanes off while
+    // it generates, and lets them go again when it fails.
+    @Test
+    void generatingSceneReservesTheFloorAndAFailedOneReleasesIt() throws Exception {
+        net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorService.clear(OWNER_ID);
+        provider.clear();
+        CompletableFuture<SoulTypes.ProviderResult> generation = new CompletableFuture<>();
+        provider.enqueue(generation);
+        CompletableFuture<SoulGroupConversationService.Submission> submission = service.submit(turn);
+        assertTrue(provider.started.await(2, SECONDS));
+        assertFalse(net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorService.isFloorOpen(OWNER_ID,
+                net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorPolicy.Source.SCRIPTED_AMBIENT),
+                "scripted lines must hold off while the scene generates");
+        assertTrue(net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorService.isFloorOpen(OWNER_ID,
+                net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorPolicy.Source.SOUL_SCENE_LINE),
+                "the reservation never blocks the scene itself");
+
+        generation.complete(new SoulTypes.ProviderResult(
+                true, "Baddy: not in this scene", null, "test", "test-model", 5L, null, null, null));
+        assertEquals(SoulGroupConversationService.Submission.FAILED, submission.get(2, SECONDS));
+        long deadline = System.currentTimeMillis() + 2_000L;
+        while (!net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorService.isFloorOpen(OWNER_ID,
+                net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorPolicy.Source.SCRIPTED_AMBIENT)
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10L);
+        }
+        assertTrue(net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorService.isFloorOpen(OWNER_ID,
+                net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorPolicy.Source.SCRIPTED_AMBIENT),
+                "a failed scene releases its reservation");
+    }
+
     @Test
     void commitLineAppendsTaggedSpokenRecordsInOrder() throws Exception {
         service.submit(turn).get(2, SECONDS);

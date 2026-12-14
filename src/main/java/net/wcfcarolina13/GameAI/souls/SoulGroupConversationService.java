@@ -11,6 +11,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
+import net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorPolicy;
+import net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorService;
 
 /**
  * Orchestrates one group-scene (PARTY channel) turn: heard → one capped orchestration call →
@@ -95,7 +97,7 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
     private boolean closed;
 
     private record PendingScene(Map<UUID, Long> revisions,
-                                CompletableFuture<Submission> outcome) { }
+                                CompletableFuture<Submission> outcome, UUID ownerId) { }
 
     /** Revokes scenes even while their HEARD token or history read is still pending. */
     public void cancelForBot(UUID botId) {
@@ -204,13 +206,28 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
             for (SoulGroupTypes.SceneParticipant participant : turn.roster()) {
                 revisions.put(participant.botId(), botRevisions.getOrDefault(participant.botId(), 0L));
             }
-            pending = new PendingScene(Map.copyOf(revisions), outcome);
+            pending = new PendingScene(Map.copyOf(revisions), outcome, turn.ownerId());
             pendingScenes.put(correlationId, pending);
         }
+        // 1.1.309 (#59, #63, #116): reserve the owner's speech floor against the scripted lanes
+        // from now until the scene's first line. The banter and local directors already did; a
+        // scene the player asked for (SoulGroupRouter) did not, so ambient lines played while it
+        // was generating. Every kind is covered here; a second arm only keeps the longer one.
+        // The first delivered line supersedes the reservation (GroupScenePlayback), and a
+        // finish releases it. Map ops only, safe off the server thread.
+        SpeechFloorService.noteSpeech(turn.ownerId(), SpeechFloorPolicy.Source.SOUL_SCENE_PENDING);
         outcome.whenComplete((result, error) -> {
             if (error != null || result == Submission.FAILED) {
+                boolean otherPending;
                 synchronized (sceneLock) {
                     pendingScenes.remove(correlationId, pending);
+                    otherPending = pendingScenes.values().stream()
+                            .anyMatch(other -> Objects.equals(other.ownerId(), turn.ownerId()));
+                }
+                // No line of this scene will supersede the reservation. Kept while another scene
+                // for the same owner is still pending, which holds its own reservation.
+                if (!otherPending) {
+                    SpeechFloorService.releasePending(turn.ownerId());
                 }
             }
         });
