@@ -8,7 +8,7 @@ Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded ha
 
 **State:** main code unchanged at 1.1.308 (`0a073ac4`). This session built the 1.1.308 field checklist (`docs/testing/FIELD_SESSION_1.1.308.md`, replaces the 1.1.202 file), ran a muted sandbox pass on the 1.1.308 jar, replaced the 2026-09-03 lineup (archived in `docs/handoffs/ARCHIVE_2026.md`) with the Backlog Lineup 2026-12-13 below, and refreshed the Guide Roadmap card and its wiki page. No mod code changed and `mod_version` was not bumped.
 
-**Field checklist:** 204 source items (the open 1.1.202 items with the still-open 1.1.175 ones, the memory digest checklist, the four hunger checks, the 15 tamed-animal checks, the two community sandbox tests and the five "retest in sandbox" lines). 7 dropped with a reason each, 166 SANDBOX, 31 HUMAN. Sandbox passes: 49 PASS, 10 FAIL, 1 BLOCKED, 106 NOT RUN. Pass 1 gave 22 PASS, 10 FAIL. Pass 2 (same day) ran 29 more: 27 PASS and no new FAIL (chest and supply staging, part of the two-player rig batch, #139 guest steps), C-skin BLOCKED on the reporter's URL. Each FAIL is a line under "Found by the 1.1.308 sandbox pass" in the lineup. The hunger checks were rewritten to current code (auto-hunt at food 10 or less, reserve 8, no stop-at-4 target) and all four pass. Five uncertain backlog lines were retested: four ticked, soilFail reproduces.
+**Field checklist:** 204 source items (the open 1.1.202 items with the still-open 1.1.175 ones, the memory digest checklist, the four hunger checks, the 15 tamed-animal checks, the two community sandbox tests and the five "retest in sandbox" lines). 7 dropped with a reason each, 166 SANDBOX, 31 HUMAN. Sandbox passes: 50 PASS, 11 FAIL, 1 BLOCKED, 104 NOT RUN. Pass 1 gave 22 PASS, 10 FAIL. Pass 2 (same day) ran 29 more: 27 PASS and no new FAIL (chest and supply staging, part of the two-player rig batch), C-skin BLOCKED on the reporter's URL. Pass 3 (same evening) ran 15 more: 7 PASS, 1 new FAIL (#49, a Fortify resume worker spin), and relabelled six pass-2 PASS rows to NOT RUN (partial) where the named line was never seen (#102, #104, #111, #117, #137, #139). Each FAIL is a line under "Found by the 1.1.308 sandbox pass" in the lineup. The hunger checks were rewritten to current code (auto-hunt at food 10 or less, reserve 8, no stop-at-4 target) and all four pass. Five uncertain backlog lines were retested: four ticked, soilFail reproduces.
 
 **Next:** Lane 1 (Bradley's HUMAN session, three blocks in one sitting, then the remaining SANDBOX items and an autopsy build), Lane 2 the pit fall (`diag/pit-fall-trace`), Lane 3 #115 screenshots, Lane 4 rulings (LAN guest toggle, mob attack filter vs self-defense).
 
@@ -1144,14 +1144,15 @@ or been dropped (the 1.1.202 field session became the 1.1.308 one, consolidation
 ### Lane 1: field session 1.1.308
 - [ ] **Guided field session on 1.1.308.** Checklist `docs/testing/FIELD_SESSION_1.1.308.md`
       (replaces the 1.1.202 file; protocol in `docs/testing/GUIDED_SESSION_PROTOCOL.md`). 204 source
-      items: 7 dropped, 166 SANDBOX, 31 HUMAN. Two sandbox passes on 2026-12-13 ran 61 of them: 49 pass,
-      10 fail (lines below), and the custom skin URL is blocked on the reporter. Still to do:
+      items: 7 dropped, 166 SANDBOX, 31 HUMAN. Three sandbox passes on 2026-12-13 gave 50 pass,
+      11 fail (lines below), and the custom skin URL is blocked on the reporter. Still to do:
   - [ ] HUMAN session: 31 items in three blocks (sandbox voices and installers, screens at a small
         window, then Bradley's main world: first start, plate gate, stairs, Fortify #128 drift/expand, night skip,
         an hour of play for tick-guard and fall checks).
-  - [ ] Remaining SANDBOX items (106 not run): souls stagings (17), Fortify carve staging (9),
-        village staging for tamed T4-T7, the two-player items the rig did not reach (21 plus tamed T9
-        and T12) and the rest of the single-player list. #144 needs a flee pause into a hole, which
+  - [ ] Remaining SANDBOX items (104 not run): souls stagings (17), Fortify carve and tower items on a
+        fresh wall (the #49 spin blocks them on the test wall), tamed-animal items behind T1, the
+        two-player items the rig did not reach (mostly pixel-driven screens, plus tamed T9 and T12), six
+        partial rows from pass 2, and the rest of the single-player list. #144 needs a flee pause into a hole, which
         has no direct trigger. The custom skin URL waits on the reporter's URL.
 - [ ] **Post-session autopsy** in the established pattern; fixes as one build.
 
@@ -1176,13 +1177,22 @@ or been dropped (the 1.1.202 field session became the 1.1.308 one, consolidation
 
 ### Found by the 1.1.308 sandbox pass (2026-12-13)
 Evidence is in the field checklist row named in brackets. Not fixed in this pass.
-- [ ] **P2 (S)** (uncertain, seen in sandbox pass 2, 2026-12-13) Two idle bots logged `Idle hobbies blocked
-      for <bot>: backoff:199t` every 10 s with the value never changing for 25+ minutes, so no hobby
-      started. The decision tick looks re-armed 200 ticks ahead on every pass (one bot's lines pair with
-      `Idle wooden fallback: ... blocked - no safe woodcut target`). Trace which path sets it [pass 2 notes].
+- [ ] **P1 (S)** Fortify resume spins a worker at full CPU for up to 30 minutes when an edge has no
+      planned place blocks. In `FortifyVillageSkill.buildWall` the empty-edge branch adds the edge to
+      `completedEdges` and `continue`s, but never adds it to `edgesVisited`, so
+      `pickNearestRemainingEdge` returns the same edge on every pass until the Phase B time budget. The
+      skill thread logs nothing, the wall stops progressing, and only `/bot stop` ends it. Seen twice in
+      sandbox pass 2 (2026-12-13) on a wall whose edges 8 and 10 have no planned blocks: jstack showed the
+      thread RUNNABLE in `FortificationLayout.blocksForEdge`, 177 s then 260 s of CPU. Code dates from
+      2026-02-21, not a 1.1.308 regression. Fix: add the edge to `edgesVisited` before the `continue`, plus
+      a pure test over the edge picker [#49].
 - [ ] **P3 (S)** The flower-gift path in `BotMutualAidService` refuses without a log line, so a field check
       can't tell "the recipient is full" from "never offers" (no offer in 5 min with room, armor, a weapon
       and the same owner). Add a DEBUG reason line [#129].
+- [ ] **P3 (S)** A non-op's [Yes]/[No] click on a precious-food prompt first opens vanilla's "Confirm Command
+      Execution: requires elevated permissions" dialog, although `/frens feed` is open to everyone, and the
+      offer expires after 15 s, so a slow reader loses it. The prompt also prints twice per right-click.
+      Seen in sandbox pass 3 on the two-player rig (2026-12-13) [#97].
 - [ ] **P2 (M)** Party scenes: a question to "bots," / "everyone" / "guys" with three bots eligible
       gets one line (`lines=1`); a repeat fails `MALFORMED` with `dropped rawLine=0
       reason=UNKNOWN_SPEAKER` (17:46:11, again 17:46:45) [#113, #67].
