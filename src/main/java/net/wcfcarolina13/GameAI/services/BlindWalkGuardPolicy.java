@@ -159,7 +159,25 @@ public final class BlindWalkGuardPolicy {
         }
     }
 
+    /**
+     * Deepest dip a level walk may step into (1.1.311, pit fall lane). A player jumps about 1.25
+     * blocks, so a hole of two or more is one the bot cannot walk back out of: it needs a dug
+     * stair or a pillar. The near-goal shortcut walked a guarding bot straight into the 3-deep
+     * pit between it and a drop, since 3 is still a safe fall; refused, the planner routes round.
+     */
+    public static final int LEVEL_WALK_MAX_DROP = 1;
+
     private BlindWalkGuardPolicy() {
+    }
+
+    /**
+     * The drop limit for a straight walk from feet level {@code startFeetY} to a goal at
+     * {@code goalFeetY}: a goal no more than one block below the start is a level walk, and no
+     * hole on the way can be the way there ({@link #LEVEL_WALK_MAX_DROP}); a goal further down
+     * keeps the vanilla fall threshold.
+     */
+    public static int maxSafeDropFor(int startFeetY, int goalFeetY) {
+        return goalFeetY >= startFeetY - 1 ? LEVEL_WALK_MAX_DROP : MAX_SAFE_DROP;
     }
 
     /** {@link #decide(List, int, int, boolean)} with the vanilla fall threshold, the default horizon and a dry start. */

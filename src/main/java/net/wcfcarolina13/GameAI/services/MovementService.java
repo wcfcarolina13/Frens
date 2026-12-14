@@ -918,7 +918,7 @@ public final class MovementService {
             if (distSq <= 144.0D && dy <= 2) {
                 // Blind-walk guard: a refused shortcut is skipped (planning below sees the drop or
                 // lava); a capped one walks the safe stretch and then plans the rest.
-                BlindLineSnapshot guard = guardBlindWalk(player, destination, label + "-shortcut");
+                BlindLineSnapshot guard = guardBlindWalk(player, destination, label + "-shortcut", true);
                 if (guard.decision().allowed()) {
                     boolean direct = walkDirect(player, guard.walkTarget(destination), fastReplan ? 900L : 2400L);
                     if (direct && !guard.decision().capped()) {
@@ -3164,6 +3164,17 @@ public final class MovementService {
      * of its own.
      */
     private static BlindLineSnapshot guardBlindWalk(ServerPlayerEntity player, BlockPos destination, String label) {
+        return guardBlindWalk(player, destination, label, false);
+    }
+
+    /**
+     * @param levelRule refuse (or cap at) a hole the bot could not walk back out of when the goal
+     *                  is not below it ({@link BlindWalkGuardPolicy#maxSafeDropFor}); the
+     *                  near-goal shortcut uses it; the no-path fallback and pursuit keep the
+     *                  vanilla fall limit (no sandbox trace showed them walking into a pit)
+     */
+    private static BlindLineSnapshot guardBlindWalk(ServerPlayerEntity player, BlockPos destination, String label,
+                                                    boolean levelRule) {
         BlindLineSnapshot none = new BlindLineSnapshot(List.of(), false, BlindWalkGuardPolicy.Decision.allow(0));
         if (player == null || destination == null) {
             return none;
@@ -3177,7 +3188,11 @@ public final class MovementService {
             List<BlockPos> cells = new ArrayList<>();
             List<BlindWalkGuardPolicy.CellFact> facts = new ArrayList<>();
             sampleBlindLine(world, player, destination, startInWater, cells, facts, BLIND_WALK_DROP_SCAN);
-            return new BlindLineSnapshot(cells, startInWater, BlindWalkGuardPolicy.decide(facts, startInWater));
+            int maxDrop = levelRule
+                    ? BlindWalkGuardPolicy.maxSafeDropFor(player.getBlockY(), destination.getY())
+                    : BlindWalkGuardPolicy.MAX_SAFE_DROP;
+            return new BlindLineSnapshot(cells, startInWater, BlindWalkGuardPolicy.decide(facts, maxDrop,
+                    BlindWalkGuardPolicy.DEFAULT_REFUSE_HORIZON, startInWater));
         }, 750L, null);
         if (snapshot == null) {
             LOGGER.debug("blind-walk guard [{}]: no snapshot for {} -> {}, allowing as before",

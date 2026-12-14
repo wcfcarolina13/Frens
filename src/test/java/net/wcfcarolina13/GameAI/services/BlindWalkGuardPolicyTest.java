@@ -474,4 +474,39 @@ class BlindWalkGuardPolicyTest {
         assertFalse(Decision.refuse("x").capped());
         assertEquals("x", Decision.refuse("x").reason());
     }
+
+    // --- 1.1.311 level walks: no hole the bot cannot walk back out of ---
+
+    @Test
+    void aLevelGoalUsesTheOneBlockLimit() {
+        assertEquals(1, BlindWalkGuardPolicy.LEVEL_WALK_MAX_DROP);
+        assertEquals(1, BlindWalkGuardPolicy.maxSafeDropFor(120, 120));
+        assertEquals(1, BlindWalkGuardPolicy.maxSafeDropFor(120, 121));
+        assertEquals(1, BlindWalkGuardPolicy.maxSafeDropFor(120, 119));
+        assertEquals(3, BlindWalkGuardPolicy.maxSafeDropFor(120, 118));
+    }
+
+    @Test
+    void aThreeDeepPitBetweenAGuardAndItsDropIsRefusedOnALevelWalk() {
+        // the sandbox staging: grade, then the 2-wide pit 3 deep two cells out, the drop beyond
+        List<CellFact> line = flatThen(1, CellFact.drop(3), CellFact.drop(3), CellFact.flat(), CellFact.flat());
+        assertTrue(BlindWalkGuardPolicy.decide(line).allowed(), "3 is a safe fall, so the old limit walked in");
+        Decision level = BlindWalkGuardPolicy.decide(line, BlindWalkGuardPolicy.maxSafeDropFor(120, 120),
+                BlindWalkGuardPolicy.DEFAULT_REFUSE_HORIZON, false);
+        assertEquals(Verdict.REFUSE, level.verdict());
+    }
+
+    @Test
+    void aOneBlockStepDownStaysAllowedOnALevelWalk() {
+        List<CellFact> line = flatThen(1, CellFact.drop(1), CellFact.flat());
+        assertEquals(Verdict.ALLOW, BlindWalkGuardPolicy.decide(line, 1, BlindWalkGuardPolicy.DEFAULT_REFUSE_HORIZON, false).verdict());
+    }
+
+    @Test
+    void aFarHoleCapsALevelWalkShortOfIt() {
+        List<CellFact> line = flatThen(5, CellFact.drop(2));
+        Decision d = BlindWalkGuardPolicy.decide(line, 1, BlindWalkGuardPolicy.DEFAULT_REFUSE_HORIZON, false);
+        assertEquals(Verdict.ALLOW_UP_TO, d.verdict());
+        assertEquals(4, d.safeCells());
+    }
 }
