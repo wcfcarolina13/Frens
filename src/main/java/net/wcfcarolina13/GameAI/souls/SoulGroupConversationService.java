@@ -405,8 +405,17 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
         if (turn.kind() == SoulGroupTypes.SceneKind.PLAYER && rosterNames.size() >= 2) {
             TopUpRun run = new TopUpRun(turn, token, correlationId, history, profiles, rosterNames,
                     parse.lines(), privateSeedOwner, outcome);
-            run.done.whenComplete((ignored, error) -> handOff(turn, token, correlationId, run.privateOwner,
-                    result, parse, run.lines, rosterNames, queueDepthAtSubmit, submitStartNanos, outcome));
+            run.done.whenComplete((ignored, error) -> {
+                if (run.abortCode != null) {
+                    // The conversation moved on mid top-up (party reset, owner gone): the scene
+                    // from before it must not play. Close the turn like a cancelled scene call.
+                    failTurn(turn, token, correlationId, run.abortCode, result.provider(), result.model(),
+                            result.elapsedMillis(), outcome, run.privateOwner);
+                    return;
+                }
+                handOff(turn, token, correlationId, run.privateOwner, result, parse, run.lines, rosterNames,
+                        queueDepthAtSubmit, submitStartNanos, outcome);
+            });
             run.start();
             return;
         }
@@ -424,15 +433,19 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
      * ({@link SoulGroupPromptAssembler#assembleSingleVoice}) that sees every line accepted so far.
      * A reply that is empty or tagged with someone else is dropped, never re-attributed
      * ({@link SoulGroupResponseValidator#singleVoiceLine}), and retried once. A failed provider
-     * call leaves that bot silent; a cancelled, stale or overloaded one ends the top-ups. Never
-     * more than {@link #MAX_TOP_UP_CALLS} calls; never fails the scene. Steps run one at a time on
-     * the provider-future threads, chained by completion callbacks, never blocking. Every path
-     * ends by completing {@link #done}, which hands the scene to playback.
+     * call leaves that bot silent; an overloaded one ends the top-ups. A cancelled or stale one
+     * aborts the scene ({@link #abortCode}): it is closed like a cancelled scene call, never played.
+     * Never more than {@link #MAX_TOP_UP_CALLS} calls, and none once the scene holds
+     * {@link SoulGroupTypes#MAX_SCENE_LINES} lines. Steps run one at a time on the provider-future
+     * threads, chained by completion callbacks, never blocking. Every path ends by completing
+     * {@link #done}, which hands the scene to playback unless it was aborted.
      */
     private final class TopUpRun {
         final CompletableFuture<Void> done = new CompletableFuture<>();
         final List<SoulGroupTypes.SceneLine> lines;
         UUID privateOwner;
+        /** CANCELLED or STALE_EPOCH from a top-up call: the scene must not be handed off. */
+        volatile SoulTypes.FailureCode abortCode;
         private final SoulGroupTypes.GroupSceneTurn turn;
         private final SoulTypes.TurnToken token;
         private final UUID correlationId;
@@ -490,7 +503,8 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
 
         private void step() {
             try {
-                if (next >= silent.size() || calls >= MAX_TOP_UP_CALLS || !isCurrent(turn, outcome)) {
+                if (next >= silent.size() || calls >= MAX_TOP_UP_CALLS
+                        || lines.size() >= SoulGroupTypes.MAX_SCENE_LINES || !isCurrent(turn, outcome)) {
                     finish();
                     return;
                 }
@@ -512,9 +526,16 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
                     step();
                     return;
                 }
-                calls++;
-                // Each call may take the full timeout: keep the scripted lanes off the floor.
+                // Each call may take the full timeout: keep the scripted lanes off the floor. Re-arm,
+                // then re-check: a cancel that landed after the check above has already run the
+                // outcome hook's release, so this re-arm would hold the floor to its ceiling.
                 SpeechFloorService.noteSpeech(turn.ownerId(), SpeechFloorPolicy.Source.SOUL_SCENE_PENDING);
+                if (!isCurrent(turn, outcome)) {
+                    releaseFloorUnlessBusy(turn.ownerId());
+                    finish();
+                    return;
+                }
+                calls++;
                 scheduler.submit(turn.key(), token.epoch(), rosterIds(turn),
                                 () -> guardedCall(turn, outcome, assembled.request()))
                         .whenComplete((result, error) -> onReply(index, privacy.owner(), result, error));
@@ -532,9 +553,13 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
                     LOGGER.info("[souls] scene correlationId={} top-up bot={} outcome=failed:{}",
                             correlationId, rosterNames.get(index),
                             error != null ? error.getClass().getSimpleName() : code);
-                    if (code == SoulTypes.FailureCode.CANCELLED || code == SoulTypes.FailureCode.STALE_EPOCH
-                            || code == SoulTypes.FailureCode.OVERLOADED) {
-                        next = silent.size(); // the conversation moved on or the queue is full
+                    if (code == SoulTypes.FailureCode.CANCELLED || code == SoulTypes.FailureCode.STALE_EPOCH) {
+                        abortCode = code; // the conversation moved on: this scene must not play
+                        finish();
+                        return;
+                    }
+                    if (code == SoulTypes.FailureCode.OVERLOADED) {
+                        next = silent.size(); // the queue is full: play what is there
                     } else {
                         advance();
                     }

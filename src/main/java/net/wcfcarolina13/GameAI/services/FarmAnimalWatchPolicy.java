@@ -13,7 +13,7 @@ package net.wcfcarolina13.GameAI.services;
  * 17x17x17 hay-bale scan) runs only for those few.</p>
  *
  * <p>Player attackers are left out on purpose: bots hunt near bases and the
- * commander butchers his own herd, so a player hit is not a raid on the farm.
+ * commander butchers their own herd, so a player hit is not a raid on the farm.
  * Hits with no attacker (fire, falls, cactus) are left out too: Step 2 has
  * nobody to engage, and a burning sheep would rerun the hay scan every scan.</p>
  */

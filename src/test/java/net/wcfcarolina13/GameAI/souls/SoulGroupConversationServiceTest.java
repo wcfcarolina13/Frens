@@ -519,6 +519,65 @@ class SoulGroupConversationServiceTest {
         assertTrue(status.messages.isEmpty());
     }
 
+    // 1.1.310 review I1: a top-up that comes back CANCELLED or STALE_EPOCH (party reset, owner
+    // gone) means the conversation moved on: the scene from before it must not play.
+    @Test
+    void staleTopUpAbortsTheSceneAndReleasesTheFloor() throws Exception {
+        assertTopUpAbortsTheScene(SoulTypes.FailureCode.STALE_EPOCH);
+    }
+
+    @Test
+    void cancelledTopUpAbortsTheSceneAndReleasesTheFloor() throws Exception {
+        assertTopUpAbortsTheScene(SoulTypes.FailureCode.CANCELLED);
+    }
+
+    private void assertTopUpAbortsTheScene(SoulTypes.FailureCode code) throws Exception {
+        net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorService.clear(OWNER_ID);
+        provider.clear();
+        provider.enqueue(CompletableFuture.completedFuture(new SoulTypes.ProviderResult(
+                true, "Jake: Mining tonight.\nSara: Fishing is safer.", null, "test", "test-model",
+                5L, null, null, null)));
+        provider.enqueue(CompletableFuture.completedFuture(new SoulTypes.ProviderResult(
+                false, "", code, "test", "test-model", 5L, null, null, null)));
+        SoulGroupTypes.GroupSceneTurn threeBots = threeBotTurn(SoulGroupTypes.SceneKind.PLAYER, "bots, what next?");
+        assertEquals(SoulGroupConversationService.Submission.FAILED, service.submit(threeBots).get(2, SECONDS));
+
+        assertTrue(player.enqueued.isEmpty(), "an aborted scene is never handed to playback");
+        assertEquals(2, provider.requests.size(), "no further top-up after the abort");
+        assertFalse(service.hasSceneResult(threeBots.routingId()));
+        long deadline = System.currentTimeMillis() + 2_000L;
+        while ((service.hasPendingScene(threeBots.routingId())
+                || !net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorService.isFloorOpen(OWNER_ID,
+                        net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorPolicy.Source.SCRIPTED_AMBIENT))
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10L);
+        }
+        assertFalse(service.hasPendingScene(threeBots.routingId()));
+        assertTrue(net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorService.isFloorOpen(OWNER_ID,
+                net.wcfcarolina13.GameAI.services.dialogue.SpeechFloorPolicy.Source.SCRIPTED_AMBIENT),
+                "an aborted scene releases its reservation");
+    }
+
+    // 1.1.310 review M3: a scene already at MAX_SCENE_LINES makes no top-up call.
+    @Test
+    void sceneAtTheLineCapMakesNoTopUpCall() throws Exception {
+        UUID ivyId = UUID.randomUUID();
+        SoulGroupTypes.GroupSceneTurn fourBots = new SoulGroupTypes.GroupSceneTurn(
+                SoulGroupTypes.SceneKind.PLAYER, OWNER_ID, "Bradley",
+                List.of(new SoulGroupTypes.SceneParticipant(JAKE_ID, "frens:jake", "Jake", grounding(JAKE_ID, "Jake")),
+                        new SoulGroupTypes.SceneParticipant(SARA_ID, "frens:jake", "Sara", grounding(SARA_ID, "Sara")),
+                        new SoulGroupTypes.SceneParticipant(MILO_ID, "frens:jake", "Milo", grounding(MILO_ID, "Milo")),
+                        new SoulGroupTypes.SceneParticipant(ivyId, "frens:jake", "Ivy", grounding(ivyId, "Ivy"))),
+                "bots, what next?", Instant.EPOCH, UUID.randomUUID());
+        replies("Jake: Mining tonight.\nSara: Fishing is safer.\nMilo: I want to farm.\n"
+                        + "Jake: Farming is slow.\nSara: Fish are slower.\nMilo: Then mining it is.",
+                "Ivy: I should not be asked.");
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED, service.submit(fourBots).get(2, SECONDS));
+
+        assertEquals(SoulGroupTypes.MAX_SCENE_LINES, player.enqueued.get(0).lines().size());
+        assertEquals(1, provider.requests.size(), "a full scene makes no top-up call");
+    }
+
     @Test
     void ambientAndFullyAnsweredScenesMakeNoTopUpCall() throws Exception {
         replies("Jake: Quiet out here.");
