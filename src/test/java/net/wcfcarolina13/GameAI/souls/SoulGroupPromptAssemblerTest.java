@@ -975,4 +975,85 @@ class SoulGroupPromptAssemblerTest {
         assertTrue(contents(assembled.request()).contains("Bradley: yes, still scared of the dark"));
         assertEquals(owner, assembled.historyOwner());
     }
+
+    // === 1.1.309 (#113, #67): party scenes cast only the bots that are here ===
+
+    private static SoulTypes.ConversationRecord inScene(UUID scene, long seq, SoulTypes.TurnKind kind, String content) {
+        return new SoulTypes.ConversationRecord(scene, 0L, seq, kind, content, Instant.EPOCH, "", "", null, null);
+    }
+
+    @Test
+    void historyLinesFromBotsOutsideTheRosterAreNotReplayed() {
+        List<SoulTypes.ConversationRecord> history = List.of(
+                record(0, SoulTypes.TurnKind.HEARD, "Bradley: hey guys, we have wood"),
+                record(1, SoulTypes.TurnKind.SPOKEN, "Baddy: Good timing, we could use one."),
+                record(2, SoulTypes.TurnKind.SPOKEN, "**Sara**: fishing is safer."),
+                record(3, SoulTypes.TurnKind.SPOKEN, "an untagged line"));
+        List<String> replayed = contents(assembler.assemble(UUID.randomUUID(), "m", turn("ok"),
+                List.of(profile("frens:jake", "Jake"), profile("frens:jake", "Jake")), history,
+                Duration.ofSeconds(5)));
+        assertFalse(replayed.stream().anyMatch(c -> c.contains("Baddy")), replayed.toString());
+        assertTrue(replayed.contains("**Sara**: fishing is safer."));
+        assertTrue(replayed.contains("an untagged line"));
+        assertTrue(replayed.contains("Bradley: hey guys, we have wood"), "the owner's line still replays");
+    }
+
+    @Test
+    void absentSpeakerCheckIgnoresHeardAndUntaggedLines() {
+        List<String> roster = List.of("Jake", "Okie");
+        assertTrue(SoulGroupPromptAssembler.isAbsentSpeakerLine(
+                record(0, SoulTypes.TurnKind.SPOKEN, "Baddy: hi"), roster));
+        assertFalse(SoulGroupPromptAssembler.isAbsentSpeakerLine(
+                record(0, SoulTypes.TurnKind.SPOKEN, "okie: hi"), roster));
+        assertFalse(SoulGroupPromptAssembler.isAbsentSpeakerLine(
+                record(0, SoulTypes.TurnKind.HEARD, "Bradley: hi"), roster));
+        assertFalse(SoulGroupPromptAssembler.isAbsentSpeakerLine(
+                record(0, SoulTypes.TurnKind.SPOKEN, "no tag here"), roster));
+    }
+
+    @Test
+    void linesOfOneSceneReplayAsOneAssistantTurn() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        List<SoulTypes.ConversationRecord> history = List.of(
+                inScene(first, 0, SoulTypes.TurnKind.HEARD, "Bradley: plans?"),
+                inScene(first, 1, SoulTypes.TurnKind.SPOKEN, "Jake: mining."),
+                inScene(first, 2, SoulTypes.TurnKind.SPOKEN, "Sara: fishing."),
+                inScene(second, 3, SoulTypes.TurnKind.SPOKEN, "Jake: still mining."));
+        List<SoulTypes.Message> messages = assembler.assemble(UUID.randomUUID(), "m", turn("ok"),
+                List.of(profile("frens:jake", "Jake"), profile("frens:jake", "Jake")), history,
+                Duration.ofSeconds(5)).messages();
+        List<String> replayed = messages.stream().map(SoulTypes.Message::content).toList();
+        int merged = replayed.indexOf("Jake: mining.\nSara: fishing.");
+        assertTrue(merged > 0, replayed.toString());
+        assertEquals(SoulTypes.Role.ASSISTANT, messages.get(merged).role());
+        assertEquals("Bradley: plans?", replayed.get(merged - 1));
+        assertEquals("Jake: still mining.", replayed.get(merged + 1), "another scene stays its own turn");
+    }
+
+    @Test
+    void aBotOnAnotherBotsPersonaIsCastUnderItsOwnName() {
+        assertEquals("You are Okie, a field engineer. Okie likes tools.",
+                SoulGroupPromptAssembler.renameIdentity("You are Jake, a field engineer. Jake likes tools.",
+                        "Jake", "Okie"));
+        assertEquals("You are Jake.", SoulGroupPromptAssembler.renameIdentity("You are Jake.", "Jake", "jake"));
+        assertEquals("Jakeson stays.", SoulGroupPromptAssembler.renameIdentity("Jakeson stays.", "Jake", "Okie"));
+        SoulTypes.SoulProfile jakeProfile = new SoulTypes.SoulProfile("frens:jake", "Jake",
+                List.of("You are Jake, an engineer."), List.of(), List.of(), List.of());
+        String cast = contents(assembler.assemble(UUID.randomUUID(), "m", turn("ok"),
+                List.of(jakeProfile, jakeProfile), List.of(), Duration.ofSeconds(5))).stream()
+                .filter(c -> c.startsWith("CAST")).findFirst().orElseThrow();
+        assertTrue(cast.contains("Jake:\nYou are Jake, an engineer."), cast);
+        assertTrue(cast.contains("Sara:\nYou are Sara, an engineer."), cast);
+    }
+
+    @Test
+    void playerSceneContractAsksEveryCompanionToAnswer() {
+        String contract = assembler.assemble(UUID.randomUUID(), "m", turn("ok"),
+                List.of(profile("frens:jake", "Jake"), profile("frens:jake", "Jake")), List.of(),
+                Duration.ofSeconds(5)).messages().get(0).content();
+        assertTrue(contract.contains("each companion answers in turn"), contract);
+        assertFalse(contract.contains("must be the LAST line"), contract);
+        assertTrue(contract.contains("never speak on their behalf"), contract);
+    }
 }

@@ -111,7 +111,7 @@ public final class SoulGroupPromptAssembler {
             List<SoulTypes.SoulProfile> profiles,
             List<SoulTypes.ConversationRecord> partyHistory, Duration timeout) {
         List<SoulTypes.Message> messages = new ArrayList<>();
-        messages.add(sceneContract());
+        messages.add(sceneContract(turn.kind()));
         messages.add(castBlock(turn, profiles));
         messages.add(stateBlock(turn));
         threadsBlock(turn).ifPresent(messages::add);
@@ -119,7 +119,7 @@ public final class SoulGroupPromptAssembler {
         AboutBlock about = aboutBlock(turn);
         about.message().ifPresent(messages::add);
         beliefsBlock(turn).ifPresent(messages::add);
-        HistoryBlock history = boundedHistory(partyHistory, turn.audience());
+        HistoryBlock history = boundedHistory(partyHistory, turn.audience(), rosterNames(turn));
         messages.addAll(history.messages());
         // A PLAYER scene with several companions: without this every model answered with one
         // line from one bot (field finding 2). A separate SYSTEM message, so the owner's user
@@ -249,7 +249,22 @@ public final class SoulGroupPromptAssembler {
 
     // === Scene contract (stable, provider-neutral, no interpolation) ===
 
-    private SoulTypes.Message sceneContract() {
+    /**
+     * 1.1.309 (#113, #67): in a PLAYER scene the owner asked the group, so every answer addresses
+     * them. The ambient rule "a line addressing the player must be the LAST line" then told the
+     * model to stop after the first answer; a replay of the sandbox prompt gave one speaker in
+     * most replies. PLAYER scenes get a turn-taking sentence in its place. Both variants are
+     * static text: the kind only picks one.
+     */
+    static String playerAddressRule(SoulGroupTypes.SceneKind kind) {
+        return kind == SoulGroupTypes.SceneKind.PLAYER
+                ? "for them and never speak on their behalf. When the player asks the group\n"
+                        + "something, each companion answers in turn, each on their own line."
+                : "for them and never speak on their behalf. If a companion addresses the player,\n"
+                        + "that line must be the LAST line of the scene, so the player can answer.";
+    }
+
+    private SoulTypes.Message sceneContract(SoulGroupTypes.SceneKind kind) {
         return new SoulTypes.Message(SoulTypes.Role.SYSTEM, String.join("\n",
                 "SCENE CONTRACT",
                 "You are narrating one short spoken exchange among a player's companions in a",
@@ -258,8 +273,7 @@ public final class SoulGroupPromptAssembler {
                 "Speakers must be chosen from the CAST list below. Never invent a speaker, never",
                 "write a line for the player, and never add narration or stage directions.",
                 "The player is present but is NOT a speaker here: never answer a question meant",
-                "for them and never speak on their behalf. If a companion addresses the player,",
-                "that line must be the LAST line of the scene, so the player can answer.",
+                playerAddressRule(kind),
                 "Trust CURRENT STATE over instinct: when it says the group is fed, sheltered, or",
                 "at home base, do not fret about food, shelter, or moving on.",
                 "At most two lines per companion and at most six lines in total; shorter is",
@@ -298,7 +312,8 @@ public final class SoulGroupPromptAssembler {
             sb.append(participant.displayName()).append(":\n");
             if (profile != null) {
                 StringBuilder identity = new StringBuilder();
-                identity.append(String.join(" ", profile.identity()));
+                identity.append(renameIdentity(String.join(" ", profile.identity()),
+                        profile.displayName(), participant.displayName()));
                 if (!profile.values().isEmpty()) {
                     identity.append(" Values: ").append(String.join("; ", profile.values())).append('.');
                 }
@@ -309,6 +324,31 @@ public final class SoulGroupPromptAssembler {
             }
         }
         return new SoulTypes.Message(SoulTypes.Role.SYSTEM, sb.toString());
+    }
+
+    /**
+     * 1.1.309 (#113): a bot bound to another bot's persona (Okie on {@code frens:jake}, the
+     * fallback for any name without a profile of its own) was cast as "Okie: You are Jake, ...",
+     * beside the real Jake. The persona's own name is swapped for the bot's, whole words only, so
+     * the cast has one Jake. Unchanged when the names already match or either is blank.
+     */
+    static String renameIdentity(String identity, String profileName, String botName) {
+        if (identity == null || profileName == null || botName == null
+                || profileName.isBlank() || botName.isBlank()
+                || SoulGroupResponseValidator.normalize(profileName)
+                        .equals(SoulGroupResponseValidator.normalize(botName))) {
+            return identity == null ? "" : identity;
+        }
+        return java.util.regex.Pattern.compile("\\b" + java.util.regex.Pattern.quote(profileName.strip()) + "\\b")
+                .matcher(identity).replaceAll(java.util.regex.Matcher.quoteReplacement(botName.strip()));
+    }
+
+    private static List<String> rosterNames(SoulGroupTypes.GroupSceneTurn turn) {
+        List<String> names = new ArrayList<>(turn.roster().size());
+        for (SoulGroupTypes.SceneParticipant participant : turn.roster()) {
+            names.add(participant.displayName());
+        }
+        return names;
     }
 
     // === Current state (Frens-supplied, never invented) ===
@@ -587,8 +627,37 @@ public final class SoulGroupPromptAssembler {
     private record HistoryBlock(List<SoulTypes.Message> messages, UUID privateOwner) {
     }
 
+    /**
+     * 1.1.309 (#113, #67): true when a SPOKEN party line was said by a bot outside this scene's
+     * roster. The party transcript is shared by every scene the owner has had, so it replays
+     * lines from bots that are not here. In the 1.1.308 sandbox pass the last twelve turns held
+     * "Baddy:" answering every "hey guys", and the model opened with "Baddy:" in 6 of 10 replays
+     * of the same prompt; the validator dropped it as UNKNOWN_SPEAKER (one scene failed outright
+     * as MALFORMED). A line with no speaker tag is kept.
+     */
+    static boolean isAbsentSpeakerLine(SoulTypes.ConversationRecord record, List<String> rosterNames) {
+        if (record.kind() != SoulTypes.TurnKind.SPOKEN || rosterNames == null || rosterNames.isEmpty()) {
+            return false;
+        }
+        String content = record.content();
+        int colon = content.indexOf(':');
+        if (colon <= 0) {
+            return false;
+        }
+        String tag = SoulGroupResponseValidator.normalize(content.substring(0, colon));
+        if (tag.isEmpty()) {
+            return false;
+        }
+        for (String name : rosterNames) {
+            if (SoulGroupResponseValidator.normalize(name).equals(tag)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private HistoryBlock boundedHistory(List<SoulTypes.ConversationRecord> partyHistory,
-                                       SoulPrivacyPolicy.Audience audience) {
+                                       SoulPrivacyPolicy.Audience audience, List<String> rosterNames) {
         List<SoulTypes.ConversationRecord> relevant = new ArrayList<>();
         // 1.1.296: the owner's HEARD line in a privately seeded scene shares that scene's mark.
         for (SoulTypes.ConversationRecord record : SoulPrivacyPolicy.withInheritedPrivacy(partyHistory)) {
@@ -598,6 +667,9 @@ public final class SoulGroupPromptAssembler {
             }
             if (!SoulPrivacyPolicy.admitsRecord(record, audience)) {
                 continue; // privately seeded line; this scene's audience may not hear it
+            }
+            if (isAbsentSpeakerLine(record, rosterNames)) {
+                continue; // a bot not in this scene; replaying it invites the model to cast it
             }
             if (record.kind() == SoulTypes.TurnKind.HEARD || record.kind() == SoulTypes.TurnKind.SPOKEN) {
                 relevant.add(record);
@@ -609,6 +681,7 @@ public final class SoulGroupPromptAssembler {
         Deque<SoulTypes.Message> ordered = new ArrayDeque<>();
         int totalChars = 0;
         UUID privateOwner = null;
+        UUID mergedScene = null;
         for (int i = capped.size() - 1; i >= 0; i--) {
             SoulTypes.ConversationRecord record = capped.get(i);
             int length = record.content().length();
@@ -622,7 +695,18 @@ public final class SoulGroupPromptAssembler {
             SoulTypes.Role role = record.kind() == SoulTypes.TurnKind.HEARD
                     ? SoulTypes.Role.USER
                     : SoulTypes.Role.ASSISTANT;
-            ordered.addFirst(new SoulTypes.Message(role, record.content()));
+            // 1.1.309 (#113): the lines of one scene replay as ONE assistant turn, the shape the
+            // model is asked to produce. One message per line taught it that a reply is a single
+            // line (sandbox replay: 2 of 12 replies had a second speaker, 9 of 12 with this).
+            SoulTypes.Message newer = ordered.peekFirst();
+            if (role == SoulTypes.Role.ASSISTANT && newer != null && newer.role() == SoulTypes.Role.ASSISTANT
+                    && record.correlationId() != null && record.correlationId().equals(mergedScene)) {
+                ordered.removeFirst();
+                ordered.addFirst(new SoulTypes.Message(role, record.content() + "\n" + newer.content()));
+            } else {
+                ordered.addFirst(new SoulTypes.Message(role, record.content()));
+            }
+            mergedScene = role == SoulTypes.Role.ASSISTANT ? record.correlationId() : null;
         }
         return new HistoryBlock(new ArrayList<>(ordered), privateOwner);
     }
