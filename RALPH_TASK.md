@@ -4,7 +4,19 @@ The newest session handoff comes first, then "Recovered deferrals", then the bac
 Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded handoffs and old session notes are in
 `docs/handoffs/ARCHIVE_2026.md`. History is `changelog.md`.
 
-## Session Handoff 2026-12-14 (1.1.311) — next session starts here
+## Session Handoff 2026-12-14 (1.1.312) — next session starts here
+
+**State:** 1.1.312 = 1.1.311 (`53380613`) plus Listening Key (`ad79b53a`, `bc9d9abf`, `d57473fd`, `e31816cb`), First-Time How-To Tip (`a360ad3f`, `bc9d9abf`), and Guide/roadmap docs (`c2f11a9a`, `bc9d9abf`). Full commit list and rulings in `changelog.md` "1.1.312". Local main only: not pushed, not on Nirn, not on Modrinth. Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4945 tests** (4933 -> 4945, +12 across 487 XML suites), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift. Final jar md5 `f5e76e08e066f198b5ef3d1018c00685` (copied with Modrinth notes draft to `.superpowers/releases/`). Code review + fix wave + scoped re-review **Merge-ready** (caught Critical `/frens` client/server command root collision, multiplayer ownership preference, and async save recovery before release).
+
+**Sandbox verification (muted `mcp-sandbox`, `P4 Fresh`, AI chat OFF):**
+- **First-time how-to tip:** fired once after command (`[first-time-tip] delivered player=RotiWokeman bot=TipJake trigger=command`), rendered `TipJake: By the way, you can ask me how anything in Frens works right in chat. Say "TipJake, how do I fast travel?", start with "Bots, ..." to ask everyone, or use the listening key (V) to talk without saying a name.`, wrote `P4 Fresh/frens/first-time-howto-tip-seen.txt`, `0` repeats in-session, and `0` repeats after full restart (`sb_down` + `sb_up`).
+- **Listening key (Toggle & Hold + HUD):** verified `key.frens.listening` (default `V`) in Toggle and Hold (6000 ms hold + release) modes, all 3 routing priorities live (`NEAREST` -> `FOLLOWING` -> `LOOKED_AT`) answering from Guide with AI chat OFF, explicit name (`TipBob, ...`) and `Bots, ...` overrides while listening is active, `/frens guide` non-collision, and bottom-right HUD pill (`e31816cb` lifted clear of hotbar at large GUI scales). Sandbox cleaned up (test bots despawned/removed, receipt removed, `soulsEnabled` restored, lock released, Prism closed).
+
+**Out of scope / still open (untouched):** Guide search chatbot (kept open below and in roadmap "Under consideration"), sunset walk-off (`U1`), `#54` clerk call vs prompt, `H2` auto-cook one raw kind, `#113` absent-bot reassignment, LAN guest toggle, mob attack filter vs self-defense, `#115` screenshots, and Lane 1 HUMAN session (`FIELD_SESSION_1.1.308.md`).
+
+**Needs Bradley:** OK to push 1.1.309-1.1.312, Nirn deploy, Modrinth upload (notes + jar in `.superpowers/releases/`), closing `#128`, and the open rulings.
+
+## Session Handoff 2026-12-14 (1.1.311) — superseded by 1.1.312 above
 
 **State:** 1.1.311 = 1.1.310 (`6688bd13`) plus Lane 2 pit-fall fixes (`f1353d2e`, `423b6f28`, `1e4d3085`, `ad479838`), pass-1 sandbox fixes (`d42ff203` worn-armour ping-pong, `42d54f09` `#117` farm crop uprooting, `aa2105dd` + `7789f060` `#161` hungry auto-cook ledger ownership, `5f397a3b` Javadocs), pass-2 sandbox fixes (`ed93be64` `#28` Spells Enchant client close NPE, `b5f27015` `#141` hovel wool carpet clutter), and backlog/roadmap ideas (`75abc80b`). Full commit list in `changelog.md` "1.1.311". Local main only: not pushed, not on Nirn, not on Modrinth. Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4933 tests** (4902 -> 4933, +31 across 485 XML suites), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift. Final jar md5 `a84f2e6715be87cfac38e8a44fc1b147` (copied with Modrinth notes draft to `.superpowers/releases/`). All three review batches Merge-ready (`ed93be64` + `b5f27015` reviewed before release; 2 minors noted, 0 Critical/Important).
 
@@ -1220,19 +1232,8 @@ or been dropped (the 1.1.202 field session became the 1.1.308 one, consolidation
       answers from Guide text with links to the cards it used. Reuse the `GuideQuestionMatcher` /
       `GuideChatAnswer` grounding. The AI answer needs AI chat on; without it, fall back to the best
       matches. It never starts actions.
-- [ ] **Listening key ("whoever is listening").** A key binding so a player can talk to frens without
-      naming one, with a setting for Hold (press to talk) or Toggle (sticky). While it is on, an
-      unaddressed chat line is routed as if addressed: to the bot the player is looking at, else the bot
-      following them, else the nearest bot in range. A HUD marker shows that it is on and who will hear.
-      It works with any dictation tool that types into chat, so the mod needs no speech-to-text. Reuses
-      the routing for "Bots, ..." and the DM follow-up window.
-- [ ] **First-time how-to tip.** The first time a player plays with Frens (stored per player per world,
-      so it survives restarts and shows once), a fren mentions in chat, at a natural moment, that you can
-      ask it how to use the mod ("Jake, how do I fast travel?") and that "Bots, ..." asks everyone
-      (mention the listening key too once it exists). After the first greeting or the first command the
-      player gives, never mid-combat or while another bot is speaking, at most once, from one bot. Hook
-      point is likely `GreetingPolicy` and the first-sighting path. Works with AI chat off (Guide answers
-      need no AI). Text only, no new voice clip.
+- [x] **Listening key ("whoever is listening").** ✅ 1.1.312 (`ad79b53a`, `bc9d9abf`, `d57473fd`, `e31816cb`): Configurable keybind (`key.frens.listening`, default `V`) with Hold (press-to-talk, works while ChatScreen is open) and Toggle (default sticky) modes in `Admin -> Behavior -> Listening Key Mode` and `/frenslisten hold|toggle|status`, bottom-right HUD target pill, ownership-aware priority routing (`LOOKED_AT` -> `FOLLOWING` -> `NEAREST` within 32 blocks), reusing existing chat/Guide routing with or without AI chat. Unit-tested (`ListeningKeyPolicyTest`) and verified live in muted `mcp-sandbox`.
+- [x] **First-time how-to tip.** ✅ 1.1.312 (`a360ad3f`, `bc9d9abf`): One-time per-player, per-world chat tip persisted atomically in `<world>/frens/first-time-howto-tip-seen.txt` (`FirstTimeHowToTipStore`, `FirstTimeHowToTipPolicy`, `FirstTimeHowToTipService`), spoken text-only by one fren 3 s after its first greeting or the player's first command (gated on combat and `SpeechFloorService`), mentioning `"<bot>, how do I fast travel?"`, `"Bots, ..."`, and `key.frens.listening`. Works with AI chat off; unit-tested (`FirstTimeHowToTipPolicyTest`) and verified across restart in muted `mcp-sandbox`.
 
 ### Found by the 1.1.308 sandbox pass (2026-12-13)
 Evidence is in the field checklist row named in brackets. Not fixed in this pass.
