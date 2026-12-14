@@ -8,7 +8,7 @@ Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded ha
 
 **State:** main code unchanged at 1.1.308 (`0a073ac4`). This session built the 1.1.308 field checklist (`docs/testing/FIELD_SESSION_1.1.308.md`, replaces the 1.1.202 file), ran a muted sandbox pass on the 1.1.308 jar, replaced the 2026-09-03 lineup (archived in `docs/handoffs/ARCHIVE_2026.md`) with the Backlog Lineup 2026-12-13 below, and refreshed the Guide Roadmap card and its wiki page. No mod code changed and `mod_version` was not bumped.
 
-**Field checklist:** 204 source items (the open 1.1.202 items with the still-open 1.1.175 ones, the memory digest checklist, the four hunger checks, the 15 tamed-animal checks, the two community sandbox tests and the five "retest in sandbox" lines). 7 dropped with a reason each, 166 SANDBOX, 31 HUMAN. Sandbox passes (after pass 4, 2026-12-14, with four rows moved to HUMAN, so 162 SANDBOX and 35 HUMAN): 67 PASS, 15 FAIL, 1 BLOCKED, 79 NOT RUN. Pass 4 ran the souls stagings, the fresh-world and commands-off rows, fishing, creeper and Fortify carve: 14 PASS, 2 new FAIL (#54 no side-channel tail, #170 herd count in the first-sighting key), the rest NOT RUN with a reason in the row (Fortify #47 and #50 never produced a layout carve, all 17 towers ended incomplete), and #21, #7, #128 and #130 moved to HUMAN as pixel or ear checks. Pass 1 gave 22 PASS, 10 FAIL. Pass 2 (same day) ran 29 more: 27 PASS and no new FAIL (chest and supply staging, part of the two-player rig batch), C-skin BLOCKED on the reporter's URL. Pass 3 (same evening) gave 23 rows a verdict: 10 PASS (including #139 by a Permit and Unclaim route), 3 new FAIL (#49 Fortify resume worker spin, #120 double feed per right-click, T7 golem never fled), 10 still NOT RUN with a reason, and relabelled six pass-2 PASS rows to NOT RUN (partial) where the named line was never seen. Each FAIL is a line under "Found by the 1.1.308 sandbox pass" in the lineup. The hunger checks were rewritten to current code (auto-hunt at food 10 or less, reserve 8, no stop-at-4 target) and all four pass. Five uncertain backlog lines were retested: four ticked, soilFail reproduces.
+**Field checklist:** 204 source items (the open 1.1.202 items with the still-open 1.1.175 ones, the memory digest checklist, the four hunger checks, the 15 tamed-animal checks, the two community sandbox tests and the five "retest in sandbox" lines). 7 dropped with a reason each, 166 SANDBOX, 31 HUMAN. Sandbox passes (after pass 4, 2026-12-14, with four rows moved to HUMAN, so 162 SANDBOX and 35 HUMAN): 70 PASS, 17 FAIL, 1 BLOCKED, 74 NOT RUN. Pass 4 ran the souls stagings, the fresh-world and commands-off rows, fishing, creeper, Fortify carve, base trees, cook batch, home-data batching and a base over spawn: 17 PASS, 4 new FAIL (#54 no side-channel tail, #170 herd count in the first-sighting key, #93 base woodcut line unreachable, #163 a commanded cook takes the player's cooked food), the rest NOT RUN with a reason in the row (Fortify #47 and #50 never produced a layout carve, all 17 towers ended incomplete), and #21, #7, #128 and #130 moved to HUMAN as pixel or ear checks. Pass 1 gave 22 PASS, 10 FAIL. Pass 2 (same day) ran 29 more: 27 PASS and no new FAIL (chest and supply staging, part of the two-player rig batch), C-skin BLOCKED on the reporter's URL. Pass 3 (same evening) gave 23 rows a verdict: 10 PASS (including #139 by a Permit and Unclaim route), 3 new FAIL (#49 Fortify resume worker spin, #120 double feed per right-click, T7 golem never fled), 10 still NOT RUN with a reason, and relabelled six pass-2 PASS rows to NOT RUN (partial) where the named line was never seen. Each FAIL is a line under "Found by the 1.1.308 sandbox pass" in the lineup. The hunger checks were rewritten to current code (auto-hunt at food 10 or less, reserve 8, no stop-at-4 target) and all four pass. Five uncertain backlog lines were retested: four ticked, soilFail reproduces.
 
 **Next:** Lane 1 (Bradley's HUMAN session, three blocks in one sitting, then the remaining SANDBOX items and an autopsy build), Lane 2 the pit fall (`diag/pit-fall-trace`), Lane 3 #115 screenshots, Lane 4 rulings (LAN guest toggle, mob attack filter vs self-defense).
 
@@ -1144,15 +1144,16 @@ or been dropped (the 1.1.202 field session became the 1.1.308 one, consolidation
 ### Lane 1: field session 1.1.308
 - [ ] **Guided field session on 1.1.308.** Checklist `docs/testing/FIELD_SESSION_1.1.308.md`
       (replaces the 1.1.202 file; protocol in `docs/testing/GUIDED_SESSION_PROTOCOL.md`). 204 source
-      items: 7 dropped, 166 SANDBOX, 31 HUMAN. Four sandbox passes (2026-12-13 and 14) gave 67 pass,
-      15 fail (lines below), and the custom skin URL is blocked on the reporter. 162 SANDBOX, 35 HUMAN. Still to do:
+      items: 7 dropped, 166 SANDBOX, 31 HUMAN. Four sandbox passes (2026-12-13 and 14) gave 70 pass,
+      17 fail (lines below), and the custom skin URL is blocked on the reporter. 162 SANDBOX, 35 HUMAN. Still to do:
   - [ ] HUMAN session: 35 items in four blocks (pass 4 added a block of four pixel and ear checks) (sandbox voices and installers, screens at a small
         window, then Bradley's main world: first start, plate gate, stairs, Fortify #128 drift/expand, night skip,
         an hour of play for tick-guard and fall checks).
-  - [ ] Remaining SANDBOX items (79 not run, reason in each row; many are still "not reached"): #55-#57 wait on the #54 fix, Fortify #47 and #50 need a wall where a layout block is carved, tamed-animal items behind T1, the
-        two-player items the rig did not reach (mostly pixel-driven screens, plus tamed T9 and T12), six
-        partial rows from pass 2, and the rest of the single-player list. #144 needs a flee pause into a hole, which
-        has no direct trigger. The custom skin URL waits on the reporter's URL.
+  - [ ] Remaining SANDBOX items (74 not run, reason in each row): 19 single-player rows not attempted
+        for time (each row names its staging), 13 two-player rows for a rig relaunch, 10 blocked by a FAIL
+        (#55-#57 by #54, tamed rows by T1), 6 that ask for a long unscripted play session, and 26 partial or
+        unstageable rows (Fortify #47 and #50 need a wall where a layout block is carved, #144 has no direct
+        trigger, #19 and #20 criteria are out of date). The custom skin URL waits on the reporter's URL.
 - [ ] **Post-session autopsy** in the established pattern; fixes as one build.
 
 ### Lane 2: pit fall
@@ -1227,8 +1228,8 @@ Evidence is in the field checklist row named in brackets. Not fixed in this pass
       [U1 side finding]. Related to the pit fall in Lane 2.
 - [ ] **P3 (S)** Lead: a following bot can stop 3 blocks below the commander on a staircase,
       horizontally inside the follow radius, with `directBlocked=true` [U3].
-- [ ] **P2 (S)** The soul side channel never appears on the default local model: in sandbox pass 4
-      (2026-12-14, llama3.1:8b, structured output on) 11 banter scenes produced no `##FRENS` tail at
+- [ ] **P2 (S)** The soul side channel never appeared in sandbox pass 4 (2026-12-14) on llama3.1:8b
+      with structured output turned on for the test: 11 banter scenes produced no `##FRENS` tail at
       all, so model facts, stance deltas and the malformed-tail guard were never exercised (#55-#57
       blocked). The 1.1.214 design falls back to a separate clerk call when no tail arrives, and that
       call is not scheduled. Schedule it, or prompt harder for the tail, then rerun #54-#57 [#54].
@@ -1236,6 +1237,14 @@ Evidence is in the field checklist row named in brackets. Not fixed in this pass
       the herd count in the name (`animal:cow x2`, later `animal:cow x4`), so a bigger herd counts as a
       new first sighting and the cue says "the first cow x4 any of you have seen". Key the seen
       registry on the bare type. Persistence across a relaunch holds. Sandbox pass 4 (2026-12-14) [#170].
+- [ ] **P2 (S)** A commanded cook takes the player's cooked food: before loading, `SmeltingService` sweeps
+      any food in the output slot into the bot ("Cleared furnace output."), with no owner check, so 5 of
+      the player's steak went into the bot's pack. Collecting the bot's own batch afterwards works (8 of 8,
+      0 owed). Sandbox pass 4 (2026-12-14) [#163].
+- [ ] **P3 (S)** The "inside your base" woodcut line can't be reached for a player base: `TreeDetector`
+      classifies the base's auto-zone as OTHER ("admin-zone") and `decideWoodcutProtection` checks that
+      before `nearSavedBase`, so the bot says the generic "protected area" line. Trees stay protected and
+      the nudge is said once. Sandbox pass 4 (2026-12-14) [#93].
 
 ### Carried from the 2026-09-03 lineup
 - [ ] **Bob's own TTS reference sample** — still shares Jake's Dreamsleeve clone (open since 1.1.184).
