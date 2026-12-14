@@ -2679,6 +2679,7 @@ public class modCommandRegistry {
         if (bot == null || commander == null) {
             return 0;
         }
+        net.wcfcarolina13.GameAI.services.FirstTimeHowToTipService.notePlayerCommand(commander, bot);
         PlacementTarget target = capturePlacementTarget(commander);
         if (target == null) {
             ChatUtils.sendSystemMessage(context.getSource(), "Look at the block where you want it placed, then run /bot place " + item + ".");
@@ -3498,6 +3499,10 @@ public class modCommandRegistry {
         boolean following = isFollowingTarget(bot, target);
         if (following) {
             CompanionContextReactionService.playFollowAck(bot);
+            if (context != null && context.getSource() != null) {
+                net.wcfcarolina13.GameAI.services.FirstTimeHowToTipService.notePlayerCommand(
+                        context.getSource().getPlayer(), bot);
+            }
         }
         return following ? 1 : 0;
     }
@@ -3512,7 +3517,12 @@ public class modCommandRegistry {
         interruptAmbientHobbyIfAny(bot, "§cInterrupted by /bot follow distance.");
         TaskService.forceAbort(bot.getUuid(), "§cInterrupted by /bot follow distance.");
         BotEventHandler.setFollowModeDistance(bot, target, distance, true);
-        return isFollowingTarget(bot, target) ? 1 : 0;
+        boolean following = isFollowingTarget(bot, target);
+        if (following && context != null && context.getSource() != null) {
+            net.wcfcarolina13.GameAI.services.FirstTimeHowToTipService.notePlayerCommand(
+                    context.getSource().getPlayer(), bot);
+        }
+        return following ? 1 : 0;
     }
 
     static int executeFollowDistanceTargets(CommandContext<ServerCommandSource> context,
@@ -4775,6 +4785,7 @@ public class modCommandRegistry {
         if (bot == null || commander == null) {
             return 0;
         }
+        net.wcfcarolina13.GameAI.services.FirstTimeHowToTipService.notePlayerCommand(commander, bot);
 
         // Commander-issued override: always preempt idle hobbies.
         interruptAmbientHobbyIfAny(bot, "§cInterrupted by /bot come.");
@@ -5911,6 +5922,10 @@ public class modCommandRegistry {
         interruptAmbientHobbyIfAny(bot, "§cInterrupted by /bot guard.");
         String result = BotEventHandler.setGuardMode(bot, radius);
         ChatUtils.sendSystemMessage(context.getSource(), result);
+        if (context != null && context.getSource() != null) {
+            net.wcfcarolina13.GameAI.services.FirstTimeHowToTipService.notePlayerCommand(
+                    context.getSource().getPlayer(), bot);
+        }
         return 1;
     }
 
@@ -5919,6 +5934,10 @@ public class modCommandRegistry {
         interruptAmbientHobbyIfAny(bot, "§cInterrupted by /bot patrol.");
         String result = BotEventHandler.setPatrolMode(bot, radius);
         ChatUtils.sendSystemMessage(context.getSource(), result);
+        if (context != null && context.getSource() != null) {
+            net.wcfcarolina13.GameAI.services.FirstTimeHowToTipService.notePlayerCommand(
+                    context.getSource().getPlayer(), bot);
+        }
         return 1;
     }
 
@@ -6230,6 +6249,10 @@ public class modCommandRegistry {
         String alias = bot.getName().getString();
         String caller = context.getSource() != null ? context.getSource().getName() : "(unknown)";
         LOGGER.info("Stop command invoked: caller={} targetBot={}", caller, alias);
+        if (context.getSource() != null) {
+            net.wcfcarolina13.GameAI.services.FirstTimeHowToTipService.notePlayerCommand(
+                    context.getSource().getPlayer(), bot);
+        }
         // Cancel any in-flight drop sweep so it doesn't keep driving movement after /stop.
         net.wcfcarolina13.GameAI.services.DropSweepService.requestCancel(bot, "command-stop");
         // 60s drop-sweep cooldown — after the user explicitly halted the bot, don't let it
@@ -7833,6 +7856,10 @@ public class modCommandRegistry {
     }
 
     private static int executeSkill(CommandContext<ServerCommandSource> context, ServerPlayerEntity bot, String skillName, String rawArgs) {
+        if (context != null && context.getSource() != null) {
+            net.wcfcarolina13.GameAI.services.FirstTimeHowToTipService.notePlayerCommand(
+                    context.getSource().getPlayer(), bot);
+        }
         Map<String, Object> params = new HashMap<>();
         Integer count = null;
         Integer ascentBlocks = null;

@@ -273,7 +273,13 @@ public final class BotActionNetworkManager {
                 }
             }
         }
-        return runOrTell(player, BOT_ROOT + command.get(), botName, action.name());
+        boolean ok = runOrTell(player, BOT_ROOT + command.get(), botName, action.name());
+        if (ok && bot != null
+                && action != BotActionPolicy.Action.SPAWN
+                && action != BotActionPolicy.Action.OPEN) {
+            net.wcfcarolina13.GameAI.services.FirstTimeHowToTipService.notePlayerCommand(player, bot);
+        }
+        return ok;
     }
 
     /**

@@ -125,6 +125,7 @@ public final class BotAmbientSocialChatService {
                                 longTimeNoSee);
                         String msg = pickGreetingLine(pool, player.getName().getString());
                         say(bot, msg);
+                        FirstTimeHowToTipService.noteGreeting(player, bot);
                         LAST_CHAT_TICK.put(key, nowTick);
                         continue;
                     }

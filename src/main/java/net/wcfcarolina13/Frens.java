@@ -596,6 +596,7 @@ public class Frens implements ModInitializer {
         // Survival recruitment (find village -> recruit bot) payloads.
         net.wcfcarolina13.network.GroupChatHint.register();
         net.wcfcarolina13.network.ListeningKeyNetworkManager.registerOnce();
+        net.wcfcarolina13.GameAI.services.FirstTimeHowToTipService.registerOnce();
         PayloadTypeRegistry.playS2C().register(RecruitmentPromptPayload.ID, RecruitmentPromptPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(OpenRecruitmentDialoguePayload.ID, OpenRecruitmentDialoguePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(RecruitmentStatePayload.ID, RecruitmentStatePayload.CODEC);
