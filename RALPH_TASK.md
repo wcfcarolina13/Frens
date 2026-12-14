@@ -4,7 +4,22 @@ The newest session handoff comes first, then "Recovered deferrals", then the bac
 Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded handoffs and old session notes are in
 `docs/handoffs/ARCHIVE_2026.md`. History is `changelog.md`.
 
-## Session Handoff 2026-12-14 (1.1.310) — next session starts here
+## Session Handoff 2026-12-14 (1.1.311) — next session starts here
+
+**State:** 1.1.311 = 1.1.310 (`6688bd13`) plus Lane 2 pit-fall fixes (`f1353d2e`, `423b6f28`, `1e4d3085`, `ad479838`), pass-1 sandbox fixes (`d42ff203` worn-armour ping-pong, `42d54f09` `#117` farm crop uprooting, `aa2105dd` + `7789f060` `#161` hungry auto-cook ledger ownership, `5f397a3b` Javadocs), pass-2 sandbox fixes (`ed93be64` `#28` Spells Enchant client close NPE, `b5f27015` `#141` hovel wool carpet clutter), and backlog/roadmap ideas (`75abc80b`). Full commit list in `changelog.md` "1.1.311". Local main only: not pushed, not on Nirn, not on Modrinth. Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4933 tests** (4902 -> 4933, +31 across 485 XML suites), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift. Final jar md5 `a84f2e6715be87cfac38e8a44fc1b147` (copied with Modrinth notes draft to `.superpowers/releases/`). All three review batches Merge-ready (`ed93be64` + `b5f27015` reviewed before release; 2 minors noted, 0 Critical/Important).
+
+**Sandbox passes (`tools/sandbox/fix311.py`, `field311.py`, `docs/testing/FIELD_SESSION_1.1.308.md` in `frens-dev` at `cf6de0e`, muted, replays `frens_1_1_311_wall_test`, `frens_1_1_311_rig_pass1`, `frens_1_1_311_pass2_wall_test`, `frens_1_1_311_141_hovel_carpet`):**
+- Pit-fall stagings (`fix311.py`: shaft + open 2x2 pit, guard + patrol, item/mob lures) proved fixed.
+- Pending fix verifications all PASS with 0 errors: `#28`, `#161`, `#117`, worn-armour ping-pong (0 handoffs in 30 s), and `#141` (all 4 hovel sides across grass, snow, and red carpet replaced by cobblestone on final jar `a84f2e67`).
+- Checklist totals: **SANDBOX 153 = 119 PASS + 1 FAIL (`#54` set aside on Bradley's ruling) + 1 BLOCKED (`C-skin`) + 32 NOT RUN**; **HUMAN 44 items** (42 checkboxes, Block D = 13; moved `#65`, `#134` in pass 2, plus 7 in pass 1). Sandbox cleaned up (test bots despawned, bases and `T5Vil` removed, 0 datapacks, Flashback temp cleared, lock released, Prism closed).
+
+**Set aside (untouched, waiting on Bradley / separate scope):** sunset walk-off side finding (`U1`, traced to `BotEventHandler.java:2573` `drop-waypoints: long-range target` dropping planned waypoints at `distanceSq >= 900` on a raised narrow corridor; separate from guard/patrol pit-fall path), `#54` clerk call vs prompt, `H2` auto-cook one raw kind, `#113` absent-bot reassignment, LAN guest toggle, mob attack filter vs self-defense, `#115` screenshots. Review minor deferred: `HovelPerimeterBuilder.java:3021,3944` interior floor-hole recovery checks can delegate to `shouldFillHoleForLeveling`.
+
+**Next:** Lane 1 (Bradley's HUMAN session on 1.1.311, plus optional two-player rig pass for the 9 remaining rig NOT RUN rows `#23`, `#26`, `#82`, `#96`, `#98`, `#100`, `#106`, `#137`, `#173`), Lane 3 (`#115` screenshots), sunset walk-off (`U1`), and the open rulings.
+
+**Needs Bradley:** OK to push 1.1.309-1.1.311, Nirn deploy, Modrinth upload (notes + jar in `.superpowers/releases/`), closing `#128`, and the open rulings.
+
+## Session Handoff 2026-12-14 (1.1.310) — superseded by 1.1.311 above
 
 **State:** 1.1.310 = 1.1.309 plus T2 and #113/#67 fixes (`420da8bb`, `585456a0`, `0d13ecbc`, `16b974eb`, `996eec68`, `6004a950`, `af5d20b1`, list in changelog.md "1.1.310"). Bradley kept all four 1.1.309 judgment calls. Local main only: not pushed, not on Nirn, not on Modrinth. Clean build: 4902 tests (4872 -> 4902), 0 failures; `./gradlew wikiExport` zero drift. Batch review, one fix wave, scoped re-review Merge-ready; the follow-ups `6004a950` and `af5d20b1` (from the sandbox rerun) had their own review.
 
@@ -1174,25 +1189,20 @@ or been dropped (the 1.1.202 field session became the 1.1.308 one, consolidation
 ### Lane 1: Bradley's HUMAN session on 1.1.309 (field session 1.1.308 checklist)
 - [ ] **Guided field session on 1.1.308.** Checklist `docs/testing/FIELD_SESSION_1.1.308.md`
       (replaces the 1.1.202 file; protocol in `docs/testing/GUIDED_SESSION_PROTOCOL.md`). 204 source
-      items: 7 dropped, 166 SANDBOX, 31 HUMAN. Four sandbox passes (2026-12-13 and 14) gave 70 pass,
-      17 fail (lines below), and the custom skin URL is blocked on the reporter. 162 SANDBOX, 35 HUMAN. Still to do:
-  - [ ] HUMAN session: 35 items in four blocks (pass 4 added a block of four pixel and ear checks) (sandbox voices and installers, screens at a small
-        window, then Bradley's main world: first start, plate gate, stairs, Fortify #128 drift/expand, night skip,
-        an hour of play for tick-guard and fall checks).
-  - [ ] Remaining SANDBOX items (74 not run, reason in each row): 19 single-player rows not attempted
-        for time (each row names its staging), 13 two-player rows for a rig relaunch, 10 blocked by a FAIL
-        (#55-#57 by #54, tamed rows by T1), 6 that ask for a long unscripted play session, and 26 partial or
-        unstageable rows (Fortify #47 and #50 need a wall where a layout block is carved, #144 has no direct
-        trigger, #19 and #20 criteria are out of date). The custom skin URL waits on the reporter's URL.
+      items: 7 dropped, 197 kept. After 1.1.311 sandbox pass 2 (2026-12-14, `frens-dev` `cf6de0e`):
+      153 SANDBOX (**119 PASS, 1 FAIL [`#54` ruling], 1 BLOCKED [`C-skin`], 32 NOT RUN**), 44 HUMAN items (42 checkboxes). Still to do:
+  - [ ] HUMAN session: 44 items (42 checkboxes) in four blocks (sandbox voices and installers, screens at a small
+        window, Bradley's main world, plus 13 items moved to Block D).
+  - [ ] Remaining SANDBOX items (32 NOT RUN, reason in each row): 3 blocked by `#54` (`#55`-`#57`), 2 out-of-date
+        criteria (`#19`-`#20`), 6 wrong-as-written/superseded (`#86`, `#102`-`#104`, `#111`, `#138`), 9 two-player rig
+        rows (`#23`, `#26`, `#82`, `#96`, `#98`, `#100`, `#106`, `#137`, `#173`), 3 Fortify hillside/tower (`#47`, `#48`, `#50`),
+        2 chunk-edge (`#140`, `#146`), and 7 specialized single-player/soul rows (`#36`, `#45`, `#53`, `#109`, `#115`, `#144`, `#170`).
+        The custom skin URL (`C-skin`) waits on the reporter's URL.
 - [ ] **Post-session autopsy** in the established pattern; fixes as one build.
 
 ### Lane 2: pit fall
-- [ ] **P2 (M)** A guarding or patrolling bot falls back into the open pit it just climbed out of
-      (2026-11-08 item 2 in the 1.1.300 handoff). Branch `diag/pit-fall-trace` (pushed) holds
-      `e4dd60d1` (step around the pit), `068faee5` (avoid 2+ deep drops unless the target is down
-      there), `627fab00` (floor check in `moveRelative`, hole-aware kiting step) and `dccba54f`
-      (PitDiag tracing). The fall still reproduces in the sandbox with all of them. No default
-      pit filling of terrain the bot didn't make (2026-11-08).
+- [x] **P2 (M)** ✅ 1.1.311 `f1353d2e` `423b6f28` `1e4d3085` `ad479838`: A guarding or patrolling bot falls back into the open pit it just climbed out of
+      (2026-11-08 item 2 in the 1.1.300 handoff). Five root causes fixed with pure policy tests (`GuardStuckPolicy`, `PatrolPointPolicy`, `BlindWalkGuardPolicy`, `DropGuardExemptionPolicy`) and proven in muted sandbox (`fix311.py`, shaft and open 2x2 pit, guard and patrol, item/mob lures). No default pit filling of terrain the bot didn't make (2026-11-08). Sunset walk-off side finding (`U1`) set aside separately below with root-cause note.
 
 ### Lane 3: issue #115
 - [ ] **Guide and wiki screenshots (#115).** Needs sandbox captures; the Guide topics are in
@@ -1272,7 +1282,11 @@ Evidence is in the field checklist row named in brackets. Not fixed in this pass
       hard-coded material table (`CraftingHelper.craftToolMaterialAware`), not the recipe manager.
 - [ ] **P2 (S)** At the end of a sunset return, a bot arrived at base, then walked off the edge of a
       5-wide raised corridor and died (`drop-waypoints: long-range target dist=48.23` just before)
-      [U1 side finding]. Related to the pit fall in Lane 2.
+      [U1 side finding]. **Set aside from 1.1.311 pit-fall lane:** traced in `FIELD_SESSION_1.1.308_sandbox.log.gz`
+      (17:33:14-19) to `BotEventHandler.java:2573` (`usingWaypoints && distanceSq >= 900.0D` drops planned A* waypoints
+      for a `fixedGoal` and walks diagonally straight toward the base off the narrow elevated bridge). Separate from the
+      guard/patrol pit-fall path; needs narrow-bridge staging and a design call on whether `fixedGoal` should ever drop
+      long-range waypoints.
 - [ ] **P3 (S)** Lead: a following bot can stop 3 blocks below the commander on a staircase,
       horizontally inside the follow radius, with `directBlocked=true` [U3].
 - [ ] **P2 (S)** The soul side channel never appeared in sandbox pass 4 (2026-12-14) on llama3.1:8b
@@ -1303,9 +1317,7 @@ Evidence is in the field checklist row named in brackets. Not fixed in this pass
       run the blocking cook cycle, or hold off eating raw food while a batch cooks (trades against starvation safety).
 - [ ] **Ruling (Bradley)** #113: a party scene whose only line names an absent bot still fails as MALFORMED. Reassign
       that line to a present bot? Breaks the validator's drop-not-repair rule (deferred in 1.1.272 too).
-- [ ] **P3 (S)** #163 limits: the hungry collect path and the silent hunger auto-cook still take any food in a furnace
-      output, `/bot cook <ore>` still sweeps non-food output (a player's ingots), and the pending-batch ledger is in
-      memory, so after a restart a bot leaves its own old output. Owner rules for those paths may need a ruling.
+- [ ] **P3 (S)** #163 limits: hungry collect path resolved in 1.1.311 (`aa2105dd`, `#161`: now collects only owed food from `PendingCookLedger` with retry backoff); still open: `/bot cook <ore>` still sweeps non-food output (a player's ingots), and the pending-batch ledger is in memory, so after a restart a bot leaves its own old output. Owner rules for those paths may need a ruling.
 - [ ] **P3 (S)** T7 golem flee does not stop a running skill: a mining or fortifying bot's skill movement fights the
       flee steering (review of 1.1.309).
 
