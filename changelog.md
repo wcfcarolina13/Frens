@@ -22,6 +22,8 @@ Fixes 16 of the 17 FAIL rows from the 1.1.308 sandbox pass (`docs/testing/FIELD_
 - **Side channel diagnostic (#54, `df636c93`).** Each scene now logs one `[souls] side-channel outcome=<applied|absent|private|disabled|unparsed|empty|scene-dropped> correlationId=<id>` line, so a rerun shows whether the model sends a tail. The clerk-call fallback is not built. The 1.1.214 design leaves it optional and it doubles model calls per scene, so it waits on Bradley. The Phase 6m "toggle off is inert" check now expects an `absent` or `disabled` line.
 - **Skipped (needs a ruling):** the hunger auto-cook loads one raw kind per batch and the bot eats the others raw (H2 side finding). A furnace input slot holds one kind, and every fix is a behaviour choice. The sunset walk-off side finding stays with the pit-fall lane.
 - **Tests:** 4820 -> 4872 (+52), 0 failures.
+- **Sandbox reruns (muted, Flashback `frens_1_1_309_*`):** 15 of the 17 FAIL rows pass. #54 stays open on its ruling (every scene logs `side-channel outcome=absent`). #120 could not be clicked in a hidden game window and moves to the HUMAN session. T1 unblocked the tamed rows: T10 passes, T2 and T13 are new backlog lines.
+- **Field checks:** #120 (one right-click with bread, one with a golden apple) in Bradley's HUMAN session. No new checklist items: every other fix has a sandbox verdict in `FIELD_SESSION_1.1.308.md`.
 
 ## Unreleased (2026-12-13): 1.1.308 field pass, lineup and Roadmap refresh
 

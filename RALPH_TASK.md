@@ -8,7 +8,7 @@ Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded ha
 
 **State:** 1.1.309 = 1.1.308 plus fixes for 16 of the 17 FAIL rows of the 1.1.308 sandbox pass (16 commits `ead8e0b4`..`df636c93`, list in changelog.md "1.1.309"). Local main only: not pushed, not on Nirn, not on Modrinth. Clean build `./gradlew clean build --max-workers=1`: 4872 tests (4820 -> 4872), 0 failures; `./gradlew wikiExport` zero drift. Batch review Merge-ready, one fix wave, scoped re-review all addressed.
 
-**Sandbox reruns:** SANDBOX_RESULTS
+**Sandbox reruns (muted, Flashback `frens_1_1_309_*`, `tools/sandbox/fix309.py` in frens-dev `464e25a`):** 15 of the 17 FAIL rows PASS: #49 (one resume past the empty edges, no spin), T7 2/2, T1 (named and owned wolf), C-recipe (refuses, vanilla control crafts), U5, #163, #93, #170, #113 and #67 (partial: 0 MALFORMED in 4 questions, 2 of 4 got two speakers, the third bot never spoke), #59/#63/#116 (0 scripted lines inside 4 scene windows), #58 2/2, #176. #54 stays FAIL (`side-channel outcome=absent` on every scene: ruling). #120 NOT RUN: the use key does not reach the game while it is hidden behind other windows (a lever control failed too), so it moves to the HUMAN session. T1 unblocked the tamed rows: T10 PASS, T2 and T13 new FAIL (lines below), T11 partial. Checklist now SANDBOX 162 = PASS 86 + FAIL 3 + BLOCKED 1 + NOT RUN 72.
 
 **Skipped, needs Bradley:** #54 clerk call vs prompt (diagnostic line shipped, rerun first), H2 auto-cook one raw kind, #113 reassigning an absent bot's only line. New P3 lines: #163 limits (hungry collect, hunger auto-cook, ore output, ledger after restart) and T7 flee vs a running skill. The sunset walk-off side finding stays with the pit-fall lane.
 
@@ -1277,6 +1277,15 @@ Evidence is in the field checklist row named in brackets. Not fixed in this pass
       memory, so after a restart a bot leaves its own old output. Owner rules for those paths may need a ruling.
 - [ ] **P3 (S)** T7 golem flee does not stop a running skill: a mining or fortifying bot's skill movement fights the
       flee steering (review of 1.1.309).
+
+- [ ] **P2 (S)** Tamed T13: with the commander in the Nether, a husk hitting the commander's wolf in the Overworld
+      gets no `animal-defense mark` (husk 20.0 after 24 s, bot Owny); the same staging with the commander present passes
+      (T1). Likely the defense scan needs the commander in the bot's world (`resolveCommanderEntity`), not traced.
+      1.1.309 sandbox rerun [T13].
+- [ ] **P3 (S)** Tamed T2: a sheep in a base with a hay bale 2 blocks away, hit by a husk, gets no defense mark (Owny,
+      Spiry). The staging's `/bot base set` may not make it the bot's preferred base; check the staging first [T2].
+- [ ] **P3 (S)** `Recipe check: refused ...` logs three times per `/bot craft` request (1.1.309 sandbox rerun of
+      C-recipe). Log once per request.
 
 ### Carried from the 2026-09-03 lineup
 - [ ] **Bob's own TTS reference sample** — still shares Jake's Dreamsleeve clone (open since 1.1.184).
