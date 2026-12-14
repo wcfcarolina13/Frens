@@ -1415,7 +1415,8 @@ public final class BotMutualAidService {
         }
         int bestSlot = -1;
         double bestScore = Double.POSITIVE_INFINITY;
-        for (int i = 0; i < bot.getInventory().size(); i++) {
+        int end = MutualAidGiftSlotPolicy.giftableSlotEnd(bot.getInventory().size());
+        for (int i = 0; i < end; i++) {
             ItemStack stack = bot.getInventory().getStack(i);
             double score = foodScore(stack, allowRotten);
             if (score == Double.POSITIVE_INFINITY) {
@@ -1780,7 +1781,8 @@ public final class BotMutualAidService {
             if (totalWeapons >= 2) {
                 int bestSlot = -1;
                 int bestScore = Integer.MAX_VALUE;
-                for (int i = 0; i < donor.getInventory().size(); i++) {
+                int end = MutualAidGiftSlotPolicy.giftableSlotEnd(donor.getInventory().size());
+                for (int i = 0; i < end; i++) {
                     ItemStack stack = donor.getInventory().getStack(i);
                     int score = weaponScore(stack);
                     if (score <= 0) {
@@ -1810,7 +1812,8 @@ public final class BotMutualAidService {
         }
         int bestSlot = -1;
         int bestCount = -1;
-        for (int i = 0; i < donor.getInventory().size(); i++) {
+        int end = MutualAidGiftSlotPolicy.giftableSlotEnd(donor.getInventory().size());
+        for (int i = 0; i < end; i++) {
             ItemStack stack = donor.getInventory().getStack(i);
             if (!isFlowerItem(stack)) {
                 continue;
@@ -1876,7 +1879,9 @@ public final class BotMutualAidService {
         if (donor == null || missingSlot == null) {
             return -1;
         }
-        for (int i = 0; i < donor.getInventory().size(); i++) {
+        // Carried spares only: worn pieces sit at slots 36-39 and would be handed back and forth.
+        int end = MutualAidGiftSlotPolicy.giftableSlotEnd(donor.getInventory().size());
+        for (int i = 0; i < end; i++) {
             ItemStack stack = donor.getInventory().getStack(i);
             if (stack.isEmpty()) {
                 continue;
