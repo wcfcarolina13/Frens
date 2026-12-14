@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -624,6 +625,20 @@ final class SoulMemoryDigestOps {
      * at {@link #MAX_ARCHIVED}) and their digest cursors go, so the next digest starts clean.
      */
     static SoulTypes.SoulMind archiveFor(SoulTypes.SoulMind mind, UUID playerId) {
+        return archiveFor(mind, playerId, Map.of());
+    }
+
+    /**
+     * As {@link #archiveFor(SoulTypes.SoulMind, UUID)}, then stores {@code restartAt} as this
+     * player's digest cursors (#176). A deleted cursor reads as (0,0), which (a) makes the next
+     * party digest re-read the whole party transcript a DM reset never archives, resurrecting the
+     * memories the reset just archived, and (b) equals the {@code from} of a first-ever digest
+     * still in flight, so its write-back check passes. Explicit post-reset cursors
+     * ({@link #resetRestartCursors}) fix both: nothing written before the reset is read again, and
+     * no pre-reset {@code from} can equal them, so {@link #digestSuperseded} discards the write.
+     */
+    static SoulTypes.SoulMind archiveFor(SoulTypes.SoulMind mind, UUID playerId,
+                                         Map<String, SoulTypes.ConversationCursor> restartAt) {
         List<SoulTypes.PlayerMemory> mine = new ArrayList<>();
         List<SoulTypes.PlayerMemory> rest = new ArrayList<>();
         for (SoulTypes.PlayerMemory memory : mind.playerMemories()) {
@@ -640,7 +655,12 @@ final class SoulMemoryDigestOps {
                 cursors.put(entry.getKey(), entry.getValue());
             }
         }
-        if (mine.isEmpty() && cursors.size() == mind.digestCursors().size()) {
+        for (Map.Entry<String, SoulTypes.ConversationCursor> entry : restartAt.entrySet()) {
+            if (entry.getKey().endsWith(suffix) && entry.getValue() != null) {
+                cursors.put(entry.getKey(), entry.getValue());
+            }
+        }
+        if (mine.isEmpty() && cursors.equals(mind.digestCursors())) {
             return mind;
         }
         List<SoulTypes.PlayerMemory> archived = new ArrayList<>(mine);
@@ -652,6 +672,52 @@ final class SoulMemoryDigestOps {
                 SoulMindOps.withArchivedPlayerMemories(
                         SoulMindOps.withPlayerMemories(mind, rest), archived),
                 cursors);
+    }
+
+    /**
+     * The digest cursors a reset of {@code playerId}'s DM thread leaves behind (#176): the DM
+     * cursor at the start of the new epoch the reset opened, and the party cursor just past the
+     * last record of the party transcript as it stood at the reset ({@code partyEnd}, from
+     * {@link #transcriptEnd}; null when there is none, so no party cursor is written). Undigested
+     * party lines from before the reset are pending digest input the reset clears.
+     */
+    static Map<String, SoulTypes.ConversationCursor> resetRestartCursors(
+            UUID playerId, long newDirectEpoch, SoulTypes.ConversationCursor partyEnd) {
+        Map<String, SoulTypes.ConversationCursor> out = new LinkedHashMap<>();
+        out.put(SoulTypes.Channel.DIRECT.name() + ":" + playerId,
+                new SoulTypes.ConversationCursor(newDirectEpoch, 0L));
+        if (partyEnd != null) {
+            out.put(SoulTypes.Channel.PARTY.name() + ":" + playerId, partyEnd);
+        }
+        return out;
+    }
+
+    /** The cursor just past the newest record of {@code records} (current epoch), or null when empty. */
+    static SoulTypes.ConversationCursor transcriptEnd(List<SoulTypes.ConversationRecord> records) {
+        if (records == null || records.isEmpty()) {
+            return null;
+        }
+        long epoch = Long.MIN_VALUE;
+        for (SoulTypes.ConversationRecord record : records) {
+            epoch = Math.max(epoch, record.epoch());
+        }
+        long next = 0L;
+        for (SoulTypes.ConversationRecord record : records) {
+            if (record.epoch() == epoch) {
+                next = Math.max(next, record.sequence() + 1);
+            }
+        }
+        return new SoulTypes.ConversationCursor(epoch, next);
+    }
+
+    /**
+     * The discard decision for a digest whose provider call finished: its write is abandoned when
+     * the cursor it gathered from is no longer the stored one (a reset, or another digest, moved
+     * it while the call was in flight).
+     */
+    static boolean digestSuperseded(SoulTypes.ConversationCursor gatheredFrom,
+                                    SoulTypes.ConversationCursor storedNow) {
+        return !Objects.equals(gatheredFrom, storedNow);
     }
 
     // === cursors ===

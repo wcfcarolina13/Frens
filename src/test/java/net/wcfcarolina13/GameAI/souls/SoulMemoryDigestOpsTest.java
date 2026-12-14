@@ -325,6 +325,53 @@ class SoulMemoryDigestOpsTest {
         assertTrue(String.join("\n", lines).length() <= SoulMemoryDigestOps.MAX_ABOUT_CHARS);
     }
 
+    @Test void archiveForWithRestartCursorsReplacesThatPlayersCursorsOnly() {
+        UUID other = UUID.randomUUID();
+        SoulTypes.SoulMind mind = SoulMindOps.withPlayerMemories(SoulTypes.SoulMind.empty(), List.of(
+                new SoulTypes.PlayerMemory(PLAYER, 1, "Roti hates the Nether", 5, -1, List.of())));
+        mind = SoulMemoryDigestOps.withCursor(mind, "PARTY:" + PLAYER, new SoulTypes.ConversationCursor(0L, 4L));
+        mind = SoulMemoryDigestOps.withCursor(mind, "DIRECT:" + other, new SoulTypes.ConversationCursor(1L, 5L));
+
+        java.util.Map<String, SoulTypes.ConversationCursor> restart = SoulMemoryDigestOps.resetRestartCursors(
+                PLAYER, 2L, new SoulTypes.ConversationCursor(0L, 9L));
+        SoulTypes.SoulMind archived = SoulMemoryDigestOps.archiveFor(mind, PLAYER, restart);
+
+        assertTrue(archived.playerMemories().isEmpty());
+        assertEquals(new SoulTypes.ConversationCursor(2L, 0L), archived.digestCursors().get("DIRECT:" + PLAYER));
+        assertEquals(new SoulTypes.ConversationCursor(0L, 9L), archived.digestCursors().get("PARTY:" + PLAYER));
+        assertEquals(new SoulTypes.ConversationCursor(1L, 5L), archived.digestCursors().get("DIRECT:" + other));
+        // A restart cursor keyed to someone else is never written.
+        SoulTypes.SoulMind untouched = SoulMemoryDigestOps.archiveFor(SoulTypes.SoulMind.empty(), PLAYER,
+                java.util.Map.of("PARTY:" + other, new SoulTypes.ConversationCursor(0L, 1L)));
+        assertTrue(untouched.digestCursors().isEmpty());
+    }
+
+    @Test void resetRestartCursorsSkipPartyWhenNoTranscript() {
+        assertEquals(java.util.Map.of("DIRECT:" + PLAYER, new SoulTypes.ConversationCursor(3L, 0L)),
+                SoulMemoryDigestOps.resetRestartCursors(PLAYER, 3L, null));
+    }
+
+    @Test void transcriptEndIsPastTheNewestRecordOfTheCurrentEpoch() {
+        assertNull(SoulMemoryDigestOps.transcriptEnd(List.of()));
+        assertNull(SoulMemoryDigestOps.transcriptEnd(null));
+        List<SoulTypes.ConversationRecord> records = List.of(
+                rec(0L, 7L), rec(1L, 0L), rec(1L, 2L), rec(1L, 1L));
+        assertEquals(new SoulTypes.ConversationCursor(1L, 3L), SoulMemoryDigestOps.transcriptEnd(records));
+    }
+
+    @Test void digestSupersededWhenTheStoredCursorMoved() {
+        SoulTypes.ConversationCursor start = new SoulTypes.ConversationCursor(0L, 0L);
+        assertFalse(SoulMemoryDigestOps.digestSuperseded(start, new SoulTypes.ConversationCursor(0L, 0L)));
+        // Reset wrote the party end / new DM epoch: a first-ever digest from (0,0) is discarded.
+        assertTrue(SoulMemoryDigestOps.digestSuperseded(start, new SoulTypes.ConversationCursor(0L, 4L)));
+        assertTrue(SoulMemoryDigestOps.digestSuperseded(start, new SoulTypes.ConversationCursor(1L, 0L)));
+    }
+
+    private static SoulTypes.ConversationRecord rec(long epoch, long sequence) {
+        return new SoulTypes.ConversationRecord(UUID.randomUUID(), epoch, sequence, SoulTypes.TurnKind.HEARD,
+                "x", java.time.Instant.EPOCH, "", "", null, null, List.of());
+    }
+
     @Test void archiveForKeepsNewestWithinMaxArchivedCap() {
         List<SoulTypes.PlayerMemory> already = new ArrayList<>();
         for (int i = 0; i < SoulMemoryDigestOps.MAX_ARCHIVED; i++) {

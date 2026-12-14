@@ -195,7 +195,8 @@ public final class SoulMemoryDigestService {
                     // inside the write and abandon the digest if it moved.
                     AtomicBoolean superseded = new AtomicBoolean();
                     return store.updateMind(botId, mind -> {
-                                if (!SoulMemoryDigestOps.cursorFor(mind, cursorKey).equals(from)) {
+                                if (SoulMemoryDigestOps.digestSuperseded(from,
+                                        SoulMemoryDigestOps.cursorFor(mind, cursorKey))) {
                                     superseded.set(true);
                                     return mind;
                                 }

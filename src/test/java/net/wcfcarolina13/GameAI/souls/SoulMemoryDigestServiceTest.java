@@ -221,6 +221,78 @@ class SoulMemoryDigestServiceTest {
         assertEquals(2, provider.requests().size());
     }
 
+    // === #176: a reset clears pending digest input and discards an in-flight result ===
+
+    /** What SoulRuntime.reset does to the mind, against this test's single store. */
+    private void resetLikeRuntime(long newDirectEpoch) throws Exception {
+        List<SoulTypes.ConversationRecord> party = store.recordsSince(SoulGroupTypes.partyKey(PLAYER_ID),
+                new SoulTypes.ConversationCursor(0L, 0L)).get(5, SECONDS);
+        SoulTypes.ConversationCursor partyEnd = SoulMemoryDigestOps.transcriptEnd(party);
+        store.updateMind(BOT_ID, m -> SoulMemoryDigestOps.archiveFor(m, PLAYER_ID,
+                SoulMemoryDigestOps.resetRestartCursors(PLAYER_ID, newDirectEpoch, partyEnd))).get(5, SECONDS);
+    }
+
+    private void partyHeard(String... lines) throws Exception {
+        for (String line : lines) {
+            store.beginHeardTurn(SoulGroupTypes.partyKey(PLAYER_ID), UUID.randomUUID(), line,
+                    Instant.EPOCH, List.of(BOT_ID)).get(5, SECONDS);
+        }
+    }
+
+    @Test
+    void firstEverPartyDigestInFlightAcrossResetIsDiscarded() throws Exception {
+        // No stored PARTY cursor before this digest: its start cursor is (0,0), which a deleted
+        // cursor also reads as -- the hole the field run hit.
+        partyHeard("Roti: I hate the Nether", "Roti: I want to build a farm",
+                "Roti: call the base Home", "Roti: creepers scare me");
+        CompletableFuture<SoulTypes.ProviderResult> inFlight = new CompletableFuture<>();
+        provider.enqueue(inFlight);
+        CompletableFuture<Void> digest = service.digest(BOT_ID, "Jake", 4, Map.of(PLAYER_ID, "Roti"));
+        while (provider.requests().size() < 1) {
+            Thread.sleep(10);
+        }
+        resetLikeRuntime(1L);
+        inFlight.complete(new SoulTypes.ProviderResult(true, "- Roti hates the Nether\n", null, "test",
+                "test-model", 5L, null, null, null));
+        digest.get(5, SECONDS);
+
+        SoulTypes.SoulMind mind = store.mind(BOT_ID).get(5, SECONDS);
+        assertEquals(List.of(), mind.playerMemories());
+        assertEquals(new SoulTypes.ConversationCursor(0L, 4L), mind.digestCursors().get("PARTY:" + PLAYER_ID));
+    }
+
+    @Test
+    void partyDigestAfterResetReadsOnlyPostResetLines() throws Exception {
+        partyHeard("Roti: I hate the Nether", "Roti: I want to build a farm",
+                "Roti: call the base Home", "Roti: creepers scare me");
+        provider.enqueue(CompletableFuture.completedFuture(new SoulTypes.ProviderResult(true,
+                "- Roti hates the Nether\n", null, "test", "test-model", 5L, null, null, null)));
+        service.digest(BOT_ID, "Jake", 3, Map.of(PLAYER_ID, "Roti")).get(5, SECONDS);
+        assertEquals(1, store.mind(BOT_ID).get(5, SECONDS).playerMemories().size());
+        // Pending (undigested) party input from before the reset.
+        partyHeard("Roti: Jake is called Okie now", "Roti: I found diamonds",
+                "Roti: the village is north", "Roti: skeletons are the worst");
+
+        resetLikeRuntime(1L);
+        service.digest(BOT_ID, "Jake", 4, Map.of(PLAYER_ID, "Roti")).get(5, SECONDS);
+        SoulTypes.SoulMind mind = store.mind(BOT_ID).get(5, SECONDS);
+        assertEquals(List.of(), mind.playerMemories());
+        assertEquals(1, provider.requests().size(), "nothing from before the reset is re-read");
+
+        partyHeard("Roti: I like boats", "Roti: build a dock", "Roti: call it Pier",
+                "Roti: rain is nice");
+        provider.enqueue(CompletableFuture.completedFuture(new SoulTypes.ProviderResult(true,
+                "- Roti likes boats\n", null, "test", "test-model", 5L, null, null, null)));
+        service.digest(BOT_ID, "Jake", 5, Map.of(PLAYER_ID, "Roti")).get(5, SECONDS);
+        assertEquals(2, provider.requests().size());
+        String material = provider.requests().get(1).messages().get(1).content();
+        assertTrue(material.contains("I like boats"));
+        assertFalse(material.contains("diamonds"));
+        assertFalse(material.contains("Nether"));
+        assertEquals(List.of("Roti likes boats"), store.mind(BOT_ID).get(5, SECONDS).playerMemories()
+                .stream().map(SoulTypes.PlayerMemory::fact).toList());
+    }
+
     private void heard(SoulTypes.ConversationKey key, String... lines) throws Exception {
         for (String line : lines) {
             store.beginHeardTurn(key, UUID.randomUUID(), line, Instant.EPOCH).get(5, SECONDS);

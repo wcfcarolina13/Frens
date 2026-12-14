@@ -1588,9 +1588,36 @@ public final class SoulRuntime {
                 // Fire-and-forget: the reset's epoch is already the caller's answer, so nothing
                 // here may fail the future this callback runs on -- hence the try/catch around
                 // the submission itself as well as the exceptionally on its result.
+                //
+                // #176: the reset also clears pending digest input. A DM reset never archives the
+                // party transcript, so the player's PARTY digest cursor moves to that transcript's
+                // current end instead of being deleted (a deleted cursor re-read it all and
+                // brought the archived memories straight back), and the DM cursor to the new
+                // epoch's start. Neither can equal a pre-reset digest's start cursor, so a digest
+                // in flight across the reset is discarded at its write.
                 try {
-                    CompletableFuture<SoulTypes.SoulMind> archived = store.updateMind(
-                            key.botId(), m -> SoulMemoryDigestOps.archiveFor(m, key.playerId()));
+                    UUID playerId = key.playerId();
+                    CompletableFuture<SoulTypes.SoulMind> archived = partyStore
+                            .recordsSince(SoulGroupTypes.partyKey(playerId),
+                                    new SoulTypes.ConversationCursor(0L, 0L))
+                            .handle((records, readErr) -> {
+                                if (readErr != null) {
+                                    LOGGER.warn("[souls] reset party-end read failed for bot {} player {}: {}",
+                                            key.botId(), playerId, readErr.toString());
+                                    return List.<SoulTypes.ConversationRecord>of();
+                                }
+                                return records;
+                            })
+                            .thenCompose(records -> {
+                                SoulTypes.ConversationCursor partyEnd =
+                                        SoulMemoryDigestOps.transcriptEnd(records);
+                                LOGGER.info("[souls] reset digest cursors bot={} player={} directEpoch={} partyEnd={}",
+                                        key.botId(), playerId, newEpoch,
+                                        partyEnd == null ? "none" : partyEnd.epoch() + "/" + partyEnd.nextSequence());
+                                return store.updateMind(key.botId(), m -> SoulMemoryDigestOps.archiveFor(
+                                        m, playerId, SoulMemoryDigestOps.resetRestartCursors(
+                                                playerId, newEpoch, partyEnd)));
+                            });
                     if (archived != null) {
                         archived.exceptionally(ex -> {
                             LOGGER.warn("[souls] memory archive failed for bot {} player {}: {}",
