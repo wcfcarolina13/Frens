@@ -10,7 +10,7 @@ Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded ha
 
 **Field checklist:** 204 source items (the open 1.1.202 items with the still-open 1.1.175 ones, the memory digest checklist, the four hunger checks, the 15 tamed-animal checks, the two community sandbox tests and the five "retest in sandbox" lines). 7 dropped with a reason each, 166 SANDBOX, 31 HUMAN. Sandbox passes (after pass 4, 2026-12-14, with four rows moved to HUMAN, so 162 SANDBOX and 35 HUMAN): 70 PASS, 17 FAIL, 1 BLOCKED, 74 NOT RUN. Pass 4 ran the souls stagings, the fresh-world and commands-off rows, fishing, creeper, Fortify carve, base trees, cook batch, home-data batching and a base over spawn: 17 PASS, 4 new FAIL (#54 no side-channel tail, #170 herd count in the first-sighting key, #93 base woodcut line unreachable, #163 a commanded cook takes the player's cooked food), the rest NOT RUN with a reason in the row (Fortify #47 and #50 never produced a layout carve, all 17 towers ended incomplete), and #21, #7, #128 and #130 moved to HUMAN as pixel or ear checks. Pass 1 gave 22 PASS, 10 FAIL. Pass 2 (same day) ran 29 more: 27 PASS and no new FAIL (chest and supply staging, part of the two-player rig batch), C-skin BLOCKED on the reporter's URL. Pass 3 (same evening) gave 23 rows a verdict: 10 PASS (including #139 by a Permit and Unclaim route), 3 new FAIL (#49 Fortify resume worker spin, #120 double feed per right-click, T7 golem never fled), 10 still NOT RUN with a reason, and relabelled six pass-2 PASS rows to NOT RUN (partial) where the named line was never seen. Each FAIL is a line under "Found by the 1.1.308 sandbox pass" in the lineup. The hunger checks were rewritten to current code (auto-hunt at food 10 or less, reserve 8, no stop-at-4 target) and all four pass. Five uncertain backlog lines were retested: four ticked, soilFail reproduces.
 
-**Next:** Lane 1 (Bradley's HUMAN session, three blocks in one sitting, then the remaining SANDBOX items and an autopsy build), Lane 2 the pit fall (`diag/pit-fall-trace`), Lane 3 #115 screenshots, Lane 4 rulings (LAN guest toggle, mob attack filter vs self-defense).
+**Next:** Lane 0 (build 1.1.309: the 17 sandbox FAILs), then Lane 1 (Bradley's HUMAN session on 1.1.309, then the remaining SANDBOX items and an autopsy build), Lane 2 the pit fall (`diag/pit-fall-trace`), Lane 3 #115 screenshots, Lane 4 rulings (LAN guest toggle, mob attack filter vs self-defense).
 
 **Needs Bradley:** the HUMAN session, the two rulings, closing #128. The `frens-release-loop` skill's release steps still name `FIELD_SESSION_1.1.202.md` as the place for new field phases; new phases now go in the 1.1.308 file (skill edit needs his OK). CLAUDE.md step 4 is updated.
 
@@ -1141,7 +1141,13 @@ Replaces the 2026-09-03 lineup. Its open lines are carried below; everything els
 or been dropped (the 1.1.202 field session became the 1.1.308 one, consolidation shipped as the
 1.1.201 memory digest, ontology Phase 3 finished in 1.1.214).
 
-### Lane 1: field session 1.1.308
+### Lane 0: 1.1.309 sandbox-failure fixes (leads, 2026-12-14)
+- [ ] **Build 1.1.309**: fix the 17 FAIL rows of the 1.1.308 sandbox pass (lines under "Found by the
+      1.1.308 sandbox pass" below), P1 #49 first, then the P2s, then the rest; each fixed row is rerun in
+      the sandbox and its checklist row updated. Side findings (auto-cook one raw kind, walk-off after
+      sunset return) if cheap. Rows that need a design ruling are skipped and listed in the handoff.
+
+### Lane 1: Bradley's HUMAN session on 1.1.309 (field session 1.1.308 checklist)
 - [ ] **Guided field session on 1.1.308.** Checklist `docs/testing/FIELD_SESSION_1.1.308.md`
       (replaces the 1.1.202 file; protocol in `docs/testing/GUIDED_SESSION_PROTOCOL.md`). 204 source
       items: 7 dropped, 166 SANDBOX, 31 HUMAN. Four sandbox passes (2026-12-13 and 14) gave 70 pass,
