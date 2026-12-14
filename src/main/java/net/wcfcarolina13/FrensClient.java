@@ -131,6 +131,14 @@ public class FrensClient implements ClientModInitializer {
     private static KeyBinding KEY_ZONE_CONFIRM;
     private static KeyBinding KEY_RESCUE_TELEPORT;
     private static KeyBinding KEY_STAND_DOWN_LOOK;
+    private static KeyBinding KEY_LISTENING;
+
+    // Listening key client state (talk to a fren without saying a name).
+    private static volatile boolean listeningActive = false;
+    private static volatile String listeningTargetName = "";
+    private static volatile net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Reason listeningTargetReason =
+            net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Reason.NONE;
+    private static volatile boolean listeningServerSynced = false;
 
     /** Set at mod init if the upstream "ai-player" mod is also installed. Triggers a
      *  one-shot chat warning once the player joins — see onInitializeClient for details. */
@@ -642,6 +650,12 @@ public class FrensClient implements ClientModInitializer {
             KeyBinding.Category.MISC
         ));
 
+        KEY_LISTENING = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+            "key.frens.listening",
+            GLFW.GLFW_KEY_V,
+            KeyBinding.Category.MISC
+        ));
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client == null || client.player == null || client.getNetworkHandler() == null) {
                 modeSelectionRequired = false;
@@ -656,11 +670,13 @@ public class FrensClient implements ClientModInitializer {
                 learningInputSessionToken = 0L;
                 learningInputTickHz = 0;
                 resetNoBotsRestoreState();
+                resetListeningState(false);
                 return;
             }
             tickLearningInputTelemetry(client);
             tickNoBotsRestoreState(client);
             maybeWarnAboutAiPlayerConflict(client);
+            tickListeningKey(client);
             if (client.currentScreen != null) {
                 return;
             }
@@ -1120,7 +1136,26 @@ public class FrensClient implements ClientModInitializer {
             net.wcfcarolina13.GraphicalUserInterface.BotPlayerPreferencesScreen.setAutoAcceptPreciousServerValue(payload.enabled());
         });
 
+        ClientPlayNetworking.registerGlobalReceiver(net.wcfcarolina13.network.ListeningTargetPayload.ID, (payload, context) ->
+            context.client().execute(() -> {
+                if (payload == null || !payload.active()) {
+                    if (!listeningActive) {
+                        listeningTargetName = "";
+                        listeningTargetReason = net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Reason.NONE;
+                        listeningServerSynced = false;
+                    }
+                    return;
+                }
+                if (listeningActive) {
+                    listeningTargetName = payload.botName();
+                    listeningTargetReason = net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.parseReason(payload.reason());
+                    listeningServerSynced = true;
+                }
+            })
+        );
+
         HudRenderCallback.EVENT.register((context, tickDelta) -> resetTopTipLayout(context));
+        HudRenderCallback.EVENT.register((context, tickDelta) -> renderListeningHud(context, false));
         HudRenderCallback.EVENT.register((context, tickDelta) -> renderResumeDecisionHint(context));
         HudRenderCallback.EVENT.register((context, tickDelta) -> renderLeashButton(context));
         HudRenderCallback.EVENT.register((context, tickDelta) -> renderPendingShelterHint(context));
@@ -1144,6 +1179,7 @@ public class FrensClient implements ClientModInitializer {
         SleepCommandHintHud.register();
         net.wcfcarolina13.network.GroupChatHint.Client.register();
         net.wcfcarolina13.network.AiSetupNetworkManager.Client.registerOnce();
+        registerListeningChatScreenHudAndCommands();
 
         // Update schematic preview box every client tick
         ClientTickEvents.END_CLIENT_TICK.register(FrensClient::updateSchematicPreviewBox);
@@ -1164,6 +1200,7 @@ public class FrensClient implements ClientModInitializer {
             pendingRemoteRosterParent = null;
             remoteRosterAliases = java.util.List.of();
             net.wcfcarolina13.GraphicalUserInterface.BotPlayerInventoryScreen.clearAdminPermissionsCache();
+            resetListeningState(false);
         });
         // Push this client's personal voice-category mute mask on join so the server can skip
         // muted categories per recipient instead of muting them for everyone.
@@ -1186,6 +1223,207 @@ public class FrensClient implements ClientModInitializer {
         topTipLeftY = TOP_TIP_MARGIN;
         topTipCenterY = TOP_TIP_MARGIN;
         topTipRightY = TOP_TIP_MARGIN;
+    }
+
+    /** Called when the player switches Hold <-> Toggle mode so stale active state resets cleanly. */
+    public static void onListeningModeChanged() {
+        resetListeningState(true);
+    }
+
+    private static void resetListeningState(boolean notifyServer) {
+        boolean wasActive = listeningActive;
+        listeningActive = false;
+        listeningTargetName = "";
+        listeningTargetReason = net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Reason.NONE;
+        listeningServerSynced = false;
+        if (notifyServer && wasActive && ClientPlayNetworking.canSend(net.wcfcarolina13.network.ListeningStatePayload.ID)) {
+            ClientPlayNetworking.send(new net.wcfcarolina13.network.ListeningStatePayload(false));
+        }
+    }
+
+    private static void registerListeningChatScreenHudAndCommands() {
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+            if (!(screen instanceof net.minecraft.client.gui.screen.ChatScreen)) {
+                return;
+            }
+            net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterRender(screen).register(
+                    (s, context, mouseX, mouseY, delta) -> renderListeningHud(context, true));
+        });
+
+        net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT.register(
+                (dispatcher, registryAccess) -> dispatcher.register(
+                        net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("frens")
+                                .then(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("listening")
+                                        .then(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("hold")
+                                                .executes(ctx -> setListeningModeFromCommand(
+                                                        ctx.getSource(),
+                                                        net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Mode.HOLD)))
+                                        .then(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("toggle")
+                                                .executes(ctx -> setListeningModeFromCommand(
+                                                        ctx.getSource(),
+                                                        net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Mode.TOGGLE)))
+                                        .then(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("status")
+                                                .executes(ctx -> reportListeningStatus(ctx.getSource())))
+                                        .executes(ctx -> reportListeningStatus(ctx.getSource())))
+                ));
+    }
+
+    private static int setListeningModeFromCommand(
+            net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source,
+            net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Mode mode) {
+        if (Frens.CONFIG != null) {
+            Frens.CONFIG.setListeningKeyMode(mode);
+            Frens.CONFIG.save();
+        }
+        onListeningModeChanged();
+        String keyLabel = keyNameOrNull(KEY_LISTENING);
+        if (keyLabel == null) {
+            keyLabel = "unbound";
+        }
+        String label = net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.chipLabel(mode);
+        source.sendFeedback(Text.literal("[Frens] Listening key mode set to " + label + " (key: " + keyLabel + ")."));
+        Frens.LOGGER.info("[listening-key] client-mode mode={} key={}", label, keyLabel);
+        return 1;
+    }
+
+    private static int reportListeningStatus(
+            net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source) {
+        net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Mode mode = Frens.CONFIG != null
+                ? Frens.CONFIG.getListeningKeyMode()
+                : net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.DEFAULT_MODE;
+        String keyLabel = keyNameOrNull(KEY_LISTENING);
+        if (keyLabel == null) {
+            keyLabel = "unbound";
+        }
+        net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.HudState hud = currentListeningHudState(MinecraftClient.getInstance());
+        String msg = "[Frens] Listening: mode="
+                + net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.chipLabel(mode)
+                + " key=" + keyLabel
+                + " active=" + listeningActive
+                + " hud=" + (hud.visible() ? hud.label() : "hidden");
+        source.sendFeedback(Text.literal(msg));
+        Frens.LOGGER.info("[listening-key] status mode={} key={} active={} hud={}",
+                net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.chipLabel(mode),
+                keyLabel,
+                listeningActive,
+                hud.visible() ? hud.label() : "hidden");
+        return 1;
+    }
+
+    private static void tickListeningKey(MinecraftClient client) {
+        if (KEY_LISTENING == null || client == null || client.player == null) {
+            return;
+        }
+        net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Mode mode = Frens.CONFIG != null
+                ? Frens.CONFIG.getListeningKeyMode()
+                : net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.DEFAULT_MODE;
+
+        boolean noScreen = client.currentScreen == null;
+        boolean allowHold = noScreen || client.currentScreen instanceof net.minecraft.client.gui.screen.ChatScreen;
+
+        // Drain queued toggle presses. Only flip when no screen is capturing typing.
+        boolean togglePressed = false;
+        while (KEY_LISTENING.wasPressed()) {
+            if (noScreen) {
+                togglePressed = !togglePressed;
+            }
+        }
+
+        boolean holdDown = allowHold && (KEY_LISTENING.isPressed() || isKeyBindingPhysicallyDown(client, KEY_LISTENING));
+        boolean next = net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.nextActive(
+                listeningActive, mode, holdDown, togglePressed, allowHold);
+
+        if (next != listeningActive) {
+            listeningActive = next;
+            if (!next) {
+                listeningTargetName = "";
+                listeningTargetReason = net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Reason.NONE;
+                listeningServerSynced = false;
+            } else {
+                listeningServerSynced = false;
+            }
+            if (ClientPlayNetworking.canSend(net.wcfcarolina13.network.ListeningStatePayload.ID)) {
+                ClientPlayNetworking.send(new net.wcfcarolina13.network.ListeningStatePayload(next));
+            }
+        }
+    }
+
+    private static boolean isKeyBindingPhysicallyDown(MinecraftClient client, KeyBinding binding) {
+        if (client == null || binding == null || client.getWindow() == null) {
+            return false;
+        }
+        try {
+            net.minecraft.client.util.InputUtil.Key bound =
+                    net.minecraft.client.util.InputUtil.fromTranslationKey(binding.getBoundKeyTranslationKey());
+            if (bound == null || bound.equals(net.minecraft.client.util.InputUtil.UNKNOWN_KEY)) {
+                return false;
+            }
+            if (bound.getCategory() == net.minecraft.client.util.InputUtil.Type.KEYSYM) {
+                return net.minecraft.client.util.InputUtil.isKeyPressed(client.getWindow(), bound.getCode());
+            }
+            if (bound.getCategory() == net.minecraft.client.util.InputUtil.Type.MOUSE) {
+                return GLFW.glfwGetMouseButton(client.getWindow().getHandle(), bound.getCode()) == GLFW.GLFW_PRESS;
+            }
+        } catch (Throwable ignored) {
+            // Fall back to KeyBinding.isPressed() if GLFW/InputUtil query fails.
+        }
+        return false;
+    }
+
+    private static net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.HudState currentListeningHudState(MinecraftClient client) {
+        if (!listeningActive) {
+            return net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.HudState.HIDDEN;
+        }
+        String name = listeningTargetName;
+        net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Reason reason = listeningTargetReason;
+        if (!listeningServerSynced && (name == null || name.isBlank()) && client != null) {
+            String looked = findLookedAtBotName(client);
+            if (looked != null && !looked.isBlank()) {
+                name = looked;
+                reason = net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Reason.LOOKED_AT;
+            }
+        }
+        return net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.hudDisplay(true, name, reason);
+    }
+
+    private static void renderListeningHud(DrawContext context, boolean onChatScreen) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null || client.options.hudHidden) {
+            return;
+        }
+        if (!onChatScreen && client.currentScreen != null) {
+            return;
+        }
+        net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.HudState hud = currentListeningHudState(client);
+        if (!hud.visible()) {
+            return;
+        }
+
+        var tr = client.textRenderer;
+        String text = hud.label();
+        int dotSize = 5;
+        int padX = 6;
+        int padY = 4;
+        int boxW = padX + dotSize + 5 + tr.getWidth(text) + padX;
+        int boxH = tr.fontHeight + padY * 2;
+        int x = TOP_TIP_SIDE_X - 4;
+        int y = onChatScreen ? TOP_TIP_MARGIN : reserveTopTipY(TopTipLane.LEFT, boxH + 4);
+
+        int bgColor = 0xCC121614;
+        int borderColor = hud.hasTarget() ? 0xFF3E8E5A : 0xFF8E743E;
+        int dotColor = hud.hasTarget() ? 0xFF55E07A : 0xFFE0B455;
+        int textColor = hud.hasTarget() ? 0xFFE8F7EC : 0xFFF2E2B8;
+
+        context.fill(x, y, x + boxW, y + boxH, bgColor);
+        context.fill(x - 1, y - 1, x + boxW + 1, y, borderColor);
+        context.fill(x - 1, y + boxH, x + boxW + 1, y + boxH + 1, borderColor);
+        context.fill(x - 1, y - 1, x, y + boxH + 1, borderColor);
+        context.fill(x + boxW, y - 1, x + boxW + 1, y + boxH + 1, borderColor);
+
+        int dotX = x + padX;
+        int dotY = y + (boxH - dotSize) / 2;
+        context.fill(dotX, dotY, dotX + dotSize, dotY + dotSize, dotColor);
+        context.drawTextWithShadow(tr, text, dotX + dotSize + 5, y + padY, textColor);
     }
 
     private static void applyLearningSessionStatus(LearningSessionStatusPayload payload) {

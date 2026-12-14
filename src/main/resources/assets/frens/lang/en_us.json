@@ -10,5 +10,6 @@
   "key.frens.zone_confirm": "Frens: Confirm Zone / Toggle View",
   "key.frens.rescue_teleport": "Frens: Rescue Teleport (un-stick bot)",
   "key.frens.stand_down_look": "Frens: Stand Down (look target, 60s pause)",
+  "key.frens.listening": "Frens: Listening Key (Talk to Fren)",
   "item.frens.wizard_tome": "Wizard's Tome"
 }

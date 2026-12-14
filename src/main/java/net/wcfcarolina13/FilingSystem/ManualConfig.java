@@ -78,6 +78,9 @@ public class ManualConfig {
     // two Adv menus behave as confusing duals of each other.)
     private List<String> mutedTextCategories = new ArrayList<>();
     private boolean gameplayTipsEnabled = true;
+    // Client-local listening-key mode ("toggle" or "hold"); excluded from SharedConfig so remote
+    // servers never overwrite a player's local preference.
+    private String listeningKeyMode = "toggle";
     private boolean idleHobbiesAnywhereEnabled = false;
     // 1.1.298: a bot that can't find, place or make a bed when it should sleep logs off for the
     // night and rejoins at dawn. Default ON; Gson keeps the initializer for old files missing it.
@@ -760,6 +763,14 @@ public class ManualConfig {
 
     public void setGameplayTipsEnabled(boolean gameplayTipsEnabled) {
         this.gameplayTipsEnabled = gameplayTipsEnabled;
+    }
+
+    public net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Mode getListeningKeyMode() {
+        return net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.parseMode(listeningKeyMode);
+    }
+
+    public void setListeningKeyMode(net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Mode mode) {
+        this.listeningKeyMode = net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.toConfigValue(mode);
     }
 
     public boolean isIdleHobbiesAnywhereEnabled() {

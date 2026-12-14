@@ -532,6 +532,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
         CONFIGURE_HOBBIES,
         AUTO_HUNT_STARVING,
         GAMEPLAY_TIPS,
+        LISTENING_KEY_MODE,
         IDLE_HOBBIES_ANYWHERE,
         UNIFIED_PATHFINDER,
         BOTS_LOG_OFF_CANT_SLEEP,
@@ -754,6 +755,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
 
                 TopicEntry.adminHeader("⚙ Behavior"),
                 new TopicEntry("Gameplay Tips (Hints)", TopicCategory.ADMIN, TopicAction.GAMEPLAY_TIPS, true, 0, null),
+                new TopicEntry("Listening Key Mode", TopicCategory.ADMIN, TopicAction.LISTENING_KEY_MODE, true, 0, null),
                 new TopicEntry("Idle Hobbies Anywhere", TopicCategory.ADMIN, TopicAction.IDLE_HOBBIES_ANYWHERE, true, 0, null),
                 new TopicEntry("Unified Pathfinder", TopicCategory.ADMIN, TopicAction.UNIFIED_PATHFINDER, true, 0, null),
                 new TopicEntry("Log Off If Can't Sleep", TopicCategory.ADMIN, TopicAction.BOTS_LOG_OFF_CANT_SLEEP, true, 0, null),
@@ -3783,6 +3785,9 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
         if (entry != null && entry.action == TopicAction.OWNED_SUNSET_SS) {
             return ownedSunsetSelfSufficientStatusLabel();
         }
+        if (entry != null && entry.action == TopicAction.LISTENING_KEY_MODE) {
+            return listeningKeyModeStatusLabel();
+        }
         boolean active = entry != null && entry.action != null && isEntryActive(entry.action);
         return active ? "ON" : "OFF";
     }
@@ -4211,6 +4216,16 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
                         "and comes back at dawn. Off: bots stay online.",
                         "This affects all players on the server. Admins only.",
                         "Current: " + (isBotsLogOffWhenCantSleepActive() ? "ON" : "OFF")
+                );
+            }
+            if (entry.action == TopicAction.LISTENING_KEY_MODE) {
+                return java.util.List.of(
+                        "Listening Key Mode",
+                        "Choose how the Listening Key works when talking to frens without saying a name.",
+                        "TOGGLE: press once to turn on, press again to turn off.",
+                        "HOLD: active only while the key is held (press-to-talk).",
+                        "Rebind the key in Minecraft Options -> Controls.",
+                        "Current: " + listeningKeyModeStatusLabel()
                 );
             }
             if (entry.action == TopicAction.PRESERVE_EXPENSIVE_GEAR) {
@@ -5185,6 +5200,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
             case CONFIGURE_HOBBIES -> openConfigureHobbies();
             case AUTO_HUNT_STARVING -> toggleAutoHuntStarving();
             case GAMEPLAY_TIPS -> toggleGameplayTips();
+            case LISTENING_KEY_MODE -> toggleListeningKeyMode();
             case IDLE_HOBBIES_ANYWHERE -> toggleIdleHobbiesAnywhere();
             case UNIFIED_PATHFINDER -> toggleUnifiedPathfinder();
             case BOTS_LOG_OFF_CANT_SLEEP -> toggleBotsLogOffWhenCantSleep();
@@ -5598,6 +5614,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
             case IDLE_HOBBIES -> isIdleHobbiesActive();
             case AUTO_HUNT_STARVING -> isAutoHuntStarvingActive();
             case GAMEPLAY_TIPS -> isGameplayTipsActive();
+            case LISTENING_KEY_MODE -> isListeningKeyHoldMode();
             case IDLE_HOBBIES_ANYWHERE -> isIdleHobbiesAnywhereActive();
             case UNIFIED_PATHFINDER -> isUnifiedPathfinderActive();
             case BOTS_LOG_OFF_CANT_SLEEP -> isBotsLogOffWhenCantSleepActive();
@@ -5962,6 +5979,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
                 case OPEN_SPELLS -> "open_spells";
                 case OPEN_SKIN_CHOOSER -> "open_skin_chooser";
                 case GAMEPLAY_TIPS -> "gameplay_tips";
+                case LISTENING_KEY_MODE -> "listening_key_mode";
                 case IDLE_HOBBIES_ANYWHERE -> "idle_hobbies_anywhere";
                 case UNIFIED_PATHFINDER -> "baritone_pathfinder"; // permission key kept from 1.1.240
                 case BOTS_LOG_OFF_CANT_SLEEP -> "bots_log_off_cant_sleep";
@@ -6000,7 +6018,8 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
     private boolean isPersonalAlwaysAllowedAdminEntry(TopicEntry entry) {
         return entry != null
                 && (entry.action == TopicAction.PRESERVE_EXPENSIVE_GEAR
-                || entry.action == TopicAction.AUTO_ACCEPT_PRECIOUS_FOODS);
+                || entry.action == TopicAction.AUTO_ACCEPT_PRECIOUS_FOODS
+                || entry.action == TopicAction.LISTENING_KEY_MODE);
     }
 
     private boolean isAdminEntryAllowed(TopicEntry entry, boolean isAdmin, boolean preview) {
@@ -6541,6 +6560,29 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
         }
         Frens.CONFIG.setGameplayTipsEnabled(!Frens.CONFIG.isGameplayTipsEnabled());
         Frens.CONFIG.save();
+    }
+
+    private boolean isListeningKeyHoldMode() {
+        return Frens.CONFIG != null
+                && Frens.CONFIG.getListeningKeyMode() == net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Mode.HOLD;
+    }
+
+    private String listeningKeyModeStatusLabel() {
+        net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Mode mode = Frens.CONFIG != null
+                ? Frens.CONFIG.getListeningKeyMode()
+                : net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.DEFAULT_MODE;
+        return net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.chipLabel(mode);
+    }
+
+    private void toggleListeningKeyMode() {
+        if (Frens.CONFIG == null) {
+            return;
+        }
+        net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.Mode next =
+                net.wcfcarolina13.GameAI.services.ListeningKeyPolicy.toggleMode(Frens.CONFIG.getListeningKeyMode());
+        Frens.CONFIG.setListeningKeyMode(next);
+        Frens.CONFIG.save();
+        net.wcfcarolina13.FrensClient.onListeningModeChanged();
     }
 
     private boolean isIdleHobbiesAnywhereActive() {

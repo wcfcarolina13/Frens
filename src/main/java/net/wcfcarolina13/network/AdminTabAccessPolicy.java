@@ -46,6 +46,7 @@ public final class AdminTabAccessPolicy {
             Map.entry("open_spells", true),
             Map.entry("open_skin_chooser", true),
             Map.entry("gameplay_tips", true),
+            Map.entry("listening_key_mode", true),
             Map.entry("preserve_expensive_gear", true),
             Map.entry("auto_accept_precious_foods", true),
             Map.entry("open_bot_controls", false),

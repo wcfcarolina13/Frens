@@ -595,6 +595,7 @@ public class Frens implements ModInitializer {
 
         // Survival recruitment (find village -> recruit bot) payloads.
         net.wcfcarolina13.network.GroupChatHint.register();
+        net.wcfcarolina13.network.ListeningKeyNetworkManager.registerOnce();
         PayloadTypeRegistry.playS2C().register(RecruitmentPromptPayload.ID, RecruitmentPromptPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(OpenRecruitmentDialoguePayload.ID, OpenRecruitmentDialoguePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(RecruitmentStatePayload.ID, RecruitmentStatePayload.CODEC);
@@ -1458,90 +1459,14 @@ public class Frens implements ModInitializer {
                 return;
             }
             if (!target.bots().isEmpty()) {
-                // Explicit address: close any open ambient reply window and the DM follow-up
-                // window. Observational only.
-                net.wcfcarolina13.GameAI.souls.SoulRuntime.noteAddressedChat(sender);
-                List<ServerPlayerEntity> routedBots = dedupeTargetBots(target.bots());
-                // Fast-path: local quest system (no LLM).
-                if (!target.prompt().isEmpty()) {
-                    boolean questHandled = false;
-                    for (ServerPlayerEntity bot : routedBots) {
-                        if (bot == null) {
-                            continue;
-                        }
-                        questHandled |= BotQuestService.tryHandleQuestPrompt(bot, sender, target.prompt());
-                    }
-                    if (questHandled) {
-                        return;
-                    }
-                }
+                routeAddressedChat(target, sender);
+                return;
+            }
 
-                // Group scenes: a broadcast keyword or a multi-name leading address routes to the
-                // soul PARTY channel when souls + the party toggle are on. NOT_SOUL falls through
-                // to the AI-chat-off hint below; a single-eligible-bot roster
-                // downgrades to the ordinary DM path below via SoulChatRouter.
-                if ((target.broadcast() || routedBots.size() >= 2) && !target.prompt().isEmpty()) {
-                    try {
-                        ServerPlayerEntity[] downgraded = new ServerPlayerEntity[1];
-                        boolean partyEnabled = CONFIG == null || CONFIG.isSoulPartyEnabled();
-                        net.wcfcarolina13.GameAI.souls.SoulGroupRouter.RouteOutcome groupOutcome =
-                                net.wcfcarolina13.GameAI.souls.SoulGroupRouter.tryRoute(
-                                        routedBots, sender, target.prompt(), partyEnabled, downgraded);
-                        if (groupOutcome == net.wcfcarolina13.GameAI.souls.SoulGroupRouter.RouteOutcome.CONSUMED) {
-                            return;
-                        }
-                        if (groupOutcome == net.wcfcarolina13.GameAI.souls.SoulGroupRouter.RouteOutcome.DOWNGRADE_TO_DM
-                                && downgraded[0] != null
-                                && net.wcfcarolina13.GameAI.souls.SoulChatRouter.tryRoute(
-                                        downgraded[0], sender, target.prompt())
-                                        == net.wcfcarolina13.GameAI.souls.SoulChatRouter.RouteOutcome.CONSUMED) {
-                            return;
-                        }
-                    } catch (Throwable t) {
-                        // Don't let optional soul-communication wiring break chat.
-                        LOGGER.warn("SoulGroupRouter threw; treating line as unanswered: {}", t.toString());
-                    }
-                    if (target.softBroadcast()) {
-                        // A soft group address ("hey everyone") is honoured only on the soul party
-                        // path (resolveChatTargets demotes it when that path cannot route); if the
-                        // party route still did not take it, it is plain chat.
-                        return;
-                    }
-                }
-
-                // Exclusive soul-communication pilot: single-bot DMs only. Gating on
-                // routedBots.size() == 1 alone is not enough: a broadcast keyword resolves to a
-                // size-1 list whenever the server has exactly one registered bot, so the
-                // resolver's own broadcast flag (never derived from list size) is required too.
-                if (net.wcfcarolina13.GameAI.souls.SoulChatRouter.isSingleBotAddress(routedBots.size(), target.broadcast())
-                        && !target.prompt().isEmpty()) {
-                    ServerPlayerEntity soulBot = routedBots.get(0);
-                    if (soulBot != null) {
-                        try {
-                            // A how-to question the Guide can answer goes to the soul only when
-                            // every soul gate is open (silent route). Otherwise -- not the owner,
-                            // memory loading, model not ready -- the fren answers from the Guide
-                            // below instead of sending a refusal notice.
-                            boolean guideQuestion = !net.wcfcarolina13.GameAI.services.GuideChatAnswerService
-                                    .matchesFor(sender, target.prompt()).isEmpty();
-                            net.wcfcarolina13.GameAI.souls.SoulChatRouter.RouteOutcome soulOutcome = guideQuestion
-                                    ? net.wcfcarolina13.GameAI.souls.SoulChatRouter.tryRouteSilently(soulBot, sender, target.prompt())
-                                    : net.wcfcarolina13.GameAI.souls.SoulChatRouter.tryRoute(soulBot, sender, target.prompt());
-                            if (soulOutcome == net.wcfcarolina13.GameAI.souls.SoulChatRouter.RouteOutcome.CONSUMED) {
-                                return;
-                            }
-                        } catch (Throwable t) {
-                            // Don't let optional soul-communication wiring break chat.
-                            LOGGER.warn("SoulChatRouter threw; treating line as unanswered: {}", t.toString());
-                        }
-                    }
-                }
-
-                // No soul took it: a how-to question gets an answer from the Guide (no LLM).
-                if (!target.prompt().isEmpty() && tryAnswerFromGuide(routedBots, sender, target.prompt())) {
-                    return;
-                }
-                maybeSendAiChatOffHint(routedBots, target, sender);
+            boolean earlierHandlerActed = zzzTriggered || nearbyQuestHandled || resumeAnswered;
+            // Listening key ("whoever is listening"): when active, route an unaddressed line to
+            // the looked-at -> following -> nearest fren through the exact same chat/Guide path.
+            if (!earlierHandlerActed && tryRouteListeningKey(sender, raw)) {
                 return;
             }
 
@@ -1550,7 +1475,6 @@ public class Frens implements ModInitializer {
             // earlier handler already acted on the line (zzz, nearby quest, the skill-resume
             // yes/no) and the DM path would accept it silently; otherwise the line falls through
             // unchanged.
-            boolean earlierHandlerActed = zzzTriggered || nearbyQuestHandled || resumeAnswered;
             if (!earlierHandlerActed && tryRouteDmFollowUp(sender, raw)) {
                 return;
             }
@@ -1559,6 +1483,118 @@ public class Frens implements ModInitializer {
             // it never consumes the line (local-chat spec §3).
             net.wcfcarolina13.GameAI.souls.SoulRuntime.noteUnaddressedChat(sender, raw);
         });
+    }
+
+    /** Routes an addressed chat target (explicit name, "Bots, ...", or active listening key). */
+    private static void routeAddressedChat(ChatTarget target, ServerPlayerEntity sender) {
+        // Explicit address: close any open ambient reply window and the DM follow-up
+        // window. Observational only.
+        net.wcfcarolina13.GameAI.souls.SoulRuntime.noteAddressedChat(sender);
+        List<ServerPlayerEntity> routedBots = dedupeTargetBots(target.bots());
+        // Fast-path: local quest system (no LLM).
+        if (!target.prompt().isEmpty()) {
+            boolean questHandled = false;
+            for (ServerPlayerEntity bot : routedBots) {
+                if (bot == null) {
+                    continue;
+                }
+                questHandled |= BotQuestService.tryHandleQuestPrompt(bot, sender, target.prompt());
+            }
+            if (questHandled) {
+                return;
+            }
+        }
+
+        // Group scenes: a broadcast keyword or a multi-name leading address routes to the
+        // soul PARTY channel when souls + the party toggle are on. NOT_SOUL falls through
+        // to the AI-chat-off hint below; a single-eligible-bot roster
+        // downgrades to the ordinary DM path below via SoulChatRouter.
+        if ((target.broadcast() || routedBots.size() >= 2) && !target.prompt().isEmpty()) {
+            try {
+                ServerPlayerEntity[] downgraded = new ServerPlayerEntity[1];
+                boolean partyEnabled = CONFIG == null || CONFIG.isSoulPartyEnabled();
+                net.wcfcarolina13.GameAI.souls.SoulGroupRouter.RouteOutcome groupOutcome =
+                        net.wcfcarolina13.GameAI.souls.SoulGroupRouter.tryRoute(
+                                routedBots, sender, target.prompt(), partyEnabled, downgraded);
+                if (groupOutcome == net.wcfcarolina13.GameAI.souls.SoulGroupRouter.RouteOutcome.CONSUMED) {
+                    return;
+                }
+                if (groupOutcome == net.wcfcarolina13.GameAI.souls.SoulGroupRouter.RouteOutcome.DOWNGRADE_TO_DM
+                        && downgraded[0] != null
+                        && net.wcfcarolina13.GameAI.souls.SoulChatRouter.tryRoute(
+                                downgraded[0], sender, target.prompt())
+                                == net.wcfcarolina13.GameAI.souls.SoulChatRouter.RouteOutcome.CONSUMED) {
+                    return;
+                }
+            } catch (Throwable t) {
+                // Don't let optional soul-communication wiring break chat.
+                LOGGER.warn("SoulGroupRouter threw; treating line as unanswered: {}", t.toString());
+            }
+            if (target.softBroadcast()) {
+                // A soft group address ("hey everyone") is honoured only on the soul party
+                // path (resolveChatTargets demotes it when that path cannot route); if the
+                // party route still did not take it, it is plain chat.
+                return;
+            }
+        }
+
+        // Exclusive soul-communication pilot: single-bot DMs only. Gating on
+        // routedBots.size() == 1 alone is not enough: a broadcast keyword resolves to a
+        // size-1 list whenever the server has exactly one registered bot, so the
+        // resolver's own broadcast flag (never derived from list size) is required too.
+        if (net.wcfcarolina13.GameAI.souls.SoulChatRouter.isSingleBotAddress(routedBots.size(), target.broadcast())
+                && !target.prompt().isEmpty()) {
+            ServerPlayerEntity soulBot = routedBots.get(0);
+            if (soulBot != null) {
+                try {
+                    // A how-to question the Guide can answer goes to the soul only when
+                    // every soul gate is open (silent route). Otherwise -- not the owner,
+                    // memory loading, model not ready -- the fren answers from the Guide
+                    // below instead of sending a refusal notice.
+                    boolean guideQuestion = !net.wcfcarolina13.GameAI.services.GuideChatAnswerService
+                            .matchesFor(sender, target.prompt()).isEmpty();
+                    net.wcfcarolina13.GameAI.souls.SoulChatRouter.RouteOutcome soulOutcome = guideQuestion
+                            ? net.wcfcarolina13.GameAI.souls.SoulChatRouter.tryRouteSilently(soulBot, sender, target.prompt())
+                            : net.wcfcarolina13.GameAI.souls.SoulChatRouter.tryRoute(soulBot, sender, target.prompt());
+                    if (soulOutcome == net.wcfcarolina13.GameAI.souls.SoulChatRouter.RouteOutcome.CONSUMED) {
+                        return;
+                    }
+                } catch (Throwable t) {
+                    // Don't let optional soul-communication wiring break chat.
+                    LOGGER.warn("SoulChatRouter threw; treating line as unanswered: {}", t.toString());
+                }
+            }
+        }
+
+        // No soul took it: a how-to question gets an answer from the Guide (no LLM).
+        if (!target.prompt().isEmpty() && tryAnswerFromGuide(routedBots, sender, target.prompt())) {
+            return;
+        }
+        maybeSendAiChatOffHint(routedBots, target, sender);
+    }
+
+    /**
+     * Server thread (chat callback). When the sender's listening key is active, resolves the
+     * target fren (looked-at -> following -> nearest) and routes the unaddressed line through
+     * {@link #routeAddressedChat}.
+     */
+    private static boolean tryRouteListeningKey(ServerPlayerEntity sender, String raw) {
+        if (serverInstance == null || sender == null || raw == null || raw.isBlank()) {
+            return false;
+        }
+        if (!net.wcfcarolina13.network.ListeningKeyNetworkManager.isListening(sender.getUuid())) {
+            return false;
+        }
+        java.util.Optional<net.wcfcarolina13.network.ListeningKeyNetworkManager.ResolvedTarget> resolved =
+                net.wcfcarolina13.network.ListeningKeyNetworkManager.resolveTarget(serverInstance, sender);
+        if (resolved.isEmpty()) {
+            return false;
+        }
+        ServerPlayerEntity bot = resolved.get().bot();
+        LOGGER.info("[listening-key] routed player={} bot={} reason={}",
+                sender.getName().getString(), bot.getName().getString(), resolved.get().reason());
+        routeAddressedChat(new ChatTarget(List.of(bot), raw.trim(), false, false, false), sender);
+        return true;
     }
 
     /** Returns whether the nearest bot's quest service acted on this bare quest ask. */
