@@ -1853,6 +1853,12 @@ public final class CraftingHelper {
         if (!hasRecipePermission(commander, serverOf(bot), toolOutput(kind, mat))) {
             return RECIPE_LOCKED;
         }
+        // A datapack may have changed the tool's recipe: craft from the fixed table only while the
+        // server's recipes still turn the table's grid into this tool (C-recipe).
+        if (!serverRecipeMatchesTable(bot, kind, mat)) {
+            RECIPE_REFUSAL_LINE.set(ToolRecipeCheckPolicy.refusalLine(toolLabel(kind, mat)));
+            return RECIPE_LOCKED;
+        }
 
         // One combined chest ask for everything this craft lacks (the table's planks included), before
         // the station and the per-item sub-steps below, which then find the materials in the pack.
@@ -1974,6 +1980,45 @@ public final class CraftingHelper {
                 mat.headItem().getName().getString());
         recordCraftHistory(commander, output);
         return crafts;
+    }
+
+    /**
+     * Whether the server's crafting recipes still make {@code toolOutput(kind, mat)} from the grid
+     * the fixed table assumes ({@link ToolRecipeCheckPolicy#layout}). The lookup runs on the server
+     * thread (inline when already there); a timeout allows the craft. Logs a refusal.
+     */
+    private static boolean serverRecipeMatchesTable(ServerPlayerEntity bot, ToolKind kind, ToolMaterial mat) {
+        MinecraftServer server = serverOf(bot);
+        if (server == null || !(bot.getEntityWorld() instanceof ServerWorld world)) {
+            return true;
+        }
+        Item output = toolOutput(kind, mat);
+        Item head = mat.headItem();
+        String layout = ToolRecipeCheckPolicy.layout(kind.name());
+        ToolRecipeCheckPolicy.Lookup lookup = SupplyServerHop.call(server, () -> {
+            List<ItemStack> grid = new ArrayList<>(9);
+            for (char c : layout.toCharArray()) {
+                grid.add(c == 'H' ? new ItemStack(head) : c == 'S' ? new ItemStack(Items.STICK) : ItemStack.EMPTY);
+            }
+            net.minecraft.recipe.input.CraftingRecipeInput input =
+                    net.minecraft.recipe.input.CraftingRecipeInput.create(3, 3, grid);
+            var match = server.getRecipeManager().getFirstMatch(net.minecraft.recipe.RecipeType.CRAFTING, input, world);
+            if (match.isEmpty()) {
+                return ToolRecipeCheckPolicy.Lookup.NO_MATCH;
+            }
+            ItemStack result = match.get().value().craft(input, world.getRegistryManager());
+            return result.isOf(output) ? ToolRecipeCheckPolicy.Lookup.MAKES_TOOL : ToolRecipeCheckPolicy.Lookup.MAKES_OTHER;
+        }, CHEST_PULL_SCAN_HOP_MS, ToolRecipeCheckPolicy.Lookup.TIMED_OUT);
+        if (!ToolRecipeCheckPolicy.allows(lookup)) {
+            LOGGER.info("Recipe check: refused {} for {} ({}): the server's recipe differs from the tool table",
+                    Registries.ITEM.getId(output), bot.getName().getString(), lookup);
+            return false;
+        }
+        if (lookup == ToolRecipeCheckPolicy.Lookup.TIMED_OUT) {
+            LOGGER.warn("Recipe check for {} timed out on the server thread; crafting from the tool table",
+                    Registries.ITEM.getId(output));
+        }
+        return true;
     }
 
     /** The tool item one kind and material make. */
