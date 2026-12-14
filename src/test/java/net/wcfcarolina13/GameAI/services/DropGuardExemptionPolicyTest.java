@@ -137,4 +137,23 @@ class DropGuardExemptionPolicyTest {
         // A wall ahead (stand level above) is no drop.
         assertFalse(DropGuardExemptionPolicy.airHeadingIntoDrop(126, 127));
     }
+
+    @Test
+    void aPatrolOnAPitLipMeasuresFromItsFeetNotTheHoleFloor() {
+        // centre over the pit column (floor scanned at 117), feet held up at 120 by the edge
+        assertEquals(120, DropGuardExemptionPolicy.patrolReferenceY(true, 120, 117));
+        assertTrue(DropGuardExemptionPolicy.refusesStep(117, 120,
+                DropGuardExemptionPolicy.patrolReferenceY(true, 120, 117), false));
+        // the old reference made the pit look level
+        assertFalse(DropGuardExemptionPolicy.refusesStep(117, 120, 117, false));
+        // in the air: the level it would land at
+        assertEquals(117, DropGuardExemptionPolicy.patrolReferenceY(false, 119, 117));
+    }
+
+    @Test
+    void guardAndPatrolKeepTheHoleCheckWhileEating() {
+        assertFalse(DropGuardExemptionPolicy.skipGuardWhileUsingItem(true, true));
+        assertTrue(DropGuardExemptionPolicy.skipGuardWhileUsingItem(true, false));
+        assertFalse(DropGuardExemptionPolicy.skipGuardWhileUsingItem(false, false));
+    }
 }

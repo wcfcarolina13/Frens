@@ -50,6 +50,27 @@ public final class DropGuardExemptionPolicy {
      * second (2 below) is refused, on the ground and in the air alike. {@code currentLevel}: the
      * level the bot stands at (or would land at) in its own column.
      */
+    /**
+     * PATROL's reference level ("from where it stands"). On the ground the feet are the level the
+     * bot stands at. Scanning its own column read the hole's floor instead when the bot's centre
+     * hung over a pit lip, held up by the edge block: the pit then looked level, nothing was
+     * refused, and the sidestep dragged the bot in (1.1.311 sandbox). In the air the column scan
+     * gives the level it would land at, as before.
+     */
+    /**
+     * The ground drop guard used to stand aside while the bot used an item. Guard and patrol keep
+     * it (1.1.311): a guarding bot ate rotten flesh while walking back to its post and the walk
+     * went on without the hole check, into the pit beside it (sandbox, one fall in six runs).
+     * Follow keeps the old skip.
+     */
+    public static boolean skipGuardWhileUsingItem(boolean usingItem, boolean stayOutOfHoles) {
+        return usingItem && !stayOutOfHoles;
+    }
+
+    public static int patrolReferenceY(boolean onGround, int feetBlockY, int scannedStandLevel) {
+        return onGround ? feetBlockY : scannedStandLevel;
+    }
+
     public static boolean refusesStep(int standLevelAhead, int currentLevel, int referenceY, boolean targetDownThere) {
         // Only a step down is refused: a guard already below the reference (it followed a target
         // down, or was knocked into a dip) still walks level or climbs back.

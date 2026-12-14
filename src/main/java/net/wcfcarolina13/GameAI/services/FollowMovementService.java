@@ -490,7 +490,8 @@ public final class FollowMovementService {
             return tryFollowAirborneDropGuard(bot, world, targetPos);
         }
         AIRBORNE_HALT_LOGGED.remove(bot.getUuid());
-        if (!bot.isOnGround() || bot.hasVehicle() || bot.isUsingItem() || bot.isTouchingWater()) {
+        if (!bot.isOnGround() || bot.hasVehicle() || bot.isTouchingWater()
+                || DropGuardExemptionPolicy.skipGuardWhileUsingItem(bot.isUsingItem(), stayOutOfHoles)) {
             return false;
         }
 
@@ -725,7 +726,8 @@ public final class FollowMovementService {
     private static Integer guardReferenceY(ServerPlayerEntity bot) {
         if (net.wcfcarolina13.GameAI.BotEventHandler.getModePublic(bot) == net.wcfcarolina13.GameAI.BotEventHandler.Mode.PATROL
                 && bot.getEntityWorld() instanceof ServerWorld world) {
-            return standLevelAt(world, bot.getBlockPos(), bot.getBlockY());
+            return DropGuardExemptionPolicy.patrolReferenceY(bot.isOnGround(), bot.getBlockY(),
+                    standLevelAt(world, bot.getBlockPos(), bot.getBlockY()));
         }
         Vec3d center = GuardPatrolService.getGuardCenter(bot.getUuid());
         return center == null ? null : BlockPos.ofFloored(center).getY();
