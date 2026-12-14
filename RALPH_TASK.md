@@ -6,11 +6,11 @@ Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded ha
 
 ## Session Handoff 2026-12-14 (1.1.310) — next session starts here
 
-**State:** 1.1.310 = 1.1.309 plus T2 and #113/#67 fixes (`420da8bb`, `585456a0`, `0d13ecbc`, `16b974eb`, `996eec68`, `6004a950`, list in changelog.md "1.1.310"). Bradley kept all four 1.1.309 judgment calls. Local main only: not pushed, not on Nirn, not on Modrinth. Clean build: 4901 tests (4872 -> 4901), 0 failures; `./gradlew wikiExport` zero drift. Batch review, one fix wave, scoped re-review Merge-ready.
+**State:** 1.1.310 = 1.1.309 plus T2 and #113/#67 fixes (`420da8bb`, `585456a0`, `0d13ecbc`, `16b974eb`, `996eec68`, `6004a950`, `af5d20b1`, list in changelog.md "1.1.310"). Bradley kept all four 1.1.309 judgment calls. Local main only: not pushed, not on Nirn, not on Modrinth. Clean build: 4902 tests (4872 -> 4902), 0 failures; `./gradlew wikiExport` zero drift. Batch review, one fix wave, scoped re-review Merge-ready; the follow-ups `6004a950` and `af5d20b1` (from the sandbox rerun) had their own review.
 
-**Sandbox reruns (muted, `tools/sandbox/fix310.py` in frens-dev):** T2 PASS 2/2 (1.1.309 control FAIL with the same staging), T13 PASS (the 1.1.309 FAIL was a staging selector bug, no code change), T1 regression PASS, #113/#67 8 of 9 questions reached all three bots (0 of 4 on 1.1.309). 1.1.309 sandbox leftovers cleaned up.
+**Sandbox reruns (muted, `tools/sandbox/fix310.py` in frens-dev):** T2 PASS 2/2 (1.1.309 control FAIL with the same staging), T13 PASS (the 1.1.309 FAIL was most likely a staging selector bug, no code change), T1 regression PASS, #113/#67 7 of 9 questions reached all three bots on the final jar (0 of 4 on 1.1.309, 8 of 9 one commit earlier). 1.1.309 sandbox leftovers cleaned up.
 
-**Still open:** the #113 absent-bot reassignment ruling (not needed for this fix), a top-up that the model tags with another bot twice leaves that bot silent (1 of 9), and the lines below.
+**Still open:** the #113 absent-bot reassignment ruling (not needed for this fix), a top-up that the model tags with another bot twice leaves that bot silent (2 of 9 on the final jar), and the lines below.
 
 **Next:** Lane 1, Bradley's HUMAN session on 1.1.310. Then the pit fall, #115, the rulings.
 
@@ -1233,7 +1233,7 @@ Evidence is in the field checklist row named in brackets. Not fixed in this pass
       Execution: requires elevated permissions" dialog, although `/frens feed` is open to everyone, and the
       offer expires after 15 s, so a slow reader loses it (the double prompt is #120 above).
       Seen in sandbox pass 3 on the two-player rig (2026-12-13) [#97].
-- [x] **P2 (M)** ✅ 1.1.310 `585456a0` `6004a950` single-voice top-ups (sandbox 8/9 questions reach all three bots). 🔧 1.1.309 `d9773820` `61260238` `df636c93` fixed the MALFORMED/UNKNOWN_SPEAKER half (sandbox: 0 in 4 questions); still open: no question reached all three eligible bots (lines 1, 2, 1, 2, Okie never spoke). Party scenes: a question to "bots," / "everyone" / "guys" with three bots eligible
+- [x] **P2 (M)** ✅ 1.1.310 `585456a0` `6004a950` single-voice top-ups (sandbox 7/9 questions reach all three bots on the final jar). 🔧 1.1.309 `d9773820` `61260238` `df636c93` fixed the MALFORMED/UNKNOWN_SPEAKER half (sandbox: 0 in 4 questions); still open: no question reached all three eligible bots (lines 1, 2, 1, 2, Okie never spoke). Party scenes: a question to "bots," / "everyone" / "guys" with three bots eligible
       gets one line (`lines=1`); a repeat fails `MALFORMED` with `dropped rawLine=0
       reason=UNKNOWN_SPEAKER` (17:46:11, again 17:46:45) [#113, #67].
 - [x] **P2 (S)** ✅ 1.1.309 `ee010596` `df636c93`: Scripted ambient lines play inside a soul scene window: `ambient_had_plan`,
@@ -1296,9 +1296,8 @@ Evidence is in the field checklist row named in brackets. Not fixed in this pass
       1.1.309 sandbox rerun [T13].
 - [x] **P3 (S)** ✅ 1.1.310 `420da8bb` (rule-4 animals hit without being targeted join the watch list; sandbox 2/2). Tamed T2: a sheep in a base with a hay bale 2 blocks away, hit by a husk, gets no defense mark (Owny,
       Spiry). The staging's `/bot base set` may not make it the bot's preferred base; check the staging first [T2].
-- [ ] **P3 (S)** Party top-ups: a bot whose top-up reply is tagged with another bot on both tries stays silent (1 of 9
-      in the 1.1.310 rerun, `reason=other-tag`); a double tag ("Okie: Bob: ...") is voiced with the inner tag; truly
-      silent bots share the 4-call cap with novelty retries, so two repeaters can starve the third (1.1.310 reviews) [#113].
+- [ ] **P3 (S)** Party top-ups: a bot whose top-up reply is tagged with another bot on both tries stays silent (2 of 9
+      in the 1.1.310 rerun, `reason=other-tag`); a double tag ("Okie: Bob: ...") is voiced with the inner tag (1.1.310 review) [#113].
 - [ ] **P3 (S)** `Recipe check: refused ...` logs three times per `/bot craft` request (1.1.309 sandbox rerun of
       C-recipe). Log once per request.
 
