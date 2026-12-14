@@ -6,6 +6,73 @@ retirement phase 3). Everything here is superseded and kept for history only: op
 into `RALPH_TASK.md` ("Recovered deferrals (2026-10-17)" and the backlog), and shipped work is in `changelog.md`.
 The file is large: grep it, don't read it whole.
 
+## Backlog Lineup 2026-09-03 — superseded 2026-12-13 by the 1.1.308 lineup
+
+**Where things stood on 2026-09-03 (historical lineup, kept for its open lines; current state is the handoff at the top):** main at 1.1.199, deployed to all three Prism instances, 240 commits
+unpushed to origin (Bradley must say push). Everything 1.1.185→1.1.199 shipped 2026-08-29/30 and
+has only had a four-minute smoke run (1.21.11 `latest.log`, 01:13–01:17 on 08-30), so the soul
+track is validation-bound before anything new starts. Suite 621 green.
+
+### Lane 1 — validate what shipped (blocks the soul track)
+- [ ] **Guided field session on 1.1.202** — use the ONE merged checklist `docs/testing/FIELD_SESSION_1.1.202.md` (82 items, 11 phases; protocol in `docs/testing/GUIDED_SESSION_PROTOCOL.md`). It supersedes the per-version lists below, which it was built from: group
+      chat (1.1.176), banter (1.1.177), local chat (1.1.178), solo remarks + player-addressed banter
+      (1.1.181), pacing sliders (1.1.188), per-bot voices (1.1.190–1.1.192), ontology Phase 1+2 seeds
+      / open threads / day memories (1.1.196–1.1.198), Pocket TTS install + voice quality (1.1.198).
+      Still-open 1.1.175 items too: Piper install retry on macOS, llama3.2:3b speed vs 8B, streaming
+      first-word latency.
+- [ ] **Memory digest field checklist** (1.1.201, spec §10): tell Jake three things, sleep through a
+      night, inspect `mind.json` for the new `playerMemories` / `digestCursors`, listen for a recall
+      in banter, run `/bot soul memory Jake`, then `/bot soul reset Jake` and confirm the list is
+      empty and `archivedPlayerMemories` holds them. Also exercise `/bot soul digest on|off|status`.
+      - Confirm a party-scene fact is attributed to the right player.
+      - Reset while a rollover digest is running → memories stay empty.
+- [ ] **Post-session autopsy** in the established pattern; fixes as one build.
+
+### Lane 2 — bugs already on the table
+- [x] **ollama4j `NoClassDefFoundError` in idle hobbies** ✅ 2026-09-03, commit `7123d83` (1.1.200).
+      Root cause: the shared skill-state map was a static on `FunctionCallerV2`, whose static init
+      constructs `OllamaAPI`; ollama4j is excluded from non-AI JARs, so every non-LLM caller (idle
+      hobbies, auto-hunt, come-recovery, `/bot` skill commands) got a throwaway empty map.
+      `SharedStateService` now owns the map; regression test guards the dependency.
+- [x] **Woodcut fallback restart loop** ✅ 1.1.216 — repro captured in the 2026-09-06 field log
+      (`logs/2026-09-06-session-overlap.log.gz`): 197 restarts at 3–19 per second. The 1.1.200
+      diagnostic never printed, and that was the clue — the same wipe removed the signature its
+      guard tests. Nothing exotic flips the signature: the active-task branch called
+      `clearWoodenFallbackState` on the very next tick, removing the 12 s cooldown the fallback had
+      just set for its OWN woodcut run, so the skill exited on the missing axe and restarted. Fixed
+      by narrowing that clear to non-own tasks plus a per-(bot, hobby) doubling failure backoff
+      (`HobbyBackoffPolicy`, 60 s to a 10-minute cap) with a throttled availability probe so an axe
+      arriving in a reachable chest still wakes it within about five seconds. The product question
+      underneath — should the axeless fallback punch one tree instead of refusing? — is still open
+      and is now a design choice, not a bug. ✅ 1.1.229: ordered woodcut punches a tree for its first
+      axe (`WoodcutAxeBootstrapPolicy`). Hobby runs still refuse (ruling, keeps HobbyBackoffPolicy).
+- [x] **Soul follow-ups deferred in 1.1.178/1.1.179** — all three were already closed and the
+      handoff above was stale: word-boundary bot-name match (`SoulLocalSalience.
+      mentionsBotNotLeading`, regex `\b`), `vetoed:roster-lost` pushes `nextEligibleAtMs`
+      (`SoulLocalDirector` ~L262), `SoulPlayerActivity.clear()` on runtime shutdown +
+      `forget(playerId)` on disconnect (`SoulRuntime` L434 / L697). Verified in code 2026-09-03.
+- [ ] **Bob's own TTS reference sample** — still shares Jake's Dreamsleeve clone (open since 1.1.184).
+- [x] **P1 gameplay** (detail in the P1 section below): creeper back-away, BotTorchHoldService not — dropped (triage 2026-10-19): roll-up of 352/354/358, which stay open
+      firing (diagnostic-first), doorway/pressure-plate stalls (multi-day rework — discuss the
+      door-plan architecture with Bradley first). Slot after the field session; they need in-game time.
+
+### Lane 3 — next features, in queue order
+- [x] **CONSOLIDATION** — durable cross-surface memory; fold DM / PARTY / banter / local into one
+      whole. Design interview + spec first (`docs/superpowers/specs/`), then plan, then implement.
+      ✅ 2026-09-04 (1.1.201) — phase 1 shipped as the memory digest; field-test pending.
+- [ ] **Action requests** — follows consolidation.
+- [x] Smaller candidates named in specs but not built: second soul personality (engagement spec calls
+      it the highest-leverage follow-up), ontology Phase 3 (bot↔bot stance, typed relation facts,
+      structured output, novelty rejection — (d) ✅ 1.1.211, (a) ✅ 1.1.212, (b) ✅ 1.1.213, (c) ✅ 1.1.214 — Phase 3 COMPLETE), Pocket voice cloning (HF-gated), per-player voice mute
+      masks (gated on the stubbed config sync — see Multiplayer Voice Muting below).
+
+### Housekeeping (one commit)
+- [x] Decide on pushing the 240 commits. ✅ pushed 2026-09-04 (main = origin/main from 1.1.203 on).
+- [x] `AGENTS.md` pgrep check — already synced to the natives pattern on 2026-09-03 (verified 2026-09-04).
+- [x] `CLAUDE.md` + `AGENTS.md` "No automated tests" wording — gone as of 2026-09-03 (verified 2026-09-04); CI still `build -x test`.
+- [x] `TODO.md` retired 2026-09-03; changelog header already points at RALPH_TASK.md (verified 2026-09-04).
+- [x] Vault: `Frens.md` now says main 1.1.203 pushed (vault commit e8f9d83, 2026-09-04); the March backlog note was already updated 2026-09-03.
+
 ## RALPH_TASK.md YAML frontmatter (as it stood)
 
 ```yaml

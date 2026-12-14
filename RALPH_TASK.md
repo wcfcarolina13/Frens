@@ -4,7 +4,17 @@ The newest session handoff comes first, then "Recovered deferrals", then the bac
 Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded handoffs and old session notes are in
 `docs/handoffs/ARCHIVE_2026.md`. History is `changelog.md`.
 
-## Session Handoff 2026-12-13 (1.1.308) — next session starts here
+## Session Handoff 2026-12-13 (1.1.308 field pass and lineup) — next session starts here
+
+**State:** main code unchanged at 1.1.308 (`0a073ac4`). This session built the 1.1.308 field checklist (`docs/testing/FIELD_SESSION_1.1.308.md`, replaces the 1.1.202 file), ran a muted sandbox pass on the 1.1.308 jar, replaced the 2026-09-03 lineup (archived in `docs/handoffs/ARCHIVE_2026.md`) with the Backlog Lineup 2026-12-13 below, and refreshed the Guide Roadmap card and its wiki page. No mod code changed and `mod_version` was not bumped.
+
+**Field checklist:** 204 source items (the open 1.1.202 items with the still-open 1.1.175 ones, the memory digest checklist, the four hunger checks, the 15 tamed-animal checks, the two community sandbox tests and the five "retest in sandbox" lines). 7 dropped with a reason each, 166 SANDBOX, 31 HUMAN. Sandbox pass: 21 PASS, 10 FAIL, 135 NOT RUN (the two-player rig batch and the chest, Fortify carve and village stagings were not run). Each FAIL is a line under "Found by the 1.1.308 sandbox pass" in the lineup. The hunger checks were rewritten to current code (auto-hunt at food 10 or less, reserve 8, no stop-at-4 target) and all four pass. Five uncertain backlog lines were retested: four ticked, soilFail reproduces.
+
+**Next:** Lane 1 (Bradley's HUMAN session, three blocks in one sitting, then the remaining SANDBOX items and an autopsy build), Lane 2 the pit fall (`diag/pit-fall-trace`), Lane 3 #115 screenshots, Lane 4 rulings (LAN guest toggle, mob attack filter vs self-defense).
+
+**Needs Bradley:** the HUMAN session, the two rulings, closing #128. The `frens-release-loop` skill's release steps still name `FIELD_SESSION_1.1.202.md` as the place for new field phases; new phases now go in the 1.1.308 file (skill edit needs his OK). CLAUDE.md step 4 is updated.
+
+## Session Handoff 2026-12-13 (1.1.308) — superseded by the lineup handoff above
 
 **State:** 1.1.308 = 1.1.307 (`020a48b9`) plus Fortify #128 item 6 wall exclusion (`1a795882`, `6113b5e7`, `fec8cac3`, `FortifyWallExclusionPolicy` + `priorHulls` + `MOAT_EXTERIOR_BAND = 4`, `docs/wiki/Fortify.md` updated, Flashback replay `frens_1_1_308_fortify128_item6_v2.zip`) and follow staircase planning at tall drops (`17ae68d1`, `a5cece3e`, `FollowDoorPriorityPolicy` + `FollowPathService` + `BotEventHandler`, Flashback replay `frens_1_1_308_follow_stairs_drop.zip`). Both items passed cross-model Claude review (`Merge-ready`) and muted single-player sandbox proof. Clean build `./gradlew clean build --max-workers=1`: 4820 tests (4791 at 1.1.307 -> 4820, +29 across 471 XML suites), 0 failures, 0 errors, 0 skipped; `GuideWikiExportTest` 4/4 PASS and `./gradlew wikiExport` zero diff.
 
@@ -990,9 +1000,9 @@ open. "Needs Bradley" items are decisions, not code. The source handoffs are in 
 - [x] "Return-base door/escape server-thread traverses (BEH ~3603/~3630): let the tripwire name them first." (1.1.223 handoff, 2026-09-25) — stale (triage 2026-10-19): Mode.RETURNING_BASE is never set; return-to-base runs via FOLLOW (BEH:1336, :3165)
 - [ ] **P2 (L)** "redstone step 2 (use plates and buttons, iron doors with triggers)" (1.1.223 handoff, 2026-09-25)
 - [x] **P3 (S)** "`LeafClearAction`/`LeafClearResult` still on MovementService." (2026-09-05 late night handoff; also 2026-09-05 night and later handoffs) — ✅ 1.1.300 (PR #13 `66dfba7b` / `d19fa969`)
-- [ ] **P3 (S)** (uncertain) "Duplicate \"Returning to base\" messages on each sunset return." (Farm Pipeline next-session notes, 2026-04-08) (retest in sandbox)
-- [ ] **P3 (S)** (uncertain) "Follow mode stuck at 1-block Y differences. Bot can see commander but `directBlocked=true` when 1 block above." (Farm Pipeline next-session notes, 2026-04-08) (retest in sandbox)
-- [ ] **P3 (M)** (uncertain) "Bot standing at end of staircase not trying to walk around." ("can't build a multi-level path through interior stairs around a column"; Door passage series notes, 2026-04-16) (retest in sandbox)
+- [x] **P3 (S)** (uncertain) "Duplicate \"Returning to base\" messages on each sunset return." (Farm Pipeline next-session notes, 2026-04-08) — ✅ fixed by `5d91edfd` (#118, 1.1.301); sandbox 2026-12-13: one line for the whole return (field checklist 1.1.308 U1)
+- [x] **P3 (S)** (uncertain) "Follow mode stuck at 1-block Y differences. Bot can see commander but `directBlocked=true` when 1 block above." (Farm Pipeline next-session notes, 2026-04-08) — ✅ stale: sandbox 2026-12-13 reached the commander 1 block up in 4 s, no `directBlocked=true` (field checklist 1.1.308 U2)
+- [x] **P3 (M)** (uncertain) "Bot standing at end of staircase not trying to walk around." ("can't build a multi-level path through interior stairs around a column"; Door passage series notes, 2026-04-16) — ✅ stale: sandbox 2026-12-13 walked round a 3x3 column and up its stair (field checklist 1.1.308 U3); the stop-short lead is its own line below
 - [x] (uncertain) "The `ensureAtSurface` / `nudgeToward failed` loop at session start ... Triggered when bot starts with `leavesTrap=true` under canopy." (Farm Pipeline next-session notes, 2026-04-08) → covered by the field item "A bot under an oak canopy counts as at the surface" (1.1.288 749b8c7a, backlog 145) (triage 2026-10-23)
 - [x] "shallow pits with diagonal one-block exits, verifying fewer repeated micro-hop local-escape restarts" (validation ask, likely stale after the 1.1.240+ finder work; Recent Session Notes, 2026-03-31) ✅ stale: a March validation ask, the stuck path was reworked since (1.1.236, 1.1.239, 1.1.264, 1.1.279 741355c8) and those have their own field items (triage 2026-10-23)
 
@@ -1000,7 +1010,7 @@ open. "Needs Bradley" items are decisions, not code. The source handoffs are in 
 - [ ] **P3 (M)** Pillar and leaf migrations onto the shared services: "`FarmSkill.pillarEscape`; `WoodcutSkill.pillarUp`, `HovelPerimeterBuilder.pillarUp`, `WoodcutSkill.clearBlockingLeaves`" (reasons: "timing/placement differ from ScaffoldService — a behaviour change, judge in the field first", "need 2–3 options each, fragile skills"; deferred in 1.1.208, repeated in the 2026-09-05 handoffs and 1.1.216 handoff)
 - [ ] **P3 (M)** "Egress follow-ups: outside→inside entry routing, and Fortify onto the shared helper." (hovel `enterInteriorViaDoor`; 1.1.218 ruling "don't touch Fortify" for now; 1.1.218 handoff, repeated 1.1.219-1.1.222, 2026-09-25)
 - [x] **P3 (S)** "inline four single-caller delegates (`tryBreakThroughObstacle` ×2, `attemptFinalizeCarveTransaction`, `isCarveEligibleForBreakAttempt`)" (1.1.210 Minor 3; 2026-09-05 late night handoff, repeated through 1.1.216) — ✅ 1.1.300 (PR #18 `5a82ad03` / `ac81d68a`)
-- [ ] **P3 (S)** (uncertain) "Suffocation during scaffold descent — bot embeds in terrain after dropping through scaffold gaps." (Farm Pipeline next-session notes, 2026-04-08) (retest in sandbox)
+- [x] **P3 (S)** (uncertain) "Suffocation during scaffold descent — bot embeds in terrain after dropping through scaffold gaps." (Farm Pipeline next-session notes, 2026-04-08) — ✅ not reproduced: sandbox 2026-12-13 forest run, 57 scaffolds and 31 descents, no suffocation after spawn (field checklist 1.1.308 U4)
 - [x] **P2 (S)** (uncertain) "Shelter-breakfree misfires on indoor spawn." ("When bot legitimately respawns inside an enclosed structure ... auto-mines upward, destroying stairs"; Door passage series notes, 2026-04-16) ✅ 1.1.296
 - [x] (uncertain) "This change intentionally breaks the old shelter-escape \"trapped in corner, needs door as exit\" behavior ... re-address later." (Door passage series notes, 2026-04-16) → covered by "Doorway / pressure plate stuck (still recurring)" in P1 below (triage 2026-10-23)
 
@@ -1010,7 +1020,7 @@ open. "Needs Bradley" items are decisions, not code. The source handoffs are in 
 - [x] "cleanup hand fallback slot 0" (1.1.233 handoff, 2026-10-13) — ✅ 1.1.282 2b9de28c
 - [ ] **P3 (S)** "woodcut surface-staging cost." (1.1.229 handoff, 2026-10-13)
 - [x] "weapons+food-only inventory mining thrash (pre-existing)" (1.1.229 handoff, 2026-10-13) — ✅ 1.1.273 3d01ec5a (RepollPolicy) + 1.1.274 e4f77737 (cliff-branch loadout); sandbox PASS FIELD_0_6AI_SANDBOX:92
-- [ ] **P3 (S)** (uncertain) "WoodcutSkill still reports `soilFail=29` out of 31 logs in dense forest" ("May need to revisit the soil/hazard heuristic for bounded-mode farm clearing"; Farm Pipeline next-session notes, 2026-04-08) (retest in sandbox)
+- [ ] **P3 (S)** (uncertain) "WoodcutSkill still reports `soilFail=29` out of 31 logs in dense forest" ("May need to revisit the soil/hazard heuristic for bounded-mode farm clearing"; Farm Pipeline next-session notes, 2026-04-08) — reproduces 2026-12-13: soilFail 13/16 up to 53/65 across 17 detects in a dense forest; woodcut still picked 8 + 7 trees with `pathFailures=0`, so the cost is skipped trees and log noise (field checklist 1.1.308 U5)
 - [x] "woodcut trunk-entry cases that previously carved `grass_block` / `dirt` support under the stand" (validation ask, likely stale; Recent Session Notes, 2026-03-31) ✅ stale: trunk entry was replaced by mine-from-outside on 2026-04-01, soil protection came in 1.1.275 and 1.1.280 7a4fecfb, field "Two woodcutters leave each other's tree soil and pillars alone" PASS (triage 2026-10-23)
 - [ ] **P3 (S)** "standalone and idle woodcut runs, verifying `Planted sapling at ...` or explicit replant skip summaries after per-tree cleanup" (validation ask, likely stale; Recent Session Notes, 2026-03-31)
 
@@ -1028,10 +1038,10 @@ open. "Needs Bradley" items are decisions, not code. The source handoffs are in 
 - [x] "the per-hobby backoff state is written for hunt and collect_dirt but read only by woodcut — ready if a later item gates `pickHobby` on tool availability." (1.1.216 handoff, 2026-09-07) — 1.1.288: both idle pickers now read it (cook and hangout never record attempts; axe-bearer bypass and repeated availability reset fixed in source 2026-10-21, unreleased; field check pending)
 - [x] ✅ Ruled 2026-10-23 (Bradley): won't do, no field symptom. Reopen only if one appears (triage 2026-10-23, Bradley ruling). Was: "Farm manual placement still has multiple `Heightmap.Type.WORLD_SURFACE` / `findSurfaceY` call sites outside `assessFarmSite`." ("If they misbehave in forests, apply the same walkable-ground-Y treatment"; Farm Pipeline next-session notes, 2026-04-08)
 - [x] ✅ Ruled 2026-10-23 (Bradley): bots never fight players, warn only. Alliances already exist (`PlayerAllianceService`, used by `BotAnimalDefenseService`) (triage 2026-10-23, Bradley ruling). Was: (uncertain) "PvE only. ... Alliances feature is the planned PvP gate, not yet built." (Tamed-animal defense notes, 2026-04-11)
-- [ ] **P2 (S)** Field check (from .ralph/progress.md, 2026-03-27, never moved to a field phase; re-check against current hunger/cooking code first): spawn bot, give sword, set hunger to 3, verify it hunts and doesn't stop until 4+ food items (.ralph/progress.md, now in docs/handoffs/ARCHIVE_2026.md) (update pass conditions first: auto-hunt threshold 10, food reserve 8, no stop-at-4 target)
-- [ ] **P2 (S)** Field check (same source): after a hunt, the bot walks to a furnace and cooks all raw food types in turn (.ralph/progress.md) (update pass conditions first: auto-hunt threshold 10, food reserve 8, no stop-at-4 target)
-- [ ] **P2 (S)** Field check (same source): give the bot raw chicken + raw porkchop, verify the idle hobby picks "cook" (.ralph/progress.md) (update pass conditions first: auto-hunt threshold 10, food reserve 8, no stop-at-4 target)
-- [ ] **P2 (S)** Field check (same source): bot at food=8 with zero inventory food, verify auto-hunt still triggers (.ralph/progress.md) (update pass conditions first: auto-hunt threshold 10, food reserve 8, no stop-at-4 target)
+- [x] **P2 (S)** Field check (from .ralph/progress.md, 2026-03-27, never moved to a field phase; re-check against current hunger/cooking code first): spawn bot, give sword, set hunger to 3, verify it hunts and doesn't stop until 4+ food items (.ralph/progress.md, now in docs/handoffs/ARCHIVE_2026.md) (update pass conditions first: auto-hunt threshold 10, food reserve 8, no stop-at-4 target) — ✅ passes 2026-12-13 on 1.1.308 as rewritten (auto-hunt opt-in, fires at food <= 10, stops at food 16 + 8 items, depopulation, no mobs or sunset): hunt at food 3, stopped on depopulation after 3 kills, ate to 15 (H1) (field checklist 1.1.308)
+- [x] **P2 (S)** Field check (same source): after a hunt, the bot walks to a furnace and cooks all raw food types in turn (.ralph/progress.md) (update pass conditions first: auto-hunt threshold 10, food reserve 8, no stop-at-4 target) — ✅ passes 2026-12-13: post-hunt `cookAllFoodSync` ran at the furnace and cooks each raw kind in turn (H2, H3). Side finding: the hunger auto-cook path loads one kind per batch, own line below (field checklist 1.1.308)
+- [x] **P2 (S)** Field check (same source): give the bot raw chicken + raw porkchop, verify the idle hobby picks "cook" (.ralph/progress.md) (update pass conditions first: auto-hunt threshold 10, food reserve 8, no stop-at-4 target) — ✅ passes 2026-12-13: the idle picker chose "cook" and cooked chicken then porkchop (H3) (field checklist 1.1.308)
+- [x] **P2 (S)** Field check (same source): bot at food=8 with zero inventory food, verify auto-hunt still triggers (.ralph/progress.md) (update pass conditions first: auto-hunt threshold 10, food reserve 8, no stop-at-4 target) — ✅ passes 2026-12-13: auto-hunt started at food 8 with no food items (H4) (field checklist 1.1.308)
 
 ### Multiplayer, ownership and permissions
 - [x] "join-check commander radius" (48; 1.1.236 handoff, 2026-10-14) — ✅ 1.1.284 c982f8b6
@@ -1109,7 +1119,7 @@ open. "Needs Bradley" items are decisions, not code. The source handoffs are in 
 - [x] ✅ Passed on 1.1.295 (docs/testing/FRESH_INSTALL_1.1.226.md part 2, `d17d2476`). Was: **P1 (M)** (uncertain) "5. Fresh-install part 2." (no clean-instance run recorded; 1.1.236 handoff; also 1.1.234, 1.1.229, 1.1.227 and 1.1.225 handoffs) In progress: handed to the 1.1.295 session, Claude runs it before the 1.1.295 public release.
 - [x] ✅ In the 1.1.295 Modrinth notes Bradley OKed (`d17d2476`). Was: **P1 (S)** (uncertain) "(mention the REI/EMI/JEI note)" in the Modrinth changelog (1.1.228 handoff, 2026-10-13) (with the 1.1.295 session)
 - [x] (uncertain) "Session cards: task_43ec92da (merged finder, now largely done) and task_e6032cb8 (audit) can be dismissed or re-scoped by Bradley." (1.1.242 handoff, 2026-10-15) ✅ stale: both jobs are finished (unified finder default in 1.1.261, dead-code audit 1.1.243 to 1.1.251), dismissing the chips is a click in Bradley's UI (triage 2026-10-23)
-- [ ] **P3 (S)** Tamed-animal defense "Manual verification checklist (15 items) is in the spec" (`docs/superpowers/specs/2026-04-11-tamed-animal-defense-design.md`), not in the field checklist (Tamed-animal defense notes, 2026-04-11)
+- [x] **P3 (S)** Tamed-animal defense "Manual verification checklist (15 items) is in the spec" (`docs/superpowers/specs/2026-04-11-tamed-animal-defense-design.md`), not in the field checklist (Tamed-animal defense notes, 2026-04-11) — ✅ moved into the field checklist 1.1.308 (T1-T15, rewritten to the current gates); T1 failed, own line below
 - [x] fabric.mod.json still declares ~1.21.10 though the 1.21.10 instances were removed 2026-10-11 (audit side finding) — ✅ 1.1.288
 
 ## Community feedback 2026-11-04 (Backlogged 2026-11-04)
@@ -1123,74 +1133,76 @@ From the first read of the Frens Discord and the solace #diy-and-tech thread. Re
 - [ ] **Choose which mobs a bot attacks (guy):** per-type setting, separate from the global Attack Named Mobs toggle. Needs a ruling first: does a filtered mob still get hit in self-defense?
 - [ ] **Sandbox test, custom skin URLs (Dev):** the check accepts any http or https host, but `BotSkinService` says the client trusts `textures.minecraft.net`. Hypothesis: other hosts fail with no message. Waiting on Dev's URL.
 - [x] **Sandbox test, mining a cobblestone generator (Dev):** "No stone block detected within radius 8. Collected 7 out of 1000 requested." (`DirtShovelSkill`). Hypothesis: one empty scan ends the job. Any wait needs a time limit. — ✅ 1.1.299 (PR #61 `2815a261` / `ad6a2c19`, `LavaGeneratorPolicy`)
-- [ ] **Sandbox test, modded recipes (Vance, 2026-04):** bots reportedly ignored a changed stone tool recipe. Retest on the current build, the report may be stale. Where ingredient lists come from is unverified. (The Polymer half of this report was confirmed and fixed on 2026-11-18, see the changelog: spawn NPE from a null packet listener on the fake connection.)
+- [ ] **Sandbox test, modded recipes (Vance, 2026-04):** bots reportedly ignored a changed stone tool recipe. Retest on the current build, the report may be stale. Where ingredient lists come from is unverified. Retested 2026-12-13 on 1.1.308: reproduces, see the field-pass line below. (The Polymer half of this report was confirmed and fixed on 2026-11-18, see the changelog: spawn NPE from a null packet listener on the fake connection.)
 
-## Backlog Lineup 2026-09-03
+## Backlog Lineup 2026-12-13 (1.1.308)
 
-**Where things stood on 2026-09-03 (historical lineup, kept for its open lines; current state is the handoff at the top):** main at 1.1.199, deployed to all three Prism instances, 240 commits
-unpushed to origin (Bradley must say push). Everything 1.1.185→1.1.199 shipped 2026-08-29/30 and
-has only had a four-minute smoke run (1.21.11 `latest.log`, 01:13–01:17 on 08-30), so the soul
-track is validation-bound before anything new starts. Suite 621 green.
+Replaces the 2026-09-03 lineup. Its open lines are carried below; everything else in it had shipped
+or been dropped (the 1.1.202 field session became the 1.1.308 one, consolidation shipped as the
+1.1.201 memory digest, ontology Phase 3 finished in 1.1.214).
 
-### Lane 1 — validate what shipped (blocks the soul track)
-- [ ] **Guided field session on 1.1.202** — use the ONE merged checklist `docs/testing/FIELD_SESSION_1.1.202.md` (82 items, 11 phases; protocol in `docs/testing/GUIDED_SESSION_PROTOCOL.md`). It supersedes the per-version lists below, which it was built from: group
-      chat (1.1.176), banter (1.1.177), local chat (1.1.178), solo remarks + player-addressed banter
-      (1.1.181), pacing sliders (1.1.188), per-bot voices (1.1.190–1.1.192), ontology Phase 1+2 seeds
-      / open threads / day memories (1.1.196–1.1.198), Pocket TTS install + voice quality (1.1.198).
-      Still-open 1.1.175 items too: Piper install retry on macOS, llama3.2:3b speed vs 8B, streaming
-      first-word latency.
-- [ ] **Memory digest field checklist** (1.1.201, spec §10): tell Jake three things, sleep through a
-      night, inspect `mind.json` for the new `playerMemories` / `digestCursors`, listen for a recall
-      in banter, run `/bot soul memory Jake`, then `/bot soul reset Jake` and confirm the list is
-      empty and `archivedPlayerMemories` holds them. Also exercise `/bot soul digest on|off|status`.
-      - Confirm a party-scene fact is attributed to the right player.
-      - Reset while a rollover digest is running → memories stay empty.
+### Lane 1: field session 1.1.308
+- [ ] **Guided field session on 1.1.308.** Checklist `docs/testing/FIELD_SESSION_1.1.308.md`
+      (replaces the 1.1.202 file; protocol in `docs/testing/GUIDED_SESSION_PROTOCOL.md`). 204 source
+      items: 7 dropped, 166 SANDBOX, 31 HUMAN. The sandbox pass on 2026-12-13 ran 31 of them: 21 pass,
+      10 fail (lines below). Still to do:
+  - [ ] HUMAN session: 31 items in three blocks (sandbox voices and installers, screens at a small
+        window, then Bradley's main world: first start, plate gate, stairs, Fortify #128 drift/expand, night skip,
+        an hour of play for tick-guard and fall checks).
+  - [ ] Remaining SANDBOX items (135 not run): the two-player rig batch (33 items plus tamed T9 and
+        T12, includes the #139 guest steps), chest and supply staging, Fortify carve staging, village
+        staging for tamed T4-T7, and the custom skin URL (waits on the reporter's URL).
 - [ ] **Post-session autopsy** in the established pattern; fixes as one build.
 
-### Lane 2 — bugs already on the table
-- [x] **ollama4j `NoClassDefFoundError` in idle hobbies** ✅ 2026-09-03, commit `7123d83` (1.1.200).
-      Root cause: the shared skill-state map was a static on `FunctionCallerV2`, whose static init
-      constructs `OllamaAPI`; ollama4j is excluded from non-AI JARs, so every non-LLM caller (idle
-      hobbies, auto-hunt, come-recovery, `/bot` skill commands) got a throwaway empty map.
-      `SharedStateService` now owns the map; regression test guards the dependency.
-- [x] **Woodcut fallback restart loop** ✅ 1.1.216 — repro captured in the 2026-09-06 field log
-      (`logs/2026-09-06-session-overlap.log.gz`): 197 restarts at 3–19 per second. The 1.1.200
-      diagnostic never printed, and that was the clue — the same wipe removed the signature its
-      guard tests. Nothing exotic flips the signature: the active-task branch called
-      `clearWoodenFallbackState` on the very next tick, removing the 12 s cooldown the fallback had
-      just set for its OWN woodcut run, so the skill exited on the missing axe and restarted. Fixed
-      by narrowing that clear to non-own tasks plus a per-(bot, hobby) doubling failure backoff
-      (`HobbyBackoffPolicy`, 60 s to a 10-minute cap) with a throttled availability probe so an axe
-      arriving in a reachable chest still wakes it within about five seconds. The product question
-      underneath — should the axeless fallback punch one tree instead of refusing? — is still open
-      and is now a design choice, not a bug. ✅ 1.1.229: ordered woodcut punches a tree for its first
-      axe (`WoodcutAxeBootstrapPolicy`). Hobby runs still refuse (ruling, keeps HobbyBackoffPolicy).
-- [x] **Soul follow-ups deferred in 1.1.178/1.1.179** — all three were already closed and the
-      handoff above was stale: word-boundary bot-name match (`SoulLocalSalience.
-      mentionsBotNotLeading`, regex `\b`), `vetoed:roster-lost` pushes `nextEligibleAtMs`
-      (`SoulLocalDirector` ~L262), `SoulPlayerActivity.clear()` on runtime shutdown +
-      `forget(playerId)` on disconnect (`SoulRuntime` L434 / L697). Verified in code 2026-09-03.
+### Lane 2: pit fall
+- [ ] **P2 (M)** A guarding or patrolling bot falls back into the open pit it just climbed out of
+      (2026-11-08 item 2 in the 1.1.300 handoff). Branch `diag/pit-fall-trace` (pushed) holds
+      `e4dd60d1` (step around the pit), `068faee5` (avoid 2+ deep drops unless the target is down
+      there), `627fab00` (floor check in `moveRelative`, hole-aware kiting step) and `dccba54f`
+      (PitDiag tracing). The fall still reproduces in the sandbox with all of them. No default
+      pit filling of terrain the bot didn't make (2026-11-08).
+
+### Lane 3: issue #115
+- [ ] **Guide and wiki screenshots (#115).** Needs sandbox captures; the Guide topics are in
+      `src/main/resources/assets/frens/guide/topics.json` and the wiki pages are generated from them.
+
+### Lane 4: waiting on Bradley's ruling
+- [ ] **LAN guest toggle** (Community feedback 2026-11-04 line above): approve the admin setting,
+      off by default, after checking the reporter's "all permissions" case for a bug.
+- [ ] **Mob attack filter vs self-defense** (Community feedback line above): does a mob the player
+      filtered out still get hit when it attacks the bot?
+- [ ] Close GitHub issue #128 (all six items shipped by 1.1.308).
+
+### Found by the 1.1.308 sandbox pass (2026-12-13)
+Evidence is in the field checklist row named in brackets. Not fixed in this pass.
+- [ ] **P2 (M)** Party scenes: a question to "bots," / "everyone" / "guys" with three bots eligible
+      gets one line (`lines=1`); a repeat fails `MALFORMED` with `dropped rawLine=0
+      reason=UNKNOWN_SPEAKER` (17:46:11, again 17:46:45) [#113, #67].
+- [ ] **P2 (S)** Scripted ambient lines play inside a soul scene window: `ambient_had_plan`,
+      `ambient_giant_statue`, `ambient_thinking`, `idle_still_standing` during scenes 474855a7,
+      e13df26d, 857a6fa1 [#59, #63, #116].
+- [ ] **P3 (S)** Two bots say post-combat lines in the same second (`post_combat_single_easy` and
+      `post_combat_single_must_hurt`, 17:50:47; three more at 17:51:17-19) [#58].
+- [ ] **P2 (S)** `/bot soul reset <bot>` does not stick: a PARTY digest 13 s after the reset kept 5
+      memories and `/bot soul memory` listed them again [#176].
+- [ ] **P2 (M)** A melee bot never defends an owned or named animal from an attacker that is not
+      targeting the bot: `DangerousPursuitGate.shouldEngageNonAggro` lets melee bots engage only mobs
+      that target them, so the animal-defense target is dropped (NoAI husk hit a named wolf for 24 s
+      six blocks away, never engaged) [T1]. Blocks tamed checks T2, T5, T11, T13, T15.
+- [ ] **P3 (M)** A datapack-changed recipe is ignored: with the stone pickaxe recipe changed to
+      need an iron ingot, a bot crafted one from cobblestone and sticks [C-recipe]. Not cross-checked
+      with a hand craft.
+- [ ] **P3 (S)** The hunger auto-cook path loads one raw kind per furnace batch; the bot eats the
+      other raw kinds (raw chicken and porkchop eaten, food 10 to 19) [H2 side finding].
+- [ ] **P2 (S)** At the end of a sunset return, a bot arrived at base, then walked off the edge of a
+      5-wide raised corridor and died (`drop-waypoints: long-range target dist=48.23` just before)
+      [U1 side finding]. Related to the pit fall in Lane 2.
+- [ ] **P3 (S)** Lead: a following bot can stop 3 blocks below the commander on a staircase,
+      horizontally inside the follow radius, with `directBlocked=true` [U3].
+
+### Carried from the 2026-09-03 lineup
 - [ ] **Bob's own TTS reference sample** — still shares Jake's Dreamsleeve clone (open since 1.1.184).
-- [x] **P1 gameplay** (detail in the P1 section below): creeper back-away, BotTorchHoldService not — dropped (triage 2026-10-19): roll-up of 352/354/358, which stay open
-      firing (diagnostic-first), doorway/pressure-plate stalls (multi-day rework — discuss the
-      door-plan architecture with Bradley first). Slot after the field session; they need in-game time.
-
-### Lane 3 — next features, in queue order
-- [x] **CONSOLIDATION** — durable cross-surface memory; fold DM / PARTY / banter / local into one
-      whole. Design interview + spec first (`docs/superpowers/specs/`), then plan, then implement.
-      ✅ 2026-09-04 (1.1.201) — phase 1 shipped as the memory digest; field-test pending.
-- [ ] **Action requests** — follows consolidation.
-- [x] Smaller candidates named in specs but not built: second soul personality (engagement spec calls
-      it the highest-leverage follow-up), ontology Phase 3 (bot↔bot stance, typed relation facts,
-      structured output, novelty rejection — (d) ✅ 1.1.211, (a) ✅ 1.1.212, (b) ✅ 1.1.213, (c) ✅ 1.1.214 — Phase 3 COMPLETE), Pocket voice cloning (HF-gated), per-player voice mute
-      masks (gated on the stubbed config sync — see Multiplayer Voice Muting below).
-
-### Housekeeping (one commit)
-- [x] Decide on pushing the 240 commits. ✅ pushed 2026-09-04 (main = origin/main from 1.1.203 on).
-- [x] `AGENTS.md` pgrep check — already synced to the natives pattern on 2026-09-03 (verified 2026-09-04).
-- [x] `CLAUDE.md` + `AGENTS.md` "No automated tests" wording — gone as of 2026-09-03 (verified 2026-09-04); CI still `build -x test`.
-- [x] `TODO.md` retired 2026-09-03; changelog header already points at RALPH_TASK.md (verified 2026-09-04).
-- [x] Vault: `Frens.md` now says main 1.1.203 pushed (vault commit e8f9d83, 2026-09-04); the March backlog note was already updated 2026-09-03.
+- [ ] **Action requests** — was "follows consolidation", which shipped as the 1.1.201 memory digest.
 
 # Backlog
 

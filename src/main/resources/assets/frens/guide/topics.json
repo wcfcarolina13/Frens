@@ -725,9 +725,11 @@
       "summary": "High-level summary of what already exists, what is being polished now, and what optional AI work is planned next.",
       "answer": "The Roadmap card in the Guide lists what works now, what is being polished and what is planned. AI chat is optional, and everything else works without it.",
       "details": [
-        "Available now: per-bot controls, recruitment progression, admin permissions, optional AI companions (Soul Chat), and Learning Mode v1 demonstration capture.",
-        "Active polish: fortify tower reliability, cavity reporting, guide clarity, keybind/help cleanup, and learning trace playtesting.",
-        "Optional AI work: Soul Chat polish and turning learning captures into safer bot-control improvements.",
+        "Available now: per-bot controls, recruitment progression, admin permissions, village Fortify with towers, gatehouse and moat that stay put through drift and expand, followers that take the stairs down tall drops, optional AI companions (Soul Chat), and Learning Mode v1 demonstration capture.",
+        "Active now: a full field check of the 1.1.308 build in real play, then a fix for bots that fall back into a pit they just climbed out of.",
+        "Planned next: fresh Guide and wiki screenshots, plus fixes from the field check, such as bots defending your animals from mobs that are not attacking the bot.",
+        "Under consideration: a host setting that lets LAN guests command bots, and a choice of which mobs a bot attacks.",
+        "Optional AI work: Soul Chat polish, such as every bot answering a question asked to the whole group, and turning learning captures into safer bot-control improvements.",
         "Voice expansion is still on the list, but current voiced dialogue remains an optional add-on rather than a core requirement."
       ],
       "command": "UI-only reference",
