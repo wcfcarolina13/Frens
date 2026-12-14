@@ -43,7 +43,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * <ul>
  *   <li>Per-tick (10-tick throttle) per-bot scan that uses a hostile-forward
  *       primary path ({@code mob.getTarget()} against nearby hostiles) plus a
- *       small watch-list reverse scan for player attackers and accidental hits.</li>
+ *       small watch-list reverse scan for player attackers and accidental hits.
+ *       Base farm animals join the watch list only while recently hit
+ *       ({@code hurtTime > 0}), see {@link FarmAnimalWatchPolicy}.</li>
  *   <li>Defended categories: commander-owned tameables (cat/wolf/parrot),
  *       commander-owned horses, mobs leashed to commander, animals on the bot's
  *       preferred home base near a hay bale, name-tagged entities, and villagers
@@ -205,7 +207,8 @@ public final class BotAnimalDefenseService {
      * hits that Step 1 cannot catch (players don't have an AI target;
      * skeleton arrows clipping a cow won't show up as the skeleton's target).
      * Watch list is small by construction (commander's pets, leashed mobs,
-     * named entities) — capped at WATCH_LIST_HARD_CAP.
+     * named entities, base farm animals hit in the last ~10 ticks) — capped at
+     * WATCH_LIST_HARD_CAP.
      */
     private static void scanWatchListStep2(
             MinecraftServer server,
@@ -242,9 +245,10 @@ public final class BotAnimalDefenseService {
     }
 
     /**
-     * Builds the watch list from the bot's surroundings. Combines four
+     * Builds the watch list from the bot's surroundings. Combines five
      * sub-categories (commander's tameables, horses, leashed mobs, name-tagged
-     * entities) into a single deduplicated list capped at WATCH_LIST_HARD_CAP.
+     * entities, and rule-4 farm animals hit in the last ~10 ticks by a non-player)
+     * into a single deduplicated list capped at WATCH_LIST_HARD_CAP.
      */
     private static List<LivingEntity> collectWatchList(
             ServerWorld world, ServerPlayerEntity bot, UUID commanderUuid) {
@@ -287,7 +291,22 @@ public final class BotAnimalDefenseService {
                 }
             }
             // Rule 5: name-tagged entity (sanity gates run later in the caller).
-            if (living.hasCustomName()) {
+            boolean listed = living.hasCustomName();
+            if (listed) {
+                result.add(living);
+            }
+            // Rule 4, recently hit only [T2]: a farm animal hit by a mob that was
+            // not targeting it (stray arrow) never reaches Step 1. The hay-bale
+            // scan runs only for animals with hurtTime > 0.
+            if (FarmAnimalWatchPolicy.shouldCheckRule4(
+                    listed,
+                    living.hurtTime,
+                    living instanceof AnimalEntity,
+                    living.getAttacker() != null,
+                    living.getAttacker() instanceof PlayerEntity,
+                    result.size(),
+                    WATCH_LIST_HARD_CAP)
+                    && matchesRule4PreferredHomeBaseFarm(living, bot)) {
                 result.add(living);
             }
         }

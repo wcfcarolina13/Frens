@@ -448,6 +448,13 @@ acceptable:
 An optional "farm sentinel" v2 mode could round-robin-poll farm animals
 (1 per tick) to cover the gap, but is deferred.
 
+**Update (1.1.310, field row T2):** the gap is closed for animals hit in the
+last ~10 ticks. Step 2's watch list now also takes an `AnimalEntity` with
+`hurtTime > 0` whose last attacker is a non-player, and runs the rule-4 check
+(base lookup plus hay-bale scan) only for those, so the scan cost stays small
+(`FarmAnimalWatchPolicy`). Player hits stay out (bots hunt near bases, the
+commander butchers his own herd), as do hits with no attacker (fire, falls).
+
 ## Service Architecture
 
 New service: `BotAnimalDefenseService` in
