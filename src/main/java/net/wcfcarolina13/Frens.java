@@ -389,6 +389,11 @@ public class Frens implements ModInitializer {
             if (world.isClient()) return net.minecraft.util.ActionResult.PASS;
             // Only react once (MAIN_HAND). OFF_HAND callback will return PASS to avoid double-fire.
             if (hand != net.minecraft.util.Hand.MAIN_HAND) return net.minecraft.util.ActionResult.PASS;
+            // One right-click fires this callback twice on the server (INTERACT_AT with a hit result,
+            // then INTERACT without); act on the INTERACT call only, or food is given twice (#120).
+            if (net.wcfcarolina13.GameAI.services.UseEntityPacketPolicy.isInteractAtCopy(hit != null)) {
+                return net.minecraft.util.ActionResult.PASS;
+            }
 
             // Survival recruitment: interacting with a villager counts as a trigger.
             if (player instanceof net.minecraft.server.network.ServerPlayerEntity serverPlayer
