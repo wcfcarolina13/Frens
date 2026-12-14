@@ -28,7 +28,9 @@ class AutoCookFurnaceInputPolicyTest {
     void theCheckRunsBeforeTheOutputIsSweptOrAnyFuelGoesIn() throws IOException {
         String src = Files.readString(Path.of("src/main/java/net/wcfcarolina13/GameAI/services/SmeltingService.java"));
         int busy = src.indexOf("AutoCookFurnaceInputPolicy.furnaceBusyWithOtherWork(foodOnly,");
-        int sweep = src.indexOf("ItemStack remaining = evacuateOutput(liveBot, source, output.copy(), STATION_REACH_SQ);");
+        // The commanded cook's output sweep (owed food only since #163). The old whole-stack sweep
+        // this test pinned lived in the hungry collect that 1.1.311 removed (#161).
+        int sweep = src.indexOf("ItemStack remaining = evacuateOutput(liveBot, source, output.copyWithCount(want), STATION_REACH_SQ);", Math.max(busy, 0));
         int topUp = src.indexOf("int fuelTopped = topUpFuelMatching(liveBot, furnace);");
         int evacuate = src.indexOf("ItemStack remaining = evacuateInput(liveBot, source, input.copy(), STATION_REACH_SQ);");
         assertTrue(busy > 0 && sweep > busy && topUp > busy && evacuate > busy,
