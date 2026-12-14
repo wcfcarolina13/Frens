@@ -1688,7 +1688,21 @@ public final class HovelPerimeterBuilder {
 
     private boolean isMissing(ServerWorld world, BlockPos pos) {
         BlockState state = world.getBlockState(pos);
-        return state.isAir() || state.isReplaceable() || state.isIn(BlockTags.LEAVES) || state.isOf(Blocks.SNOW) || state.isOf(Blocks.SNOW_BLOCK);
+        return HovelCellClutterPolicy.isMissingForBuild(
+                state.isAir(),
+                state.isReplaceable(),
+                state.isIn(BlockTags.LEAVES),
+                state.isOf(Blocks.SNOW) || state.isOf(Blocks.SNOW_BLOCK),
+                state.isIn(BlockTags.WOOL_CARPETS));
+    }
+
+    private static boolean isClearableClutter(BlockState state) {
+        return HovelCellClutterPolicy.shouldClearClutter(
+                state.isAir(),
+                state.isReplaceable(),
+                state.isIn(BlockTags.LEAVES),
+                state.isOf(Blocks.SNOW) || state.isOf(Blocks.SNOW_BLOCK),
+                state.isIn(BlockTags.WOOL_CARPETS));
     }
 
     private boolean shouldFillHoleForLeveling(ServerWorld world, BlockPos pos) {
@@ -2993,7 +3007,7 @@ public final class HovelPerimeterBuilder {
                 if (SkillManager.shouldAbortSkill(bot)) return;
                 if (bot.getEyePos().squaredDistanceTo(Vec3d.ofCenter(p)) > REACH_DISTANCE_SQ) continue;
                 BlockState s = world.getBlockState(p);
-                if (!s.isAir() && (s.isReplaceable() || s.isIn(BlockTags.LEAVES) || s.isOf(Blocks.SNOW) || s.isOf(Blocks.SNOW_BLOCK))) {
+                if (isClearableClutter(s)) {
                     mineSoft(bot, p);
                 }
             }
@@ -3795,9 +3809,9 @@ public final class HovelPerimeterBuilder {
                 }
             }
 
-            // Clear replaceable clutter only for torch placement (grass/snow layer/leaf litter).
+            // Clear replaceable clutter only for torch placement (grass/snow layer/carpet/leaf litter).
             BlockState state = world.getBlockState(p);
-            if (!state.isAir() && (state.isReplaceable() || state.isIn(BlockTags.LEAVES) || state.isOf(Blocks.SNOW) || state.isOf(Blocks.SNOW_BLOCK))) {
+            if (isClearableClutter(state)) {
                 mineSoft(bot, p);
             }
             // Ensure there's a floor block to place the torch on.
@@ -3848,7 +3862,7 @@ public final class HovelPerimeterBuilder {
                 }
             }
             BlockState state = world.getBlockState(p);
-            if (!state.isAir() && (state.isReplaceable() || state.isIn(BlockTags.LEAVES) || state.isOf(Blocks.SNOW) || state.isOf(Blocks.SNOW_BLOCK))) {
+            if (isClearableClutter(state)) {
                 mineSoft(bot, p);
             }
 
