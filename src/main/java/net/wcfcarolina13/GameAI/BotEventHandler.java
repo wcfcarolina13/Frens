@@ -1329,6 +1329,14 @@ public class BotEventHandler {
             return true;
         }
 
+        // ---- Angry iron golem flee (all modes) ----
+        // A golem is never in the hostile list (EntityUtil.isHostile, which target selection also
+        // reads), so engageHostiles' golem branch could not fire on its own: an angered golem
+        // walked up to a standing bot (T7). The bot runs and never fights it.
+        if (tickGolemFlee(bot, server)) {
+            return true;
+        }
+
         // ---- Post-combat drop/arrow sweep (all modes) ----
         if (augmentedHostiles.isEmpty()) {
             // engageHostiles only runs with hostiles, so the last target's entry would outlive it.
@@ -3699,6 +3707,64 @@ public class BotEventHandler {
                 && isActionableDrownedThreat(bot, e, botArmed);
     }
 
+    /** Server tick of each bot's last "Golem flee" log line. */
+    private static final Map<UUID, Long> GOLEM_FLEE_LOG_TICK = new ConcurrentHashMap<>();
+
+    /**
+     * Iron golem whose target is this bot: sprint away from the nearest one (spec "Iron Golem
+     * Special Rules"). Never attacks it. Runs from {@link #updateBehavior} on its own, because a
+     * golem is not in the hostile list and engageHostiles only runs with hostiles (T7). Server
+     * thread only (world entity query, movement).
+     *
+     * @return true when the bot fled this tick
+     */
+    private static boolean tickGolemFlee(ServerPlayerEntity bot, MinecraftServer server) {
+        if (!(bot.getEntityWorld() instanceof ServerWorld golemWorld)) {
+            return false;
+        }
+        Entity closestGolem = null;
+        double bestSq = Double.MAX_VALUE;
+        for (Entity g : golemWorld.getEntitiesByClass(
+                net.minecraft.entity.passive.IronGolemEntity.class,
+                Box.of(new Vec3d(bot.getX(), bot.getY(), bot.getZ()),
+                        net.wcfcarolina13.GameAI.services.GolemFleePolicy.SCAN_HALF_HORIZONTAL * 2,
+                        net.wcfcarolina13.GameAI.services.GolemFleePolicy.SCAN_HALF_VERTICAL * 2,
+                        net.wcfcarolina13.GameAI.services.GolemFleePolicy.SCAN_HALF_HORIZONTAL * 2),
+                golem -> golem != null && golem.isAlive())) {
+            boolean targetsBot = ((net.minecraft.entity.passive.IronGolemEntity) g).getTarget() == bot;
+            if (!net.wcfcarolina13.GameAI.services.GolemFleePolicy.shouldFlee(targetsBot,
+                    g.getX() - bot.getX(), g.getY() - bot.getY(), g.getZ() - bot.getZ())) {
+                continue;
+            }
+            double sq = g.squaredDistanceTo(bot);
+            if (sq < bestSq) {
+                bestSq = sq;
+                closestGolem = g;
+            }
+        }
+        if (closestGolem == null) {
+            return false;
+        }
+        double dx = bot.getX() - closestGolem.getX();
+        double dz = bot.getZ() - closestGolem.getZ();
+        double len = Math.sqrt(dx * dx + dz * dz);
+        if (len < 0.01) { dx = 1; dz = 0; len = 1; }
+        Vec3d fleeTarget = new Vec3d(
+                bot.getX() + (dx / len) * net.wcfcarolina13.GameAI.services.GolemFleePolicy.FLEE_DISTANCE,
+                bot.getY(),
+                bot.getZ() + (dz / len) * net.wcfcarolina13.GameAI.services.GolemFleePolicy.FLEE_DISTANCE);
+        BotActions.sprint(bot, true);
+        FollowMovementService.moveToward(bot, fleeTarget, 1.0, true, null);
+        COMBAT_TARGET.remove(bot.getUuid());
+        long now = server != null ? server.getTicks() : 0L;
+        if (net.wcfcarolina13.GameAI.services.GolemFleePolicy.shouldLog(GOLEM_FLEE_LOG_TICK.getOrDefault(bot.getUuid(), -1L), now)) {
+            GOLEM_FLEE_LOG_TICK.put(bot.getUuid(), now);
+            LOGGER.info("Golem flee: {} runs from an iron golem targeting it at {} blocks",
+                    bot.getName().getString(), String.format("%.1f", Math.sqrt(bestSq)));
+        }
+        return true;
+    }
+
     private static boolean engageHostiles(ServerPlayerEntity bot, MinecraftServer server, List<Entity> hostileEntities) {
         // Tamed-animal defense: inject any defended attackers into the hostile
         // list (dedup by UUID, returns same reference if no defense targets).
@@ -3730,41 +3796,8 @@ public class BotEventHandler {
             }
             hostileEntities = filtered;
         }
-        if (golemAggroFlee) {
-            // Reuse the existing creeper flee pattern from earlier in this
-            // method to retreat from the golem. We need a Vec3d retreat target.
-            // Find the closest iron golem in the original (pre-filter) input
-            // and flee from it.
-            Entity closestGolem = null;
-            double bestSq = Double.MAX_VALUE;
-            // We dropped the iron golems from hostileEntities; rescan via a
-            // small box query so we still know where the angry golem is.
-            if (bot.getEntityWorld() instanceof ServerWorld golemWorld) {
-                for (Entity g : golemWorld.getEntitiesByClass(
-                        net.minecraft.entity.passive.IronGolemEntity.class,
-                        Box.of(new Vec3d(bot.getX(), bot.getY(), bot.getZ()), 32, 16, 32),
-                        golem -> golem != null && golem.getTarget() == bot)) {
-                    double sq = g.squaredDistanceTo(bot);
-                    if (sq < bestSq) {
-                        bestSq = sq;
-                        closestGolem = g;
-                    }
-                }
-            }
-            if (closestGolem != null) {
-                double dx = bot.getX() - closestGolem.getX();
-                double dz = bot.getZ() - closestGolem.getZ();
-                double len = Math.sqrt(dx * dx + dz * dz);
-                if (len < 0.01) { dx = 1; dz = 0; len = 1; }
-                Vec3d fleeTarget = new Vec3d(
-                        bot.getX() + (dx / len) * 12,
-                        bot.getY(),
-                        bot.getZ() + (dz / len) * 12);
-                BotActions.sprint(bot, true);
-                FollowMovementService.moveToward(bot, fleeTarget, 1.0, true, null);
-                COMBAT_TARGET.remove(bot.getUuid());
-                return true;
-            }
+        if (golemAggroFlee && tickGolemFlee(bot, server)) {
+            return true;
         }
         if (hostileEntities.isEmpty()) {
             COMBAT_TARGET.remove(bot.getUuid());
