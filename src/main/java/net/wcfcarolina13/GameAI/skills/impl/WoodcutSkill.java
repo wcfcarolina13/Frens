@@ -337,6 +337,8 @@ public final class WoodcutSkill implements Skill {
             int protectedLogs,
             int humanAdjacentLogs,
             int soilFail,
+            // logs standing on another log (every log above a trunk's lowest), not soil failures (U5)
+            int stackedLogs,
             int leafFail,
             Map<String, Integer> protectedReasonCounts,
             List<String> rejectSamples,
@@ -1024,7 +1026,7 @@ public final class WoodcutSkill implements Skill {
                             continue;
                         }
                         // All logs detected but none selectable (soilFail etc.) — skip to relocation
-                        if (detection.soilFail() >= detection.totalLogs()) {
+                        if (WoodcutSoilCountPolicy.noLogOnSoil(detection.soilFail(), detection.stackedLogs(), detection.totalLogs())) {
                             LOGGER.info("Woodcut: all {} detected logs failed soil check, forcing relocation", detection.totalLogs());
                             consecutiveFailures = MAX_CONSECUTIVE_FAILURES;
                             exhaustedNoTargets = true;
@@ -4359,7 +4361,7 @@ public final class WoodcutSkill implements Skill {
                                                            RequestedWorkBounds requestedBounds,
                                                            Set<BlockPos> claimedByOthers) {
         if (!(bot.getEntityWorld() instanceof ServerWorld world)) {
-            return new WoodcutDetectionSnapshot(Optional.empty(), Optional.empty(), null, null, null, 0, 0, 0, 0, 0, 0, Map.of(), List.of(), false, 0, 0);
+            return new WoodcutDetectionSnapshot(Optional.empty(), Optional.empty(), null, null, null, 0, 0, 0, 0, 0, 0, 0, Map.of(), List.of(), false, 0, 0);
         }
         BlockPos origin = bot.getBlockPos();
         // One reader for this scan (1.1.276): the box read and the beehive discovery each fetch a
@@ -4372,6 +4374,7 @@ public final class WoodcutSkill implements Skill {
         int protectedCount = 0;
         int humanProx = 0;
         int soilFail = 0;
+        int stackedLogs = 0;
         int leafFail = 0;
         TreeDetector.TreeTarget nearestTree = null;
         double nearestTreeDist = Double.MAX_VALUE;
@@ -4406,7 +4409,7 @@ public final class WoodcutSkill implements Skill {
             scanMaxZ = Math.min(scanMaxZ, requestedBounds.maxZ());
         }
         if (scanMinX > scanMaxX || scanMinY > scanMaxY || scanMinZ > scanMaxZ) {
-            return new WoodcutDetectionSnapshot(Optional.empty(), Optional.empty(), null, null, null, 0, 0, 0, 0, 0, 0, Map.of(), List.of(), false, 0, 0);
+            return new WoodcutDetectionSnapshot(Optional.empty(), Optional.empty(), null, null, null, 0, 0, 0, 0, 0, 0, 0, Map.of(), List.of(), false, 0, 0);
         }
 
         for (BlockPos pos : BlockPos.iterate(scanMinX, scanMinY, scanMinZ, scanMaxX, scanMaxY, scanMaxZ)) {
@@ -4421,7 +4424,9 @@ public final class WoodcutSkill implements Skill {
             TreeDetector.WoodcutProtectionDecision protectionDecision =
                     TreeDetector.getWoodcutProtectionDecision(world, pos, 4);
             boolean protectedTarget = protectionDecision.blocked();
-            boolean soilValid = TreeDetector.isValidSoil(reader.state(pos.getX(), pos.getY() - 1, pos.getZ()));
+            BlockState below = reader.state(pos.getX(), pos.getY() - 1, pos.getZ());
+            boolean belowIsLog = below != null && below.isIn(BlockTags.LOGS);
+            boolean soilValid = !WoodcutSoilCountPolicy.soilFail(TreeDetector.isValidSoil(below), belowIsLog);
             boolean leavesNearby = TreeDetector.hasLeavesNearby(reader, pos, 4, 4);
 
             if (nearHuman) {
@@ -4431,7 +4436,9 @@ public final class WoodcutSkill implements Skill {
                 protectedCount++;
                 protectedReasons.merge(protectionDecision.reason(), 1, Integer::sum);
             }
-            if (!soilValid) {
+            if (belowIsLog) {
+                stackedLogs++;
+            } else if (!soilValid) {
                 soilFail++;
             }
             if (!leavesNearby) {
@@ -4584,6 +4591,7 @@ public final class WoodcutSkill implements Skill {
                 protectedCount,
                 humanProx,
                 soilFail,
+                stackedLogs,
                 leafFail,
                 Map.copyOf(protectedReasons),
                 List.copyOf(rejectSamples),
@@ -4607,10 +4615,11 @@ public final class WoodcutSkill implements Skill {
         for (int i = 0; i < snapshot.rejectSamples().size(); i++) {
             LOGGER.info("Woodcut detect reject sample {} at {}", i + 1, snapshot.rejectSamples().get(i));
         }
-        LOGGER.info("Woodcut detect diagnostics: logs={} visited={} soilFail={} leafFail={} humanFail={} protectedFail={} protectReasons={} allProtectedOrHuman={}",
+        LOGGER.info("Woodcut detect diagnostics: logs={} visited={} soilFail={} onLog={} leafFail={} humanFail={} protectedFail={} protectReasons={} allProtectedOrHuman={}",
                 snapshot.totalLogs(),
                 snapshot.visitedLogs(),
                 snapshot.soilFail(),
+                snapshot.stackedLogs(),
                 snapshot.leafFail(),
                 snapshot.humanAdjacentLogs(),
                 snapshot.protectedLogs(),
