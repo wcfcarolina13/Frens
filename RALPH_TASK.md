@@ -4,7 +4,19 @@ The newest session handoff comes first, then "Recovered deferrals", then the bac
 Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded handoffs and old session notes are in
 `docs/handoffs/ARCHIVE_2026.md`. History is `changelog.md`.
 
-## Session Handoff 2026-12-13 (1.1.308 field pass and lineup) — next session starts here
+## Session Handoff 2026-12-14 (1.1.309) — next session starts here
+
+**State:** 1.1.309 = 1.1.308 plus fixes for 16 of the 17 FAIL rows of the 1.1.308 sandbox pass (16 commits `ead8e0b4`..`df636c93`, list in changelog.md "1.1.309"). Local main only: not pushed, not on Nirn, not on Modrinth. Clean build `./gradlew clean build --max-workers=1`: 4872 tests (4820 -> 4872), 0 failures; `./gradlew wikiExport` zero drift. Batch review Merge-ready, one fix wave, scoped re-review all addressed.
+
+**Sandbox reruns:** SANDBOX_RESULTS
+
+**Skipped, needs Bradley:** #54 clerk call vs prompt (diagnostic line shipped, rerun first), H2 auto-cook one raw kind, #113 reassigning an absent bot's only line. New P3 lines: #163 limits (hungry collect, hunger auto-cook, ore output, ledger after restart) and T7 flee vs a running skill. The sunset walk-off side finding stays with the pit-fall lane.
+
+**Next:** Lane 1, Bradley's HUMAN session on 1.1.309. Then the pit fall, #115, the rulings.
+
+**Needs Bradley:** OK to push 1.1.309, Nirn deploy, Modrinth upload (notes in `.superpowers/releases/`), the rulings above.
+
+## Session Handoff 2026-12-13 (1.1.308 field pass and lineup) — superseded by 1.1.309 above
 
 **State:** main code unchanged at 1.1.308 (`0a073ac4`). This session built the 1.1.308 field checklist (`docs/testing/FIELD_SESSION_1.1.308.md`, replaces the 1.1.202 file), ran a muted sandbox pass on the 1.1.308 jar, replaced the 2026-09-03 lineup (archived in `docs/handoffs/ARCHIVE_2026.md`) with the Backlog Lineup 2026-12-13 below, and refreshed the Guide Roadmap card and its wiki page. No mod code changed and `mod_version` was not bumped.
 
@@ -1020,7 +1032,7 @@ open. "Needs Bradley" items are decisions, not code. The source handoffs are in 
 - [x] "cleanup hand fallback slot 0" (1.1.233 handoff, 2026-10-13) — ✅ 1.1.282 2b9de28c
 - [ ] **P3 (S)** "woodcut surface-staging cost." (1.1.229 handoff, 2026-10-13)
 - [x] "weapons+food-only inventory mining thrash (pre-existing)" (1.1.229 handoff, 2026-10-13) — ✅ 1.1.273 3d01ec5a (RepollPolicy) + 1.1.274 e4f77737 (cliff-branch loadout); sandbox PASS FIELD_0_6AI_SANDBOX:92
-- [ ] **P3 (S)** (uncertain) "WoodcutSkill still reports `soilFail=29` out of 31 logs in dense forest" ("May need to revisit the soil/hazard heuristic for bounded-mode farm clearing"; Farm Pipeline next-session notes, 2026-04-08) — reproduces 2026-12-13: soilFail 13/16 up to 53/65 across 17 detects in a dense forest; woodcut still picked 8 + 7 trees with `pathFailures=0`, so the cost is skipped trees and log noise (field checklist 1.1.308 U5)
+- [x] **P3 (S)** ✅ 1.1.309 `4e74a014` (a counter fix: logs above the lowest trunk log now count as `onLog=`): (uncertain) "WoodcutSkill still reports `soilFail=29` out of 31 logs in dense forest" ("May need to revisit the soil/hazard heuristic for bounded-mode farm clearing"; Farm Pipeline next-session notes, 2026-04-08) — reproduces 2026-12-13: soilFail 13/16 up to 53/65 across 17 detects in a dense forest; woodcut still picked 8 + 7 trees with `pathFailures=0`, so the cost is skipped trees and log noise (field checklist 1.1.308 U5)
 - [x] "woodcut trunk-entry cases that previously carved `grass_block` / `dirt` support under the stand" (validation ask, likely stale; Recent Session Notes, 2026-03-31) ✅ stale: trunk entry was replaced by mine-from-outside on 2026-04-01, soil protection came in 1.1.275 and 1.1.280 7a4fecfb, field "Two woodcutters leave each other's tree soil and pillars alone" PASS (triage 2026-10-23)
 - [ ] **P3 (S)** "standalone and idle woodcut runs, verifying `Planted sapling at ...` or explicit replant skip summaries after per-tree cleanup" (validation ask, likely stale; Recent Session Notes, 2026-03-31)
 
@@ -1183,7 +1195,7 @@ or been dropped (the 1.1.202 field session became the 1.1.308 one, consolidation
 
 ### Found by the 1.1.308 sandbox pass (2026-12-13)
 Evidence is in the field checklist row named in brackets. Not fixed in this pass.
-- [ ] **P1 (S)** Fortify resume spins a worker at full CPU for up to 30 minutes when an edge has no
+- [x] **P1 (S)** ✅ 1.1.309 `ead8e0b4`: Fortify resume spins a worker at full CPU for up to 30 minutes when an edge has no
       planned place blocks. In `FortifyVillageSkill.buildWall` the empty-edge branch adds the edge to
       `completedEdges` and `continue`s, but never adds it to `edgesVisited`, so
       `pickNearestRemainingEdge` returns the same edge on every pass until the Phase B time budget. The
@@ -1193,12 +1205,12 @@ Evidence is in the field checklist row named in brackets. Not fixed in this pass
       the thread RUNNABLE in `FortificationLayout.blocksForEdge` each time. Code dates from 2026-02-21, not
       a 1.1.308 regression. Fix: add the edge to `edgesVisited` before the `continue`, plus a pure test
       over the edge picker [#49].
-- [ ] **P2 (S)** One right-click with food feeds a bot twice: a golden apple shows two [Yes] [No] prompts,
+- [x] **P2 (S)** ✅ 1.1.309 `7c469e53`: One right-click with food feeds a bot twice: a golden apple shows two [Yes] [No] prompts,
       and plain bread logs two `accepted food` lines and spends two breads for one meal (the second is
       wasted once the bot is full). A lever control shows the test harness sends one use per tap. Likely
       `UseEntityCallback` firing for both the INTERACT_AT and INTERACT packets of one click, both with
       MAIN_HAND (not traced). Seen in sandbox pass 3 (2026-12-13) [#120].
-- [ ] **P2 (S)** An angered iron golem never makes a bot flee: `EntityUtil.isHostile` admits only
+- [x] **P2 (S)** ✅ 1.1.309 `00feaf54`: An angered iron golem never makes a bot flee: `EntityUtil.isHostile` admits only
       `HostileEntity`, `Monster` or the MONSTER spawn group, so a golem never reaches
       `BotEventHandler.engageHostiles` and its flee branch is dead. In sandbox pass 3 (2026-12-13) the bot
       stood still for 4.4 s while an angered golem closed 13 blocks, then took 16 damage in 5 s [T7].
@@ -1209,26 +1221,24 @@ Evidence is in the field checklist row named in brackets. Not fixed in this pass
       Execution: requires elevated permissions" dialog, although `/frens feed` is open to everyone, and the
       offer expires after 15 s, so a slow reader loses it (the double prompt is #120 above).
       Seen in sandbox pass 3 on the two-player rig (2026-12-13) [#97].
-- [ ] **P2 (M)** Party scenes: a question to "bots," / "everyone" / "guys" with three bots eligible
+- [x] **P2 (M)** ✅ 1.1.309 `d9773820` `61260238` `df636c93`: Party scenes: a question to "bots," / "everyone" / "guys" with three bots eligible
       gets one line (`lines=1`); a repeat fails `MALFORMED` with `dropped rawLine=0
       reason=UNKNOWN_SPEAKER` (17:46:11, again 17:46:45) [#113, #67].
-- [ ] **P2 (S)** Scripted ambient lines play inside a soul scene window: `ambient_had_plan`,
+- [x] **P2 (S)** ✅ 1.1.309 `ee010596` `df636c93`: Scripted ambient lines play inside a soul scene window: `ambient_had_plan`,
       `ambient_giant_statue` (scene 474855a7) and `ambient_thinking` (e13df26d) reached the player
       during scenes; both paths are floor-gated, so the floor was open mid-scene [#59, #63, #116].
-- [ ] **P3 (S)** Two bots say post-combat lines in the same second (`post_combat_single_easy` and
+- [x] **P3 (S)** ✅ 1.1.309 `0d179ca1` `cd83021e`: Two bots say post-combat lines in the same second (`post_combat_single_easy` and
       `post_combat_single_must_hurt`, 17:50:47; three more at 17:51:17-19) [#58].
-- [ ] **P2 (S)** `/bot soul reset <bot>` does not stick: a PARTY digest 13 s after the reset kept 5
+- [x] **P2 (S)** ✅ 1.1.309 `b1869510`: `/bot soul reset <bot>` does not stick: a PARTY digest 13 s after the reset kept 5
       memories and `/bot soul memory` listed them again [#176].
-- [ ] **P2 (M)** A melee bot never defends an owned or named animal from an attacker that is not
+- [x] **P2 (M)** ✅ 1.1.309 `ff262559`: A melee bot never defends an owned or named animal from an attacker that is not
       targeting the bot: `DangerousPursuitGate.shouldEngageNonAggro` lets melee bots engage only mobs
       that target them unless the bot has a ranged weapon. The gate (1.1.97) came after the defense
       service and has no exemption for a defended attacker, so the target is dropped (NoAI husk hit a named wolf for 24 s
       six blocks away, never engaged) [T1]. Blocks tamed checks T2, T5, T11, T13, T15.
-- [ ] **P3 (M)** A datapack-changed recipe is ignored: with the stone pickaxe recipe changed to
+- [x] **P3 (M)** ✅ 1.1.309 `400f76e9` (refuses): A datapack-changed recipe is ignored: with the stone pickaxe recipe changed to
       need an iron ingot, a bot crafted one from cobblestone and sticks [C-recipe]. Tool crafts use a
       hard-coded material table (`CraftingHelper.craftToolMaterialAware`), not the recipe manager.
-- [ ] **P3 (S)** The hunger auto-cook path loads one raw kind per furnace batch; the bot eats the
-      other raw kinds (raw chicken and porkchop eaten, food 10 to 19) [H2 side finding].
 - [ ] **P2 (S)** At the end of a sunset return, a bot arrived at base, then walked off the edge of a
       5-wide raised corridor and died (`drop-waypoints: long-range target dist=48.23` just before)
       [U1 side finding]. Related to the pit fall in Lane 2.
@@ -1238,19 +1248,35 @@ Evidence is in the field checklist row named in brackets. Not fixed in this pass
       with structured output turned on for the test: 11 banter scenes produced no `##FRENS` tail at
       all, so model facts, stance deltas and the malformed-tail guard were never exercised (#55-#57
       blocked). The 1.1.214 design falls back to a separate clerk call when no tail arrives, and that
-      call is not scheduled. Schedule it, or prompt harder for the tail, then rerun #54-#57 [#54].
-- [ ] **P3 (S)** First sightings repeat when a herd grows: `SoulSceneDiff` stores `animal:<name>` with
+      call is not scheduled. Schedule it, or prompt harder for the tail, then rerun #54-#57 [#54]. 1.1.309 (`df636c93`) adds one
+      `[souls] side-channel outcome=...` line per scene; the choice is the ruling line below.
+- [x] **P3 (S)** ✅ 1.1.309 `60a19b34`: First sightings repeat when a herd grows: `SoulSceneDiff` stores `animal:<name>` with
       the herd count in the name (`animal:cow x2`, later `animal:cow x4`), so a bigger herd counts as a
       new first sighting and the cue says "the first cow x4 any of you have seen". Key the seen
       registry on the bare type. Persistence across a relaunch holds. Sandbox pass 4 (2026-12-14) [#170].
-- [ ] **P2 (S)** A commanded cook takes the player's cooked food: before loading, `SmeltingService` sweeps
+- [x] **P2 (S)** ✅ 1.1.309 `ca16ff01` `df636c93` (commanded path only): A commanded cook takes the player's cooked food: before loading, `SmeltingService` sweeps
       any food in the output slot into the bot ("Cleared furnace output."), with no owner check, so 5 of
       the player's steak went into the bot's pack. Collecting the bot's own batch afterwards works (8 of 8,
       0 owed). Sandbox pass 4 (2026-12-14) [#163].
-- [ ] **P3 (S)** The "inside your base" woodcut line can't be reached for a player base: `TreeDetector`
+- [x] **P3 (S)** ✅ 1.1.309 `b4a58b25`: The "inside your base" woodcut line can't be reached for a player base: `TreeDetector`
       classifies the base's auto-zone as OTHER ("admin-zone") and `decideWoodcutProtection` checks that
       before `nearSavedBase`, so the bot says the generic "protected area" line. Trees stay protected and
       the nudge is said once. Sandbox pass 4 (2026-12-14) [#93].
+
+- [ ] **Ruling (Bradley)** #54 side channel: llama3.1:8b sends no `##FRENS` tail. 1.1.309 logs one
+      `[souls] side-channel outcome=...` line per scene. Options: rerun #54 with that line first (cheap), build the
+      optional 1.1.214 clerk call (doubles model calls per scene), or make the tail non-optional in the prompt (more
+      MALFORMED risk on small models). Recommended: rerun first.
+- [ ] **Ruling (Bradley)** H2: the hunger auto-cook loads one raw kind per furnace batch (one input slot) and the bot
+      eats the other kinds raw while it cooks. Options: queue the next kind after collecting, load several furnaces,
+      run the blocking cook cycle, or hold off eating raw food while a batch cooks (trades against starvation safety).
+- [ ] **Ruling (Bradley)** #113: a party scene whose only line names an absent bot still fails as MALFORMED. Reassign
+      that line to a present bot? Breaks the validator's drop-not-repair rule (deferred in 1.1.272 too).
+- [ ] **P3 (S)** #163 limits: the hungry collect path and the silent hunger auto-cook still take any food in a furnace
+      output, `/bot cook <ore>` still sweeps non-food output (a player's ingots), and the pending-batch ledger is in
+      memory, so after a restart a bot leaves its own old output. Owner rules for those paths may need a ruling.
+- [ ] **P3 (S)** T7 golem flee does not stop a running skill: a mining or fortifying bot's skill movement fights the
+      flee steering (review of 1.1.309).
 
 ### Carried from the 2026-09-03 lineup
 - [ ] **Bob's own TTS reference sample** — still shares Jake's Dreamsleeve clone (open since 1.1.184).
