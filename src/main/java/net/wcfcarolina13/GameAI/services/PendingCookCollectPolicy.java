@@ -17,7 +17,7 @@ public final class PendingCookCollectPolicy {
     public static final int MAX_FAILED_TRIPS = 3;
 
     public enum Decision {
-        /** Leave it: still cooking. Other auto-cook rules (the hungry collect) still run. */
+        /** Leave it: still cooking. A hungry bot turns this into TAKE (BotAutoCookingService.pendingDecisionForHunger, 1.1.311). */
         WAIT,
         /** Walk over and take {@link #take} items now. */
         TAKE,

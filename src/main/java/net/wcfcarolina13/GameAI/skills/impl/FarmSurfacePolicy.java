@@ -7,8 +7,9 @@ package net.wcfcarolina13.GameAI.skills.impl;
  * <p>A crop is neither air nor replaceable, so the old surface scan took a planted wheat block
  * as the ground, saw the column one block above the target height, and levelGround mined every
  * crop on an already planted farm before replanting it. Anything resting directly on farmland
- * is a plant (farmland turns to dirt under a full block), so it is never the surface: the
- * farmland under it is.</p>
+ * is never the surface: the farmland under it is. That is mostly a crop or stem, but farmland
+ * also survives under any non-solid block (a torch, a pressure plate, a fence gate), and those
+ * are now left alone too.</p>
  *
  * <p>Deliberately free of {@code net.minecraft.*} types so it can be unit-tested.</p>
  */
