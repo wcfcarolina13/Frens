@@ -3652,7 +3652,8 @@ public class BotEventHandler {
     /**
      * The per-mob filters {@link #engageHostiles} applies after its iron-golem rules: the bot
      * may attack it (not name-tagged), the dangerous-pursuit gate lets it start the fight
-     * (non-aggro mobs need a ranged weapon; a mob already targeting the bot always passes), and
+     * (non-aggro mobs need a ranged weapon; a mob already targeting the bot, or one the
+     * animal-defense service marked as attacking an owned or named animal, always passes), and
      * no locked gate or trapdoor stands between them.
      */
     private static boolean passesEngageFilters(ServerPlayerEntity bot, Entity e) {

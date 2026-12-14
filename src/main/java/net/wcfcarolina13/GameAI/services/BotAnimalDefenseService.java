@@ -303,9 +303,13 @@ public final class BotAnimalDefenseService {
             MinecraftServer server, ServerPlayerEntity bot, Entity attacker) {
         if (server == null || bot == null || attacker == null) return;
         long expireAt = server.getTicks() + DEFEND_EXPIRE_TICKS;
-        DEFEND_TARGETS
+        Long previous = DEFEND_TARGETS
                 .computeIfAbsent(bot.getUuid(), k -> new ConcurrentHashMap<>())
                 .put(attacker.getUuid(), expireAt);
+        if (previous == null || previous <= server.getTicks()) {
+            LOGGER.info("animal-defense mark bot={} attacker={}",
+                    bot.getName().getString(), attacker.getName().getString());
+        }
     }
 
     /**
@@ -360,6 +364,20 @@ public final class BotAnimalDefenseService {
             return 0.0D;
         }
         return DEFENSE_SCORE_BOOST;
+    }
+
+    /**
+     * True when {@code candidate} is an unexpired defended-animal attacker for {@code bot}.
+     * Lets {@link DangerousPursuitGate#shouldEngageNonAggro} pass a melee bot against it (T1).
+     */
+    public static boolean isDefendedAttacker(ServerPlayerEntity bot, Entity candidate) {
+        // Read-only (no lazy cleanup): also reached from worker-thread wouldEngage callers.
+        if (bot == null || candidate == null) return false;
+        Map<UUID, Long> botMap = DEFEND_TARGETS.get(bot.getUuid());
+        if (botMap == null) return false;
+        Long expireAt = botMap.get(candidate.getUuid());
+        MinecraftServer server = bot.getCommandSource().getServer();
+        return expireAt != null && server != null && server.getTicks() < expireAt;
     }
 
     /**

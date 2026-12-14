@@ -21,7 +21,8 @@ import net.wcfcarolina13.GameAI.BotActions;
  *   <li>Light level 0 at the target → reject (pitch-black caves spawn mobs and
  *       the bot's combat reach is impaired).</li>
  *   <li>2+ visible hostile mobs within 5 blocks of the target → reject.</li>
- *   <li>Non-aggroed mob → require a long-range weapon to engage.</li>
+ *   <li>Non-aggroed mob → require a long-range weapon to engage, unless the
+ *       animal-defense service marked it as attacking an owned or named animal.</li>
  * </ol>
  *
  * <p>Used at two call sites:
@@ -126,21 +127,29 @@ public final class DangerousPursuitGate {
      * if the mob is currently targeting the bot (real threat to defend
      * against) OR the bot has a long-range weapon to safely engage from
      * distance. Aggressive close-quarters pursuit of a non-aggroed mob with
-     * only a melee weapon is the failure mode this rule prevents.
+     * only a melee weapon is the failure mode this rule prevents. A mob
+     * {@link BotAnimalDefenseService} marked as a defended-animal attacker
+     * also passes when {@link #isLocationSafeForPursuit} accepts its spot, so
+     * a melee bot defends the animal; the name-tag and locked-gate filters
+     * still apply to it.
      */
     public static boolean shouldEngageNonAggro(ServerPlayerEntity bot, Entity candidate) {
         if (bot == null || candidate == null) {
             return false;
         }
-        if (candidate instanceof MobEntity mob) {
-            LivingEntity target = mob.getTarget();
-            if (target == bot) {
-                return true;
-            }
-        } else {
+        if (!(candidate instanceof MobEntity mob)) {
             // Non-mob entity (e.g. some misc hostile we don't normally see) — let it through.
-            return true;
+            return NonAggroEngagePolicy.allows(false, false, false, false, false);
         }
-        return BotActions.hasRangedWeapon(bot);
+        LivingEntity target = mob.getTarget();
+        boolean targetsBot = target == bot;
+        // A mob attacking an owned or named animal that the defense service marked for this bot
+        // is fought even with a melee weapon (T1), but only where the pursuit safety rules
+        // (depth, darkness, cluster, locked gate) accept its spot.
+        boolean defended = !targetsBot && BotAnimalDefenseService.isDefendedAttacker(bot, candidate);
+        boolean defendedSpotSafe = defended
+                && isLocationSafeForPursuit(bot, candidate.getBlockPos(), bot.getEntityWorld());
+        boolean ranged = !targetsBot && !(defended && defendedSpotSafe) && BotActions.hasRangedWeapon(bot);
+        return NonAggroEngagePolicy.allows(true, targetsBot, defended, defendedSpotSafe, ranged);
     }
 }
