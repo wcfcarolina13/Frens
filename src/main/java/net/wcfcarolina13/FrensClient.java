@@ -1399,8 +1399,11 @@ public class FrensClient implements ClientModInitializer {
         int padY = 4;
         int boxW = padX + dotSize + 5 + tr.getWidth(text) + padX;
         int boxH = tr.fontHeight + padY * 2;
-        int x = TOP_TIP_SIDE_X - 4;
-        int y = onChatScreen ? TOP_TIP_MARGIN : reserveTopTipY(TopTipLane.LEFT, boxH + 4);
+        // Anchor bottom-right so it never collides with top-center look-at tips, top-right
+        // vanilla toasts, the bottom-center hotbar, or bottom-left chat history. Lift slightly
+        // above the bottom chat input bar when ChatScreen is open.
+        int x = Math.max(8, context.getScaledWindowWidth() - boxW - 8);
+        int y = Math.max(8, context.getScaledWindowHeight() - boxH - (onChatScreen ? 20 : 8));
 
         int bgColor = 0xCC121614;
         int borderColor = hud.hasTarget() ? 0xFF3E8E5A : 0xFF8E743E;
