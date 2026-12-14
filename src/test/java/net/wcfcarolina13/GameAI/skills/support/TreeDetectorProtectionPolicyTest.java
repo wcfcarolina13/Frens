@@ -157,4 +157,52 @@ class TreeDetectorProtectionPolicyTest {
     void prefixMustLeadTheLabel() {
         assertTrue(VillageRuntimeProtectionPolicy.anyNonExemptZone(List.of(server("my base:spawn")), SERVER_BASE_ZONE));
     }
+
+    // #93: a player base auto-zone reports "base-radius" so the "inside your base" line is reachable.
+    private static final Predicate<Zone> BASE_LABEL = z -> z.label() != null && z.label().startsWith("base:");
+
+    private static TreeDetector.WoodcutProtectionDecision decideForZones(List<Zone> zones, boolean nearPlayerBase) {
+        WoodcutBaseAccessPolicy.ZoneVerdict verdict = WoodcutBaseAccessPolicy.classifyZones(zones, SERVER_BASE_KIND, false);
+        boolean basesOnly = verdict == WoodcutBaseAccessPolicy.ZoneVerdict.OTHER
+                && VillageRuntimeProtectionPolicy.otherZonesAreAllPlayerBases(zones, SERVER_BASE_KIND, BASE_LABEL);
+        return VillageRuntimeProtectionPolicy.decideWoodcutProtection(verdict, basesOnly, nearPlayerBase, false, false, false);
+    }
+
+    @Test
+    void playerBaseAutoZoneReportsBaseReason() {
+        TreeDetector.WoodcutProtectionDecision d = decideForZones(List.of(player("base:home")), false);
+        assertTrue(d.blocked());
+        assertEquals("base-radius", d.reason());
+        assertEquals(WoodcutProtectionNudgePolicy.BASE_RADIUS_LINE, WoodcutProtectionNudgePolicy.lineFor(d.reason()));
+        // Also inside the base radius: same base reason, not the generic protected-area line.
+        assertEquals("base-radius", decideForZones(List.of(player("base:home")), true).reason());
+        // Overlapping a server base zone still reads as the player's base.
+        assertEquals("base-radius", decideForZones(List.of(player("base:home"), server("base:spawn")), false).reason());
+    }
+
+    @Test
+    void userDrawnZoneKeepsAdminReason() {
+        assertEquals("admin-zone", decideForZones(List.of(player("my-garden")), false).reason());
+        assertEquals("admin-zone", decideForZones(List.of(player("base:home"), player("orchard")), true).reason());
+        assertEquals("admin-zone", decideForZones(Arrays.asList(player("base:home"), null), false).reason());
+    }
+
+    @Test
+    void otherZonesAreAllPlayerBasesEdges() {
+        assertFalse(VillageRuntimeProtectionPolicy.otherZonesAreAllPlayerBases(List.<Zone>of(), SERVER_BASE_KIND, BASE_LABEL));
+        assertFalse(VillageRuntimeProtectionPolicy.otherZonesAreAllPlayerBases(null, SERVER_BASE_KIND, BASE_LABEL));
+        assertFalse(VillageRuntimeProtectionPolicy.otherZonesAreAllPlayerBases(
+                List.of(player("base:home")), z -> null, BASE_LABEL));
+        assertTrue(VillageRuntimeProtectionPolicy.otherZonesAreAllPlayerBases(
+                List.of(player("base:home"), player("base:farm")), SERVER_BASE_KIND, BASE_LABEL));
+    }
+
+    @Test
+    void nudgeForBaseZoneIsSaidOnce() {
+        java.util.Set<String> said = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        String reason = decideForZones(List.of(player("base:home")), false).reason();
+        assertEquals(java.util.Optional.of(WoodcutProtectionNudgePolicy.BASE_RADIUS_LINE),
+                WoodcutProtectionNudgePolicy.claimNudge(java.util.Map.of(reason, 18), said));
+        assertTrue(WoodcutProtectionNudgePolicy.claimNudge(java.util.Map.of(reason, 18), said).isEmpty());
+    }
 }

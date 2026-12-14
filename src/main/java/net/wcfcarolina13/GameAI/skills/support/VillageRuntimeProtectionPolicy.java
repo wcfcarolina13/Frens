@@ -1,6 +1,7 @@
 package net.wcfcarolina13.GameAI.skills.support;
 
 import java.util.Collection;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 final class VillageRuntimeProtectionPolicy {
@@ -45,6 +46,41 @@ final class VillageRuntimeProtectionPolicy {
             return new TreeDetector.WoodcutProtectionDecision(true, "mapped-village");
         }
         return new TreeDetector.WoodcutProtectionDecision(false, "none");
+    }
+
+    /**
+     * Woodcut verdict from the explicit-zone classification. A position whose blocking zones are
+     * all player base auto-zones ({@code playerBaseZonesOnly}) is a base, not an admin area, so it
+     * reports "base-radius" and the bot says the "inside your base" line (#93). Any user-drawn or
+     * unknown zone among them keeps "admin-zone".
+     */
+    static TreeDetector.WoodcutProtectionDecision decideWoodcutProtection(WoodcutBaseAccessPolicy.ZoneVerdict zoneVerdict,
+                                                                          boolean playerBaseZonesOnly,
+                                                                          boolean nearPlayerBase,
+                                                                          boolean insideBlockedSpawnBase,
+                                                                          boolean insideFortificationZone,
+                                                                          boolean insideMappedVillage) {
+        boolean otherZone = zoneVerdict == WoodcutBaseAccessPolicy.ZoneVerdict.OTHER;
+        boolean baseZone = otherZone && playerBaseZonesOnly;
+        return decideWoodcutProtection(otherZone && !baseZone, nearPlayerBase || baseZone,
+                insideBlockedSpawnBase, insideFortificationZone, insideMappedVillage);
+    }
+
+    /**
+     * True when every containing zone that classifies as {@link WoodcutBaseAccessPolicy.ZoneKind#OTHER}
+     * is a base auto-zone (an OTHER base auto-zone always has a player owner). A null zone or kind,
+     * or a user-drawn zone, makes it false. Server and legacy base zones are ignored here.
+     */
+    static <T> boolean otherZonesAreAllPlayerBases(Collection<T> containingZones,
+                                                   Function<T, WoodcutBaseAccessPolicy.ZoneKind> kindOf,
+                                                   Predicate<T> isBaseAutoZone) {
+        if (containingZones == null || containingZones.isEmpty()) {
+            return false;
+        }
+        return !anyNonExemptZone(containingZones, zone -> {
+            WoodcutBaseAccessPolicy.ZoneKind kind = kindOf.apply(zone);
+            return kind != null && (kind != WoodcutBaseAccessPolicy.ZoneKind.OTHER || isBaseAutoZone.test(zone));
+        });
     }
 
     /**

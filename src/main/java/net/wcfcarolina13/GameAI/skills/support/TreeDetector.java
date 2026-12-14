@@ -759,12 +759,14 @@ public final class TreeDetector {
             return new WoodcutProtectionDecision(true, "beehive");
         }
         boolean spawnBaseWoodcutAllowed = BotHomeService.isSpawnBaseWoodcutAllowed(world.getServer());
-        WoodcutBaseAccessPolicy.ZoneVerdict zoneVerdict = classifyWoodcutZones(world, pos, spawnBaseWoodcutAllowed);
+        WoodcutZoneScan zones = classifyWoodcutZones(world, pos, spawnBaseWoodcutAllowed);
+        WoodcutBaseAccessPolicy.ZoneVerdict zoneVerdict = zones.verdict();
         boolean spawnBaseBlocked = zoneVerdict == WoodcutBaseAccessPolicy.ZoneVerdict.SPAWN_BASE
                 || (!WoodcutBaseAccessPolicy.detectionExempt(true, spawnBaseWoodcutAllowed)
                 && CompanionSafeZoneService.isNearServerOwnedBase(world, pos));
         return VillageRuntimeProtectionPolicy.decideWoodcutProtection(
-                zoneVerdict == WoodcutBaseAccessPolicy.ZoneVerdict.OTHER,
+                zoneVerdict,
+                zones.playerBaseZonesOnly(),
                 CompanionSafeZoneService.isNearPlayerOwnedBase(world, pos),
                 spawnBaseBlocked,
                 CompanionSafeZoneService.isInsideFortificationZone(world, pos),
@@ -772,18 +774,22 @@ public final class TreeDetector {
         );
     }
 
+    /** The explicit-zone verdict, and whether its OTHER zones are all player base auto-zones (#93). */
+    private record WoodcutZoneScan(WoodcutBaseAccessPolicy.ZoneVerdict verdict, boolean playerBaseZonesOnly) {
+    }
+
     /**
      * Explicit-zone check for woodcut: the zone service must refuse the mutation, then the
      * containing zones are classified. A player base auto-zone or a user-drawn zone is OTHER
-     * ("admin-zone"); a base auto-zone owned literally by SERVER is SPAWN_BASE unless the admin
+     * ("admin-zone", or "base-radius" when every such zone is a player base auto-zone); a base auto-zone owned literally by SERVER is SPAWN_BASE unless the admin
      * toggle opens it to woodcut; a legacy ownerless base auto-zone is skipped (its radius still
      * blocks as "base-radius"), as in 1.1.237. Conservative edge: a public-mode user zone overlapping a server base
      * zone still counts as blocking here.
      */
-    private static WoodcutBaseAccessPolicy.ZoneVerdict classifyWoodcutZones(ServerWorld world, BlockPos pos,
-                                                                             boolean spawnBaseWoodcutAllowed) {
+    private static WoodcutZoneScan classifyWoodcutZones(ServerWorld world, BlockPos pos,
+                                                        boolean spawnBaseWoodcutAllowed) {
         if (!CompanionSafeZoneService.isInExplicitProtectedZone(world, pos, null)) {
-            return WoodcutBaseAccessPolicy.ZoneVerdict.NONE;
+            return new WoodcutZoneScan(WoodcutBaseAccessPolicy.ZoneVerdict.NONE, false);
         }
         List<ProtectedZoneService.ProtectedZone> containing = new ArrayList<>();
         for (ProtectedZoneService.ProtectedZone zone : ProtectedZoneService.listZones(world)) {
@@ -792,9 +798,14 @@ public final class TreeDetector {
             }
         }
         MinecraftServer server = world.getServer();
-        return WoodcutBaseAccessPolicy.classifyZones(containing,
-                zone -> BotHomeService.baseZoneKind(server, world, zone),
+        java.util.function.Function<ProtectedZoneService.ProtectedZone, WoodcutBaseAccessPolicy.ZoneKind> kindOf =
+                zone -> BotHomeService.baseZoneKind(server, world, zone);
+        WoodcutBaseAccessPolicy.ZoneVerdict verdict = WoodcutBaseAccessPolicy.classifyZones(containing, kindOf,
                 spawnBaseWoodcutAllowed);
+        boolean playerBasesOnly = verdict == WoodcutBaseAccessPolicy.ZoneVerdict.OTHER
+                && VillageRuntimeProtectionPolicy.otherZonesAreAllPlayerBases(containing, kindOf,
+                zone -> BotHomeService.isBaseAutoZoneLabel(zone.getLabel()));
+        return new WoodcutZoneScan(verdict, playerBasesOnly);
     }
 
     /**
