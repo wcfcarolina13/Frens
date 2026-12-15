@@ -336,13 +336,13 @@ public class MobAttackFilterScreen extends Screen {
         super.render(context, mouseX, mouseY, delta);
 
         int cx = this.width / 2;
-        String heading = botTarget.isBlank() ? "Mob Attack Filter" : "Mob Attack Filter — " + botTarget;
+        String heading = botTarget.isBlank() ? "Mob Attack Filter" : "Mob Attack Filter: " + botTarget;
         context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(heading), cx, 8, 0xFFFFFFFF);
 
         // Reserved policy notice region (y = 74..98)
         context.drawCenteredTextWithShadow(
                 this.textRenderer,
-                Text.literal("Ignored mobs are never hit; the bot flees if attacked."),
+                Text.literal("Ignored mobs are never hit, and the bot flees if attacked."),
                 cx, 74, 0xFFE6D7A3);
         String namedState = attackNamedMobs ? "ON" : "OFF";
         context.drawCenteredTextWithShadow(
