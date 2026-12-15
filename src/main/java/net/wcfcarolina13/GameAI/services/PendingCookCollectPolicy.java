@@ -102,4 +102,31 @@ public final class PendingCookCollectPolicy {
     public static boolean tooManyFailedTrips(int failedTrips) {
         return failedTrips >= MAX_FAILED_TRIPS;
     }
+
+    /**
+     * H2 multi-raw sequential queueing (Bradley 2026-12-15, item 166): after collecting a finished
+     * hunger auto-cook batch, whether the bot should immediately load the next raw food kind from
+     * its inventory into the same furnace.
+     *
+     * <p>Preserves {@code #161} (only finished auto-cook ledger batches chain; partial hungry takes
+     * or commanded cooks do not) and {@code #163} (never touches another player's input or
+     * non-matching output).
+     */
+    public static boolean shouldQueueNextAutoCookBatch(boolean wasAutoCook,
+                                                       int taken,
+                                                       boolean entryClosed,
+                                                       boolean botEligible,
+                                                       boolean furnaceInputEmpty,
+                                                       int foreignOutputCount,
+                                                       boolean nextBatchMatchesOutput,
+                                                       boolean hasNextRawFood,
+                                                       boolean hasFuelAvailable) {
+        if (!wasAutoCook || taken <= 0 || !entryClosed || !botEligible) {
+            return false;
+        }
+        if (!furnaceInputEmpty || !hasNextRawFood || !hasFuelAvailable) {
+            return false;
+        }
+        return !FurnaceOutputOwnershipPolicy.foreignOutputBlocksBatch(foreignOutputCount, nextBatchMatchesOutput);
+    }
 }

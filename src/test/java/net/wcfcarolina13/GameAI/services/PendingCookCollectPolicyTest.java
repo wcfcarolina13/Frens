@@ -113,4 +113,44 @@ class PendingCookCollectPolicyTest {
         assertTrue(PendingCookCollectPolicy.tooManyFailedTrips(3));
         assertEquals(3, PendingCookCollectPolicy.MAX_FAILED_TRIPS);
     }
+
+    @Test
+    void h2QueuesNextRawKindOnlyAfterFinishedAutoCookBatchAndPreserves163() {
+        // Happy path: finished hunger auto-cook batch, furnace clear, next raw food + fuel ready.
+        assertTrue(PendingCookCollectPolicy.shouldQueueNextAutoCookBatch(
+                true, 4, true, true, true, 0, true, true, true));
+
+        // Commanded /bot cook batch never auto-chains unrelated raw food.
+        assertFalse(PendingCookCollectPolicy.shouldQueueNextAutoCookBatch(
+                false, 4, true, true, true, 0, true, true, true));
+
+        // Partial hungry collect (entry not closed yet) waits for current batch to finish.
+        assertFalse(PendingCookCollectPolicy.shouldQueueNextAutoCookBatch(
+                true, 2, false, true, true, 0, true, true, true));
+
+        // Failed or empty collect (e.g. /bot stop cleared entry) never queues.
+        assertFalse(PendingCookCollectPolicy.shouldQueueNextAutoCookBatch(
+                true, 0, true, true, true, 0, true, true, true));
+        assertFalse(PendingCookCollectPolicy.shouldQueueNextAutoCookBatch(
+                true, -1, true, true, true, 0, true, true, true));
+
+        // Ineligible bot (busy/non-idle/fleeing) or occupied input slot refuses.
+        assertFalse(PendingCookCollectPolicy.shouldQueueNextAutoCookBatch(
+                true, 4, true, false, true, 0, true, true, true));
+        assertFalse(PendingCookCollectPolicy.shouldQueueNextAutoCookBatch(
+                true, 4, true, true, false, 0, true, true, true));
+
+        // No more raw food or no fuel stops the chain cleanly.
+        assertFalse(PendingCookCollectPolicy.shouldQueueNextAutoCookBatch(
+                true, 4, true, true, true, 0, true, false, true));
+        assertFalse(PendingCookCollectPolicy.shouldQueueNextAutoCookBatch(
+                true, 4, true, true, true, 0, true, true, false));
+
+        // #163 player cooked-food protection: foreign non-matching output blocks queueing,
+        // while matching output stacks cleanly without taking the player's food.
+        assertFalse(PendingCookCollectPolicy.shouldQueueNextAutoCookBatch(
+                true, 4, true, true, true, 5, false, true, true));
+        assertTrue(PendingCookCollectPolicy.shouldQueueNextAutoCookBatch(
+                true, 4, true, true, true, 5, true, true, true));
+    }
 }

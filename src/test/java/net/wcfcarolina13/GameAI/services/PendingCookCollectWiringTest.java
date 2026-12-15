@@ -77,4 +77,27 @@ class PendingCookCollectWiringTest {
         int stopEnd = reg.indexOf("static int executeSkillTargets(", stop);
         assertTrue(reg.substring(stop, stopEnd).contains("PendingCookLedger.clearBot(bot.getUuid());"), "/bot stop clears");
     }
+
+    @Test
+    void h2SequentialNextRawQueueingRunsOnlyAfterFinishedAutoCookCollect() throws IOException {
+        String auto = read("GameAI/services/BotAutoCookingService.java");
+        int collect = auto.indexOf("private static boolean tryCollectPendingBatch(");
+        int done = auto.indexOf("SmeltingService.startCollectPendingFood(", collect);
+        int end = auto.indexOf("public static boolean canCookRawMeatSoon(", done);
+        String body = auto.substring(done, end);
+        assertTrue(body.contains("PendingCookCollectPolicy.shouldQueueNextAutoCookBatch("),
+                "H2 continuation must check PendingCookCollectPolicy");
+        assertTrue(body.contains("SmeltingService.tryQueueNextAutoCookBatchAt("),
+                "H2 continuation must queue next raw kind at the same furnace");
+
+        String smelt = read("GameAI/services/SmeltingService.java");
+        int nextMethod = smelt.indexOf("public static boolean tryQueueNextAutoCookBatchAt(");
+        int nextEnd = smelt.indexOf("private static String itemId(", nextMethod);
+        assertTrue(nextMethod > 0 && nextEnd > nextMethod, "tryQueueNextAutoCookBatchAt must exist");
+        String nextBody = smelt.substring(nextMethod, nextEnd);
+        assertTrue(nextBody.contains("PendingCookCollectPolicy.shouldQueueNextAutoCookBatch("),
+                "H2 loader must honour foreign-output #163 policy");
+        assertTrue(nextBody.contains("PendingCookLedger.record(") && nextBody.contains(", true)"),
+                "H2 loader must record the new batch in PendingCookLedger as autoCook=true");
+    }
 }

@@ -21,9 +21,11 @@ public final class PendingCookLedger {
      *                       when unknown (just recorded); lowered by the bot's own takes so a later
      *                       observation never counts them as someone else's
      * @param failedTrips    collection trips in a row that took nothing
+     * @param autoCook       true when this batch was started by hunger auto-cook (eligible for H2
+     *                       sequential next-raw queueing once collected); false for player-commanded cooks
      */
     public record Entry(String dimension, long pos, String rawItem, String cookedItem, int owed, long recordedTick,
-                        int lastSeenOutput, int failedTrips) {
+                        int lastSeenOutput, int failedTrips, boolean autoCook) {
     }
 
     private static final Map<UUID, Map<String, Entry>> ENTRIES = new ConcurrentHashMap<>();
@@ -44,16 +46,41 @@ public final class PendingCookLedger {
      */
     public static int record(UUID bot, String dimension, long pos, String rawItem, String cookedItem,
                              int count, long nowTick) {
+        return record(bot, dimension, pos, rawItem, cookedItem, count, nowTick, false);
+    }
+
+    public static int record(UUID bot, String dimension, long pos, String rawItem, String cookedItem,
+                             int count, long nowTick, boolean autoCook) {
         if (bot == null || dimension == null || rawItem == null || cookedItem == null || count <= 0) {
             return 0;
         }
         Map<String, Entry> forBot = ENTRIES.computeIfAbsent(bot, id -> new ConcurrentHashMap<>());
         Entry merged = forBot.compute(key(dimension, pos), (k, old) -> {
-            int owed = old != null && old.cookedItem().equals(cookedItem) ? old.owed() + count : count;
+            boolean same = old != null && old.cookedItem().equals(cookedItem);
+            int owed = same ? old.owed() + count : count;
+            boolean mergedAuto = same ? (old.autoCook() || autoCook) : autoCook;
             // A fresh load: baseline unknown until the next observation, trip count restarts.
-            return new Entry(dimension, pos, rawItem, cookedItem, owed, nowTick, -1, 0);
+            return new Entry(dimension, pos, rawItem, cookedItem, owed, nowTick, -1, 0, mergedAuto);
         });
         return merged.owed();
+    }
+
+    /** Marks an existing entry at this furnace as hunger auto-cook owned (H2 multi-raw continuation). */
+    public static void markAutoCook(UUID bot, String dimension, long pos) {
+        if (bot == null || dimension == null) {
+            return;
+        }
+        Map<String, Entry> forBot = ENTRIES.get(bot);
+        if (forBot == null) {
+            return;
+        }
+        forBot.computeIfPresent(key(dimension, pos), (k, old) -> old.autoCook() ? old
+                : new Entry(old.dimension(), old.pos(), old.rawItem(), old.cookedItem(), old.owed(),
+                        old.recordedTick(), old.lastSeenOutput(), old.failedTrips(), true));
+    }
+
+    public static boolean hasEntry(UUID bot, String dimension, long pos) {
+        return get(bot, dimension, pos) != null;
     }
 
     /** What the bot is owed of {@code cookedItem} at this furnace (0 when none or another item). */
@@ -93,7 +120,7 @@ public final class PendingCookLedger {
             // not read the drop as someone else's.
             int seen = old.lastSeenOutput() < 0 ? -1 : Math.max(0, old.lastSeenOutput() - taken);
             return owed <= 0 ? null : new Entry(old.dimension(), old.pos(), old.rawItem(), old.cookedItem(), owed,
-                    old.recordedTick(), seen, old.failedTrips());
+                    old.recordedTick(), seen, old.failedTrips(), old.autoCook());
         });
         if (forBot.isEmpty()) {
             ENTRIES.remove(bot, forBot);
@@ -133,7 +160,7 @@ public final class PendingCookLedger {
         Entry left = forBot.computeIfPresent(key(dimension, pos), (k, old) -> {
             int owed = PendingCookCollectPolicy.reconcileOwed(old.owed(), old.lastSeenOutput(), outputCooked, inputRaw);
             return owed <= 0 ? null : new Entry(old.dimension(), old.pos(), old.rawItem(), old.cookedItem(), owed,
-                    old.recordedTick(), Math.max(0, outputCooked), old.failedTrips());
+                    old.recordedTick(), Math.max(0, outputCooked), old.failedTrips(), old.autoCook());
         });
         if (forBot.isEmpty()) {
             ENTRIES.remove(bot, forBot);
@@ -157,7 +184,7 @@ public final class PendingCookLedger {
         }
         Entry updated = forBot.computeIfPresent(key(dimension, pos), (k, old) -> new Entry(old.dimension(), old.pos(),
                 old.rawItem(), old.cookedItem(), old.owed(), old.recordedTick(), old.lastSeenOutput(),
-                taken > 0 ? 0 : old.failedTrips() + 1));
+                taken > 0 ? 0 : old.failedTrips() + 1, old.autoCook()));
         return updated == null ? 0 : updated.failedTrips();
     }
 

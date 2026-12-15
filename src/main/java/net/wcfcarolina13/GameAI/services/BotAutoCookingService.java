@@ -371,12 +371,29 @@ public final class BotAutoCookingService {
             int take = PendingCookCollectPolicy.take(owed, view.outputCooked());
             String entryDimension = entry.dimension();
             long entryPos = entry.pos();
+            boolean wasAutoCook = entry.autoCook();
             boolean started = SmeltingService.startCollectPendingFood(bot, source, pos, entry.rawItem(), entry.cookedItem(),
                     taken -> {
                         PendingCookLedger.endTrip(id);
                         notePendingTrip(id, botName, entryDimension, entryPos, taken);
                         if (taken <= 0) {
                             NEXT_PENDING_TICK.put(id, server.getTicks() + PENDING_RETRY_TICKS);
+                            return;
+                        }
+                        // H2 (Bradley 2026-12-15, item 166): once a finished hunger auto-cook batch
+                        // is collected, immediately queue the next raw food kind in the bot's
+                        // inventory into the same furnace (preserving #161 and #163).
+                        boolean entryClosed = !PendingCookLedger.hasEntry(id, entryDimension, entryPos);
+                        ServerPlayerEntity live = server.getPlayerManager().getPlayer(id);
+                        if (PendingCookCollectPolicy.shouldQueueNextAutoCookBatch(
+                                wasAutoCook, taken, entryClosed, live != null && isEligible(live),
+                                true, 0, true, true, true)
+                                && live.getEntityWorld() instanceof ServerWorld liveWorld
+                                && liveWorld.getRegistryKey().getValue().toString().equals(entryDimension)) {
+                            if (SmeltingService.tryQueueNextAutoCookBatchAt(
+                                    live, live.getCommandSource().withSilent(), liveWorld, pos)) {
+                                NEXT_DECISION_TICK.put(id, server.getTicks() + START_COOLDOWN_TICKS + RNG.nextInt(60));
+                            }
                         }
                     });
             if (!started) {

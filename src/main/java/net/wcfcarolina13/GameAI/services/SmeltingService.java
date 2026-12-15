@@ -784,6 +784,9 @@ public final class SmeltingService {
                         if (topped > 0) {
                             ChatUtils.sendSystemMessage(source, "Added " + topped + " more " + input.getName().getString() + ".");
                             recordPendingFood(liveBot, liveWorld, furnacePos, input.getItem(), topped);
+                            if (foodOnly && autoCook) {
+                                PendingCookLedger.markAutoCook(liveBot.getUuid(), dimensionId(liveWorld), furnacePos.asLong());
+                            }
                         }
                         return;
                     }
@@ -804,7 +807,13 @@ public final class SmeltingService {
                         }
                     }
                 }
-                movedByItem.forEach((raw, count) -> recordPendingFood(liveBot, liveWorld, furnacePos, raw, count));
+                boolean autoCookBatch = foodOnly && (itemFilter == null || itemFilter.isBlank());
+                movedByItem.forEach((raw, count) -> {
+                    recordPendingFood(liveBot, liveWorld, furnacePos, raw, count);
+                    if (autoCookBatch) {
+                        PendingCookLedger.markAutoCook(liveBot.getUuid(), dimensionId(liveWorld), furnacePos.asLong());
+                    }
+                });
 
                 if (inserted == 0) {
                     ChatUtils.sendSystemMessage(source, "No space to add raws.");
@@ -1025,6 +1034,97 @@ public final class SmeltingService {
                 liveBot.getName().getString(), stillOwed,
                 closed ? " (entry closed: none of the raw food is left in the furnace)" : "");
         return taken;
+    }
+
+    /**
+     * Server thread. H2 multi-raw sequential queueing: immediately after collecting a finished
+     * hunger auto-cook batch at {@code furnacePos}, loads the next raw food kind from {@code bot}'s
+     * inventory into the same furnace without disturbing any foreign input or cooked output (#163),
+     * and records the new batch in {@link PendingCookLedger} with {@code autoCook=true} (#161).
+     *
+     * @return true if a next raw food batch was loaded into the furnace
+     */
+    public static boolean tryQueueNextAutoCookBatchAt(ServerPlayerEntity bot,
+                                                      ServerCommandSource source,
+                                                      ServerWorld world,
+                                                      BlockPos furnacePos) {
+        if (bot == null || source == null || world == null || furnacePos == null || bot.isRemoved()) {
+            return false;
+        }
+        if (!(world.getBlockEntity(furnacePos) instanceof AbstractFurnaceBlockEntity furnace)) {
+            return false;
+        }
+        if (!ensureStationInteractable(bot, furnacePos, STATION_REACH_SQ)) {
+            return false;
+        }
+        net.minecraft.block.BlockState state = world.getBlockState(furnacePos);
+        boolean furnaceInputEmpty = furnace.getStack(FurnaceTakeBackPolicy.INPUT_SLOT).isEmpty();
+        if (!furnaceInputEmpty) {
+            return false;
+        }
+        Map<Item, List<ItemStack>> cookables = findCookables(bot, world, state, "", true);
+        if (cookables.isEmpty()) {
+            return false;
+        }
+        boolean furnaceLit = state.contains(net.minecraft.block.AbstractFurnaceBlock.LIT)
+                && state.get(net.minecraft.block.AbstractFurnaceBlock.LIT);
+        boolean hasFuelAvailable = !needsFuel(furnace) || furnaceLit || hasFuel(bot, world);
+        if (!hasFuelAvailable) {
+            return false;
+        }
+
+        // Preserve #163: never sweep foreign output. Pick the first raw food kind whose cooked
+        // result is compatible with slot 2 (empty, or stacking onto the exact same cooked item).
+        ItemStack output = furnace.getStack(FurnaceTakeBackPolicy.OUTPUT_SLOT);
+        int foreignOutputCount = output.isEmpty() ? 0 : output.getCount();
+        Item chosenRaw = null;
+        ItemStack chosenCooked = null;
+        for (Item candidateRaw : cookables.keySet()) {
+            ItemStack candidateCooked = cookedResultFor(world, furnacePos, candidateRaw);
+            if (candidateCooked == null
+                    || candidateCooked.getComponents().get(net.minecraft.component.DataComponentTypes.FOOD) == null) {
+                continue;
+            }
+            boolean matchesOutput = output.isEmpty()
+                    || ItemStack.areItemsAndComponentsEqual(candidateCooked, output);
+            if (PendingCookCollectPolicy.shouldQueueNextAutoCookBatch(
+                    true, 1, true, true, true,
+                    foreignOutputCount, matchesOutput, true, true)) {
+                chosenRaw = candidateRaw;
+                chosenCooked = candidateCooked;
+                break;
+            }
+        }
+        if (chosenRaw == null || chosenCooked == null) {
+            if (foreignOutputCount > 0) {
+                LOGGER.info("Auto-cook: {} skipped queueing next raw food at {}: output holds {} {} (not its own)",
+                        bot.getName().getString(), furnacePos.toShortString(),
+                        foreignOutputCount, output.getItem().getName().getString());
+            }
+            return false;
+        }
+
+        int movedTotal = 0;
+        for (ItemStack stack : cookables.get(chosenRaw)) {
+            int moved = insertIntoInput(furnace, stack.copy());
+            if (moved > 0) {
+                consumeFromInventory(bot, stack.copyWithCount(moved));
+                movedTotal += moved;
+            }
+        }
+        if (movedTotal <= 0) {
+            return false;
+        }
+        if (needsFuel(furnace)) {
+            ensureFuel(bot, source, furnace, world, "auto");
+        }
+        furnace.markDirty();
+        int owed = PendingCookLedger.record(bot.getUuid(), dimensionId(world), furnacePos.asLong(),
+                itemId(chosenRaw), itemId(chosenCooked.getItem()), movedTotal, world.getServer().getTicks(), true);
+        LOGGER.info("Auto-cook: queued next raw food batch for {}: {} {} at {} ({} owed)",
+                bot.getName().getString(), movedTotal, chosenCooked.getName().getString(),
+                furnacePos.toShortString(), owed);
+        return true;
     }
 
     private static String itemId(Item item) {

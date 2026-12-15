@@ -139,4 +139,31 @@ class PendingCookLedgerTest {
         assertTrue(PendingCookLedger.hasEntries(other));
         assertTrue(PendingCookLedger.tripInFlight(bot));
     }
+
+    @Test
+    void autoCookFlagPersistsAcrossObserveDebitNoteTripAndSequentialBatches() {
+        // Default 7-arg record is commanded (autoCook=false); markAutoCook flips it to true.
+        PendingCookLedger.record(bot, OW, 7L, BEEF, STEAK, 4, 100L);
+        assertFalse(PendingCookLedger.get(bot, OW, 7L).autoCook());
+        PendingCookLedger.markAutoCook(bot, OW, 7L);
+        assertTrue(PendingCookLedger.get(bot, OW, 7L).autoCook());
+
+        // Survives observe, partial debit, and noteTrip.
+        assertEquals(4, PendingCookLedger.observe(bot, OW, 7L, 2, 2));
+        assertTrue(PendingCookLedger.get(bot, OW, 7L).autoCook());
+        assertEquals(2, PendingCookLedger.debit(bot, OW, 7L, STEAK, 2));
+        assertTrue(PendingCookLedger.get(bot, OW, 7L).autoCook());
+        assertEquals(0, PendingCookLedger.noteTrip(bot, OW, 7L, 2));
+        assertTrue(PendingCookLedger.get(bot, OW, 7L).autoCook());
+
+        // Final debit closes entry; sequential H2 batch records new raw kind with autoCook=true.
+        assertEquals(0, PendingCookLedger.debit(bot, OW, 7L, STEAK, 2));
+        assertFalse(PendingCookLedger.hasEntry(bot, OW, 7L));
+
+        assertEquals(3, PendingCookLedger.record(bot, OW, 7L, "minecraft:porkchop", "minecraft:cooked_porkchop", 3, 500L, true));
+        assertTrue(PendingCookLedger.hasEntry(bot, OW, 7L));
+        assertTrue(PendingCookLedger.get(bot, OW, 7L).autoCook());
+        assertEquals(0, PendingCookLedger.owed(bot, OW, 7L, STEAK));
+        assertEquals(3, PendingCookLedger.owed(bot, OW, 7L, "minecraft:cooked_porkchop"));
+    }
 }
