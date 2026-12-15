@@ -1,22 +1,30 @@
 package net.wcfcarolina13.GraphicalUserInterface;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.input.KeyInput;
+import net.minecraft.resource.Resource;
 import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
 import net.wcfcarolina13.FrensClient;
 import net.wcfcarolina13.guide.GuideCatalog;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * Searchable layman-friendly guide with category separators and dedicated detail cards.
@@ -31,7 +39,22 @@ public final class BotGuideScreen extends Screen {
         }
     }
 
-    private record DetailLine(OrderedText text, int color) {
+    private sealed interface DetailItem permits DetailLine, DetailImage {
+        int height(int lineH);
+    }
+
+    private record DetailLine(OrderedText text, int color) implements DetailItem {
+        @Override
+        public int height(int lineH) {
+            return lineH;
+        }
+    }
+
+    private record DetailImage(Identifier textureId, int drawW, int drawH, String alt) implements DetailItem {
+        @Override
+        public int height(int lineH) {
+            return drawH + IMAGE_MARGIN_TOP + IMAGE_MARGIN_BOTTOM;
+        }
     }
 
     private record Rect(int x, int y, int w, int h) {
@@ -58,9 +81,12 @@ public final class BotGuideScreen extends Screen {
     private static final int TOPIC_ROW_H = 18;
     private static final int SCROLL_STEP = 18;
     private static final int AI_SETUP_BTN_W = 56;
+    private static final int IMAGE_MARGIN_TOP = 3;
+    private static final int IMAGE_MARGIN_BOTTOM = 7;
 
     private final Screen parent;
     private final String botAlias;
+    private final Map<Identifier, Optional<GuideCatalog.ImageSize>> imageSizeCache = new HashMap<>();
 
     private TextFieldWidget searchField;
     private int listScrollPx = 0;
@@ -84,6 +110,7 @@ public final class BotGuideScreen extends Screen {
 
     @Override
     protected void init() {
+        this.imageSizeCache.clear();
         int cx = this.width / 2;
 
         // Position search field to the right of the "Guide" label, with room for Admin button
@@ -184,16 +211,24 @@ public final class BotGuideScreen extends Screen {
         listScrollPx = clampScroll(listScrollPx, topicViewport.h, listContentH);
 
         int detailTextW = Math.max(40, detailViewport.w - DETAIL_SCROLLBAR_W - 6);
-        List<DetailLine> detailLines = buildDetailLines(selected, detailTextW);
-        int detailContentH = Math.max(0, detailLines.size() * this.textRenderer.fontHeight + 8);
+        List<DetailItem> detailItems = buildDetailItems(selected, detailTextW, detailViewport.h);
+        int detailContentH = detailContentHeight(detailItems);
         detailScrollPx = clampScroll(detailScrollPx, detailViewport.h, detailContentH);
 
         renderBackground(context, mouseX, mouseY, delta);
         drawHeader(context);
         drawTopicsPanel(context, topicsPanel, topicViewport, rows, mouseX, mouseY);
-        drawDetailPanel(context, detailPanel, detailViewport, selected, detailLines, mouseX, mouseY);
+        String hoveredImageAlt = drawDetailPanel(
+                context, detailPanel, detailViewport, selected, detailItems, detailContentH, mouseX, mouseY);
 
         super.render(context, mouseX, mouseY, delta);
+
+        if (hoveredImageAlt != null && !hoveredImageAlt.isBlank()) {
+            int tipMaxW = Math.max(80, Math.min(240, this.width - 24));
+            context.drawOrderedTooltip(this.textRenderer,
+                    this.textRenderer.wrapLines(Text.literal(hoveredImageAlt), tipMaxW),
+                    mouseX, mouseY);
+        }
     }
 
     private void drawHeader(DrawContext context) {
@@ -265,13 +300,14 @@ public final class BotGuideScreen extends Screen {
         drawScrollbar(context, track, thumb, mouseX, mouseY, draggingListScroll);
     }
 
-    private void drawDetailPanel(DrawContext context,
-                                 Rect panel,
-                                 Rect viewport,
-                                 GuideCatalog.Topic selected,
-                                 List<DetailLine> detailLines,
-                                 int mouseX,
-                                 int mouseY) {
+    private String drawDetailPanel(DrawContext context,
+                                   Rect panel,
+                                   Rect viewport,
+                                   GuideCatalog.Topic selected,
+                                   List<DetailItem> detailItems,
+                                   int detailContentH,
+                                   int mouseX,
+                                   int mouseY) {
         int border = 0xFF000000;
         context.fill(panel.x, panel.y, panel.right(), panel.bottom(), 0xFF121212);
         context.fill(panel.x, panel.y, panel.right(), panel.y + 1, border);
@@ -289,24 +325,43 @@ public final class BotGuideScreen extends Screen {
 
         int detailTextW = Math.max(40, viewport.w - DETAIL_SCROLLBAR_W - 6);
         int lineH = this.textRenderer.fontHeight;
+        boolean pointerInViewport = mouseX >= viewport.x && mouseX < viewport.x + detailTextW
+                && mouseY >= viewport.y && mouseY < viewport.bottom();
+        String hoveredImageAlt = null;
 
         context.enableScissor(viewport.x, viewport.y, viewport.x + detailTextW, viewport.bottom());
         int y = viewport.y + 2 - detailScrollPx;
-        for (DetailLine line : detailLines) {
-            if (y + lineH > viewport.y && y < viewport.bottom()) {
-                context.drawText(this.textRenderer, line.text(), viewport.x + 2, y, line.color(), false);
+        for (DetailItem item : detailItems) {
+            int itemH = item.height(lineH);
+            if (y + itemH > viewport.y && y < viewport.bottom()) {
+                if (item instanceof DetailLine line) {
+                    context.drawText(this.textRenderer, line.text(), viewport.x + 2, y, line.color(), false);
+                } else if (item instanceof DetailImage image) {
+                    int imgX = viewport.x + 2;
+                    int imgY = y + IMAGE_MARGIN_TOP;
+                    // Subtle warm bronze frame around the screenshot.
+                    context.fill(imgX - 1, imgY - 1, imgX + image.drawW() + 1, imgY + image.drawH() + 1, 0xFF6B522C);
+                    context.fill(imgX, imgY, imgX + image.drawW(), imgY + image.drawH(), 0xFF0A0A0A);
+                    context.drawTexture(RenderPipelines.GUI_TEXTURED, image.textureId(),
+                            imgX, imgY, 0f, 0f, image.drawW(), image.drawH(), image.drawW(), image.drawH());
+                    if (pointerInViewport
+                            && mouseX >= imgX && mouseX < imgX + image.drawW()
+                            && mouseY >= imgY && mouseY < imgY + image.drawH()) {
+                        hoveredImageAlt = image.alt();
+                    }
+                }
             }
-            y += lineH;
+            y += itemH;
             if (y >= viewport.bottom()) {
                 break;
             }
         }
         context.disableScissor();
 
-        int detailContentH = Math.max(0, detailLines.size() * lineH + 8);
         Rect track = new Rect(viewport.x + detailTextW + 1, viewport.y, DETAIL_SCROLLBAR_W, viewport.h);
         Rect thumb = computeThumb(track, viewport.h, detailContentH, detailScrollPx);
         drawScrollbar(context, track, thumb, mouseX, mouseY, draggingDetailScroll);
+        return hoveredImageAlt;
     }
 
     private void drawScrollbar(DrawContext context, Rect track, Rect thumb, int mouseX, int mouseY, boolean dragging) {
@@ -357,7 +412,7 @@ public final class BotGuideScreen extends Screen {
         if (detailViewport.contains(mouseX, mouseY)) {
             GuideCatalog.Topic selected = selectedTopic(filteredTopics());
             int detailTextW = Math.max(40, detailViewport.w - DETAIL_SCROLLBAR_W - 6);
-            int contentH = Math.max(0, buildDetailLines(selected, detailTextW).size() * this.textRenderer.fontHeight + 8);
+            int contentH = detailContentHeight(buildDetailItems(selected, detailTextW, detailViewport.h));
             detailScrollPx = clampScroll(detailScrollPx + delta, detailViewport.h, contentH);
             return true;
         }
@@ -414,7 +469,7 @@ public final class BotGuideScreen extends Screen {
 
         GuideCatalog.Topic selected = selectedTopic(visibleTopics);
         int detailTextW = Math.max(40, detailViewport.w - DETAIL_SCROLLBAR_W - 6);
-        int detailContentH = Math.max(0, buildDetailLines(selected, detailTextW).size() * this.textRenderer.fontHeight + 8);
+        int detailContentH = detailContentHeight(buildDetailItems(selected, detailTextW, detailViewport.h));
         Rect detailTrack = new Rect(detailViewport.x + detailTextW + 1, detailViewport.y, DETAIL_SCROLLBAR_W, detailViewport.h);
         Rect detailThumb = computeThumb(detailTrack, detailViewport.h, detailContentH, detailScrollPx);
 
@@ -460,7 +515,7 @@ public final class BotGuideScreen extends Screen {
         if (draggingDetailScroll) {
             GuideCatalog.Topic selected = selectedTopic(filteredTopics());
             int detailTextW = Math.max(40, detailViewport.w - DETAIL_SCROLLBAR_W - 6);
-            int contentH = Math.max(0, buildDetailLines(selected, detailTextW).size() * this.textRenderer.fontHeight + 8);
+            int contentH = detailContentHeight(buildDetailItems(selected, detailTextW, detailViewport.h));
             Rect track = new Rect(detailViewport.x + detailTextW + 1, detailViewport.y, DETAIL_SCROLLBAR_W, detailViewport.h);
             Rect thumb = computeThumb(track, detailViewport.h, contentH, detailScrollPx);
             if (thumb != null) {
@@ -606,8 +661,20 @@ public final class BotGuideScreen extends Screen {
         return rows;
     }
 
-    private List<DetailLine> buildDetailLines(GuideCatalog.Topic topic, int maxWidth) {
-        ArrayList<DetailLine> out = new ArrayList<>();
+    private int detailContentHeight(List<DetailItem> items) {
+        if (items == null || items.isEmpty()) {
+            return 0;
+        }
+        int lineH = this.textRenderer.fontHeight;
+        int total = 8;
+        for (DetailItem item : items) {
+            total += item.height(lineH);
+        }
+        return total;
+    }
+
+    private List<DetailItem> buildDetailItems(GuideCatalog.Topic topic, int maxWidth, int viewportH) {
+        ArrayList<DetailItem> out = new ArrayList<>();
         if (topic == null) {
             // Side by side keeps the 1.1.227 wording. Stacked has no list on the left.
             String prompt = guideLayout().stacked()
@@ -638,10 +705,52 @@ public final class BotGuideScreen extends Screen {
         String keys = topic.shortcuts() == null || topic.shortcuts().isBlank() ? "None" : topic.shortcuts();
         appendWrapped(out, keys, 0xFFE6D7A3, maxWidth);
 
+        if (!topic.images().isEmpty()) {
+            int imgMaxW = Math.max(24, maxWidth - 6);
+            int imgMaxH = GuideLayoutPolicy.imageMaxHeight(viewportH);
+            ArrayList<DetailImage> readyImages = new ArrayList<>(topic.images().size());
+            for (GuideCatalog.GuideImage image : topic.images()) {
+                Identifier textureId = Identifier.of("frens", image.texturePath());
+                Optional<GuideCatalog.ImageSize> size = resolveImageSize(textureId);
+                if (size.isEmpty()) {
+                    continue;
+                }
+                GuideLayoutPolicy.ImageBox fitted = GuideLayoutPolicy.fitImage(
+                        size.get().width(), size.get().height(), imgMaxW, imgMaxH);
+                if (fitted.w() > 0 && fitted.h() > 0) {
+                    readyImages.add(new DetailImage(textureId, fitted.w(), fitted.h(), image.alt()));
+                }
+            }
+            if (!readyImages.isEmpty()) {
+                appendBlank(out);
+                appendWrapped(out, "Visual Guide", 0xFFB8A76A, maxWidth);
+                out.addAll(readyImages);
+            }
+        }
+
         return out;
     }
 
-    private void appendWrapped(List<DetailLine> out, String text, int color, int maxWidth) {
+    private Optional<GuideCatalog.ImageSize> resolveImageSize(Identifier textureId) {
+        return imageSizeCache.computeIfAbsent(textureId, id -> {
+            if (this.client == null) {
+                return Optional.empty();
+            }
+            Optional<Resource> resource = this.client.getResourceManager().getResource(id);
+            if (resource.isEmpty()) {
+                return Optional.empty();
+            }
+            try (InputStream in = resource.get().getInputStream()) {
+                return Optional.of(GuideCatalog.readPngSize(in));
+            } catch (IOException e) {
+                org.slf4j.LoggerFactory.getLogger("frens-guide")
+                        .warn("Could not read guide image dimensions for {}", id, e);
+                return Optional.empty();
+            }
+        });
+    }
+
+    private void appendWrapped(List<DetailItem> out, String text, int color, int maxWidth) {
         if (text == null || text.isBlank()) {
             return;
         }
@@ -650,7 +759,7 @@ public final class BotGuideScreen extends Screen {
         }
     }
 
-    private void appendBlank(List<DetailLine> out) {
+    private void appendBlank(List<DetailItem> out) {
         out.add(new DetailLine(Text.literal(" ").asOrderedText(), 0xFFE6D7A3));
     }
 

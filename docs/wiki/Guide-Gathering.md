@@ -86,6 +86,12 @@ Send a fren to a far work spot that it returns to every morning: home at sunset,
 
 **Where:** Inventory &gt; Bases button (white rows are lodestone compasses)
 
+![Step 1: A lodestone placed at the edge of a forest work spot where the fren starts working each morning.](img/work_loops_lodestone.png)
+
+![Steps 2 and 3: Using a compass on the lodestone binds it with a purple glint. Rename it on an anvil (such as Forest) and give it to your fren.](img/work_loops_bind_compass.png)
+
+![Base Manager (Inventory &gt; Bases): yellow rows are registered bases for sleep and sunset return, white rows are bound lodestone compasses in the fren's pack, and \[Home\] marks the preferred home base or home compass.](img/work_loops_base_manager.png)
+
 ## Wool
 
 Shears sheep and gathers wool.

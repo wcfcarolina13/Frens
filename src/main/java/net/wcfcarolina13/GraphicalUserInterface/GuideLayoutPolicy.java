@@ -32,6 +32,10 @@ public final class GuideLayoutPolicy {
     public static final int STACKED_DETAIL_MIN_H = 100;
     public static final int NARROW_TOPICS_MIN_W = 110;
     public static final int NARROW_DETAIL_MIN_W = 160;
+    /** Maximum display height for a single screenshot inside the Guide detail pane. */
+    public static final int IMAGE_MAX_HEIGHT = 240;
+    /** Vertical breathing room left inside the detail viewport when capping an image's height. */
+    public static final int IMAGE_VIEWPORT_MARGIN = 12;
 
     private GuideLayoutPolicy() {
     }
@@ -39,7 +43,44 @@ public final class GuideLayoutPolicy {
     public record Box(int x, int y, int w, int h) {
     }
 
+    public record ImageBox(int w, int h) {
+    }
+
     public record Layout(boolean stacked, Box topics, Box detail) {
+    }
+
+    /**
+     * Maximum height a single screenshot may take in a detail viewport of {@code viewportH} px,
+     * ensuring the whole image can be seen at once even on small GUI scales.
+     */
+    public static int imageMaxHeight(int viewportH) {
+        if (viewportH <= 0) {
+            return 0;
+        }
+        int available = Math.max(1, viewportH - IMAGE_VIEWPORT_MARGIN);
+        return Math.min(IMAGE_MAX_HEIGHT, available);
+    }
+
+    /**
+     * Scales an image of size {@code naturalW x naturalH} to fit inside {@code maxW x maxH}
+     * while preserving aspect ratio and never upscaling past its natural size.
+     */
+    public static ImageBox fitImage(int naturalW, int naturalH, int maxW, int maxH) {
+        if (naturalW <= 0 || naturalH <= 0 || maxW <= 0 || maxH <= 0) {
+            return new ImageBox(0, 0);
+        }
+        double scaleW = (double) maxW / (double) naturalW;
+        double scaleH = (double) maxH / (double) naturalH;
+        double scale = Math.min(1.0, Math.min(scaleW, scaleH));
+        int w = Math.max(1, (int) Math.round(naturalW * scale));
+        int h = Math.max(1, (int) Math.round(naturalH * scale));
+        if (w > maxW) {
+            w = maxW;
+        }
+        if (h > maxH) {
+            h = maxH;
+        }
+        return new ImageBox(w, h);
     }
 
     public static Layout layout(int bodyX, int bodyY, int bodyW, int bodyH, int gap) {

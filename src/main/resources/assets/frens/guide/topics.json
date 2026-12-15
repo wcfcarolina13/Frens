@@ -447,7 +447,21 @@
       ],
       "command": "bot compass list {bot}",
       "shortcuts": "Inventory > Bases button (white rows are lodestone compasses)",
-      "tags": "loop loops automation routine daily repeat every day morning sunrise sunset resume lodestone compass woodcut fish work spot far"
+      "tags": "loop loops automation routine daily repeat every day morning sunrise sunset resume lodestone compass woodcut fish work spot far",
+      "images": [
+        {
+          "file": "work_loops_lodestone.png",
+          "alt": "Step 1: A lodestone placed at the edge of a forest work spot where the fren starts working each morning."
+        },
+        {
+          "file": "work_loops_bind_compass.png",
+          "alt": "Steps 2 and 3: Using a compass on the lodestone binds it with a purple glint. Rename it on an anvil (such as Forest) and give it to your fren."
+        },
+        {
+          "file": "work_loops_base_manager.png",
+          "alt": "Base Manager (Inventory > Bases): yellow rows are registered bases for sleep and sunset return, white rows are bound lodestone compasses in the fren's pack, and [Home] marks the preferred home base or home compass."
+        }
+      ]
     },
     {
       "id": "gather_wool",

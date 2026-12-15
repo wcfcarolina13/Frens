@@ -14,10 +14,20 @@ The short version is on the Guide card [Daily Work Loops](Guide-Gathering.md#dai
 ## Setting up a woodcutting loop
 
 1. Put the lodestone at the edge of the forest you want cut. The fren starts searching for trees from beside it each morning.
+
+![Step 1: A lodestone placed at the edge of a forest work spot where the fren starts working each morning.](img/work_loops_lodestone.png)
+
 2. Bind a compass to it and put the compass in the fren's inventory. If you use several compasses, rename them on an anvil ("Forest", "Shore") so you can tell them apart in `/bot compass list Jake` and in the Base Manager.
+
+![Steps 2 and 3: Using a compass on the lodestone binds it with a purple glint. Rename it on an anvil (such as Forest) and give it to your fren.](img/work_loops_bind_compass.png)
+
 3. Give the fren an axe or two, food, and somewhere to put the logs (it stores to chests when its pack fills).
-4. Start the job **without a count**: `/bot skill woodcut Jake`, or the Woodcut button left at "Until sunset".
-5. That's it. At sunset it stops and heads home. Because it carries a lodestone compass, it fast-travels there when home is 16 or more blocks away. At sunrise it fast-travels to the lodestone and starts cutting again.
+4. Check the Base Manager (`Inventory > Bases`) to confirm the fren has a home base (yellow row) and its bound work compass (white row).
+
+![Base Manager (Inventory > Bases): yellow rows are registered bases for sleep and sunset return, white rows are bound lodestone compasses in the fren's pack, and [Home] marks the preferred home base or home compass.](img/work_loops_base_manager.png)
+
+5. Start the job **without a count**: `/bot skill woodcut Jake`, or the Woodcut button left at "Until sunset".
+6. That's it. At sunset it stops and heads home. Because it carries a lodestone compass, it fast-travels there when home is 16 or more blocks away. At sunrise it fast-travels to the lodestone and starts cutting again.
 
 A fishing loop is set up the same way, with the lodestone on a shoreline and `/bot skill fish Jake`. Fishing also remembers its exact stand, so it can go back to that spot. If the spot turns out bad, use [Forget Fishing Spot](Guide-Gathering.md#forget-fishing-spot).
 

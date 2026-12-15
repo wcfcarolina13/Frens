@@ -102,4 +102,33 @@ class GuideLayoutPolicyTest {
         assertFalse(GuideLayoutPolicy.layout(0, 0, 300, GuideLayoutPolicy.STACK_MIN_BODY_H - 1, GAP).stacked());
         assertTrue(GuideLayoutPolicy.layout(0, 0, 300, GuideLayoutPolicy.STACK_MIN_BODY_H, GAP).stacked());
     }
+
+    @Test
+    void fitImagePreservesAspectRatioAndClampsToBoundsWithoutUpscaling() {
+        // Wide image constrained by narrow detail pane (small GUI scale)
+        GuideLayoutPolicy.ImageBox narrow = GuideLayoutPolicy.fitImage(800, 450, 160, 240);
+        assertEquals(160, narrow.w());
+        assertEquals(90, narrow.h());
+
+        // Tall image constrained by short viewport height
+        GuideLayoutPolicy.ImageBox shortPane = GuideLayoutPolicy.fitImage(600, 600, 300, 100);
+        assertEquals(100, shortPane.w());
+        assertEquals(100, shortPane.h());
+
+        // Small image never upscales beyond natural size
+        GuideLayoutPolicy.ImageBox small = GuideLayoutPolicy.fitImage(120, 80, 400, 240);
+        assertEquals(120, small.w());
+        assertEquals(80, small.h());
+
+        // Non-positive dimensions return empty
+        assertEquals(new GuideLayoutPolicy.ImageBox(0, 0), GuideLayoutPolicy.fitImage(0, 100, 200, 200));
+        assertEquals(new GuideLayoutPolicy.ImageBox(0, 0), GuideLayoutPolicy.fitImage(100, 100, 0, 200));
+    }
+
+    @Test
+    void imageMaxHeightScalesWithSmallViewportsAndCapsOnTallScreens() {
+        assertEquals(0, GuideLayoutPolicy.imageMaxHeight(0));
+        assertEquals(88, GuideLayoutPolicy.imageMaxHeight(100));
+        assertEquals(GuideLayoutPolicy.IMAGE_MAX_HEIGHT, GuideLayoutPolicy.imageMaxHeight(450));
+    }
 }

@@ -8,20 +8,29 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
  * Writes the Guide topics as Markdown wiki pages: {@code Guide.md} (index) and one
- * {@code Guide-<Category>.md} page per category. Run with {@code ./gradlew wikiExport};
- * {@code GuideWikiExportTest} fails when the committed pages don't match.
+ * {@code Guide-<Category>.md} page per category, and copies referenced guide screenshots
+ * into {@code docs/wiki/img/}. Run with {@code ./gradlew wikiExport};
+ * {@code GuideWikiExportTest} fails when the committed pages or images don't match.
  */
 public final class GuideWikiExporter {
 
     public static final String INDEX_FILE = "Guide.md";
     public static final String PAGE_PREFIX = "Guide-";
+    public static final String IMAGE_DIR = "img";
+
+    @FunctionalInterface
+    interface ImageLoader {
+        byte[] load(String file) throws IOException;
+    }
 
     static final String HEADER = "<!-- Generated from src/main/resources/" + GuideCatalog.RESOURCE_PATH
             + " by ./gradlew wikiExport. Edit that file, not this page. -->\n\n";
@@ -94,6 +103,28 @@ public final class GuideWikiExporter {
         if (!shortcuts.isEmpty()) {
             page.append("\n**Where:** ").append(escape(shortcuts)).append('\n');
         }
+        for (GuideCatalog.GuideImage image : topic.images()) {
+            page.append("\n![").append(escapeAlt(plain(image.alt())))
+                    .append("](").append(IMAGE_DIR).append('/').append(image.file()).append(")\n");
+        }
+    }
+
+    /** Unique image file names referenced by {@code topics}, in first-seen order. */
+    public static List<String> referencedImages(List<GuideCatalog.Topic> topics) {
+        Set<String> seen = new LinkedHashSet<>();
+        for (GuideCatalog.Topic topic : topics) {
+            for (GuideCatalog.GuideImage image : topic.images()) {
+                seen.add(image.file());
+            }
+        }
+        return List.copyOf(seen);
+    }
+
+    /** Escapes alt text for Markdown image syntax {@code ![alt](path)}. */
+    static String escapeAlt(String s) {
+        return escape(s.replace('\r', ' ').replace('\n', ' ').strip())
+                .replace("[", "\\[")
+                .replace("]", "\\]");
     }
 
     private static String commandText(String command) {
@@ -154,10 +185,46 @@ public final class GuideWikiExporter {
         }
     }
 
+    /** Copies referenced guide images into {@code dir/img/} and removes stale PNGs no longer referenced. */
+    public static int writeImages(Path dir, List<GuideCatalog.Topic> topics) throws IOException {
+        return writeImages(dir, topics, GuideCatalog::readBundledImageBytes);
+    }
+
+    static int writeImages(Path dir, List<GuideCatalog.Topic> topics, ImageLoader loader) throws IOException {
+        List<String> files = referencedImages(topics);
+        Path imgDir = dir.resolve(IMAGE_DIR);
+        if (files.isEmpty()) {
+            if (Files.isDirectory(imgDir)) {
+                try (DirectoryStream<Path> existing = Files.newDirectoryStream(imgDir, "*.png")) {
+                    for (Path old : existing) {
+                        Files.delete(old);
+                    }
+                }
+            }
+            return 0;
+        }
+        Files.createDirectories(imgDir);
+        Set<String> wanted = new LinkedHashSet<>(files);
+        try (DirectoryStream<Path> existing = Files.newDirectoryStream(imgDir, "*.png")) {
+            for (Path old : existing) {
+                if (!wanted.contains(old.getFileName().toString())) {
+                    Files.delete(old);
+                }
+            }
+        }
+        for (String file : files) {
+            Files.write(imgDir.resolve(file), loader.load(file));
+        }
+        return files.size();
+    }
+
     public static void main(String[] args) throws IOException {
         Path dir = Path.of(args.length > 0 ? args[0] : "docs/wiki");
-        Map<String, String> pages = render(GuideCatalog.loadBundled());
+        List<GuideCatalog.Topic> topics = GuideCatalog.loadBundled();
+        Map<String, String> pages = render(topics);
         write(dir, pages);
-        System.out.println("Wrote " + pages.size() + " wiki pages to " + dir.toAbsolutePath());
+        int images = writeImages(dir, topics);
+        System.out.println("Wrote " + pages.size() + " wiki pages and " + images
+                + " image(s) to " + dir.toAbsolutePath());
     }
 }
