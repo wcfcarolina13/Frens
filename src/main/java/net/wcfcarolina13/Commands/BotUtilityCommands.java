@@ -24,6 +24,7 @@ final class BotUtilityCommands {
 
     static ArgumentBuilder<ServerCommandSource, ?> buildZone() {
         return CommandManager.literal("zone")
+                .requires(net.wcfcarolina13.Frens::isServerAdmin)
                 .then(CommandManager.literal("protect")
                         .then(CommandManager.argument("radius", IntegerArgumentType.integer(1, 100))
                                 .executes(context -> modCommandRegistry.executeZoneProtect(context,
@@ -162,6 +163,7 @@ final class BotUtilityCommands {
 
     static ArgumentBuilder<ServerCommandSource, ?> buildFollowCheck() {
         return CommandManager.literal("follow_check")
+                .requires(net.wcfcarolina13.Frens::isServerAdmin)
                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                         .executes(context -> modCommandRegistry.executeFollowCheck(
                                 context,
@@ -176,6 +178,7 @@ final class BotUtilityCommands {
 
     static ArgumentBuilder<ServerCommandSource, ?> buildSoundTest() {
         return CommandManager.literal("sound_test")
+                .requires(net.wcfcarolina13.Frens::isServerAdmin)
                 .executes(context -> modCommandRegistry.executeSoundTestTargets(context, null))
                 .then(CommandManager.argument("bots", StringArgumentType.string())
                         .executes(context -> modCommandRegistry.executeSoundTestTargets(
@@ -185,6 +188,7 @@ final class BotUtilityCommands {
 
     static ArgumentBuilder<ServerCommandSource, ?> buildTestChatter() {
         return CommandManager.literal("testchatter")
+                .requires(net.wcfcarolina13.Frens::isServerAdmin)
                 .executes(context -> modCommandRegistry.executeTestChatterTargets(context, null))
                 .then(CommandManager.argument("bots", StringArgumentType.string())
                         .executes(context -> modCommandRegistry.executeTestChatterTargets(
@@ -194,6 +198,7 @@ final class BotUtilityCommands {
 
     static ArgumentBuilder<ServerCommandSource, ?> buildDialogueTest() {
         return CommandManager.literal("dialogue_test")
+                .requires(net.wcfcarolina13.Frens::isServerAdmin)
                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                         .then(CommandManager.argument("trigger_key", StringArgumentType.word())
                                 .executes(context -> modCommandRegistry.executeDialogueTest(
@@ -211,6 +216,7 @@ final class BotUtilityCommands {
 
     static ArgumentBuilder<ServerCommandSource, ?> buildChatCheck() {
         return CommandManager.literal("chat_check")
+                .requires(net.wcfcarolina13.Frens::isServerAdmin)
                 .then(CommandManager.literal("inspect")
                         .then(CommandManager.argument("raw_message", StringArgumentType.greedyString())
                                 .executes(context -> modCommandRegistry.executeChatCheck(
@@ -228,6 +234,7 @@ final class BotUtilityCommands {
 
     static ArgumentBuilder<ServerCommandSource, ?> buildIdentityCheck() {
         return CommandManager.literal("identity_check")
+                .requires(net.wcfcarolina13.Frens::isServerAdmin)
                 .then(CommandManager.argument("alias", StringArgumentType.string())
                         .executes(context -> modCommandRegistry.executeIdentityCheck(
                                 context,

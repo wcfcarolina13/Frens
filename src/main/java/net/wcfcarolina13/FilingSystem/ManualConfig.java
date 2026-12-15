@@ -1685,6 +1685,8 @@ public class ManualConfig {
         private boolean allowEveryoneSkinChange;
         private boolean allowCustomSkins;
         private boolean autonomousRescuesEnabled;
+        // Per-world opt-in (off by default): allows LAN/non-op guests to spawn and command ONLY their own frens.
+        private boolean allowLanGuestBots;
         // Granular admin-tab permissions (server-authoritative).
         // Global defaults applied to all non-operators.
         private Map<String, Boolean> adminPermissionDefaultsByKey;
@@ -1802,6 +1804,14 @@ public class ManualConfig {
 
         public void setAutonomousRescuesEnabled(boolean autonomousRescuesEnabled) {
             this.autonomousRescuesEnabled = autonomousRescuesEnabled;
+        }
+
+        public boolean isAllowLanGuestBots() {
+            return allowLanGuestBots;
+        }
+
+        public void setAllowLanGuestBots(boolean allowLanGuestBots) {
+            this.allowLanGuestBots = allowLanGuestBots;
         }
 
         public Map<String, Boolean> getAdminPermissionDefaultsByKey() {

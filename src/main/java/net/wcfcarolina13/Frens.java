@@ -104,10 +104,17 @@ public class Frens implements ModInitializer {
     public static final PermissionPredicate OPERATOR_PERMISSIONS = OPERATOR_PERMISSION_RESOLUTION.predicate();
 
     public static boolean isOperator(ServerPlayerEntity player) {
-        if (player == null || serverInstance == null) {
+        if (player == null) {
             return false;
         }
-        return serverInstance.getPlayerManager().isOperator(new PlayerConfigEntry(player.getGameProfile()));
+        MinecraftServer server = player.getCommandSource().getServer();
+        if (server == null) {
+            server = serverInstance;
+        }
+        if (server == null) {
+            return false;
+        }
+        return server.getPlayerManager().isOperator(new PlayerConfigEntry(player.getGameProfile()));
     }
 
     public static boolean isOperator(ServerCommandSource source) {
@@ -199,7 +206,10 @@ public class Frens implements ModInitializer {
         MinecraftServer server = source.getServer();
         boolean host = !operator && server != null
                 && net.wcfcarolina13.network.BotAccessGate.isHost(server, player);
-        return net.wcfcarolina13.GameAI.services.HostPermissionPolicy.allowsBotCommands(false, operator, host);
+        boolean guestBotsAllowed = !operator && !host && server != null
+                && net.wcfcarolina13.GameAI.services.SurvivalRecruitmentService.isLanGuestBotsAllowed(server);
+        return net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.allowsBotCommandRoot(
+                false, operator, host, guestBotsAllowed);
     }
 
     private static PermissionResolution resolveOperatorPermissions() {
@@ -567,6 +577,8 @@ public class Frens implements ModInitializer {
         PayloadTypeRegistry.playS2C().register(net.wcfcarolina13.network.AdminMaxBaseRadiusStatePayload.ID, net.wcfcarolina13.network.AdminMaxBaseRadiusStatePayload.CODEC);
         PayloadTypeRegistry.playC2S().register(net.wcfcarolina13.network.AdminSpawnWoodcutPayload.ID, net.wcfcarolina13.network.AdminSpawnWoodcutPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(net.wcfcarolina13.network.AdminSpawnWoodcutStatePayload.ID, net.wcfcarolina13.network.AdminSpawnWoodcutStatePayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(net.wcfcarolina13.network.AdminLanGuestBotsPayload.ID, net.wcfcarolina13.network.AdminLanGuestBotsPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(net.wcfcarolina13.network.AdminLanGuestBotsStatePayload.ID, net.wcfcarolina13.network.AdminLanGuestBotsStatePayload.CODEC);
         PayloadTypeRegistry.playC2S().register(net.wcfcarolina13.network.BaseSetOwnerPayload.ID, net.wcfcarolina13.network.BaseSetOwnerPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(net.wcfcarolina13.network.BaseSetHomePayload.ID, net.wcfcarolina13.network.BaseSetHomePayload.CODEC);
         PayloadTypeRegistry.playC2S().register(net.wcfcarolina13.network.BaseGoToPayload.ID, net.wcfcarolina13.network.BaseGoToPayload.CODEC);

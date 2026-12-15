@@ -413,6 +413,7 @@ public class modCommandRegistry {
                         // /bot emote <name> -> force-play on every nearby registered bot.
                         // /bot emote <name> <bot> -> force-play on a specific bot.
                         .then(literal("emote")
+                            .requires(Frens::isServerAdmin)
                             .then(literal("list")
                                 .executes(context -> {
                                     var src = context.getSource();
@@ -442,6 +443,7 @@ public class modCommandRegistry {
                         )
                         // Operator helper: quickly give yourself the Wizard's Tome quest item.
                         .then(literal("wizard_tome")
+                                .requires(Frens::isServerAdmin)
                                 .executes(context -> executeGiveWizardTome(context.getSource(), 1))
                                 .then(CommandManager.argument("amount", IntegerArgumentType.integer(1, 64))
                                         .executes(context -> executeGiveWizardTome(
@@ -452,6 +454,7 @@ public class modCommandRegistry {
                         )
                         // In-game debug toggle: /bot debug <on|off>, /bot debug status, /bot debug clear
                         .then(literal("debug")
+                            .requires(Frens::isServerAdmin)
                             .then(CommandManager.argument("mode", StringArgumentType.string())
                                 .executes(context -> {
                                     boolean enabled = parseToggle(StringArgumentType.getString(context, "mode"));
@@ -517,7 +520,7 @@ public class modCommandRegistry {
 	                        .then(BotLifecycleCommands.buildList())
 	                        .then(BotLifecycleCommands.buildDespawn())
 	                        .then(literal("worldmode")
-	                                .requires(Frens::hasBotCommandPermission)
+	                                .requires(Frens::isServerAdmin)
 	                                .then(literal("reset")
 	                                        .executes(modCommandRegistry::executeWorldModeReset)))
 	                        .then(BotLifecycleCommands.buildStop())
@@ -569,8 +572,32 @@ public class modCommandRegistry {
 	                        .then(BotCombatCommands.buildStance())
 	                        .then(BotEquipCommands.build())
 	                        .then(literal("config")
+                                .requires(Frens::isServerAdmin)
+                                .then(literal("guest_bots")
+                                        .executes(context -> {
+                                            boolean on = SurvivalRecruitmentService.isLanGuestBotsAllowed(context.getSource().getServer());
+                                            context.getSource().sendFeedback(() -> Text.literal(
+                                                    "Guest bots (LAN/non-op): " + (on ? "ON" : "OFF")
+                                                            + ". Usage: /bot config guest_bots <on|off>"), false);
+                                            return 1;
+                                        })
+                                        .then(literal("on")
+                                                .executes(context -> {
+                                                    SurvivalRecruitmentService.setLanGuestBotsAllowed(context.getSource().getServer(), true);
+                                                    context.getSource().sendFeedback(() -> Text.literal(
+                                                            "Guest bots (LAN/non-op): ON (guests may spawn and command only their own frens)."), true);
+                                                    return 1;
+                                                }))
+                                        .then(literal("off")
+                                                .executes(context -> {
+                                                    SurvivalRecruitmentService.setLanGuestBotsAllowed(context.getSource().getServer(), false);
+                                                    context.getSource().sendFeedback(() -> Text.literal(
+                                                            "Guest bots (LAN/non-op): OFF (only operators or the host may spawn bots or use /bot)."), true);
+                                                    return 1;
+                                                }))
+                                )
                                 .then(literal("questingMode")
-                                        .requires(Frens::hasBotCommandPermission)
+                                        .requires(Frens::isServerAdmin)
                                         .executes(context -> {
                                             boolean on = SurvivalRecruitmentService.isQuestingModeEnabled();
                                             context.getSource().sendFeedback(() -> Text.literal(
@@ -584,7 +611,7 @@ public class modCommandRegistry {
                                                 .executes(context -> executeQuestingModeFlag(context, false)))
                                 )
                                 .then(literal("diagnostics")
-                                        .requires(Frens::hasBotCommandPermission)
+                                        .requires(Frens::isServerAdmin)
                                         .then(literal("on")
                                                 .executes(context -> {
                                                     Frens.CONFIG.setVerboseDiagnostics(true);
@@ -810,6 +837,7 @@ public class modCommandRegistry {
                                 )
                         )
                         .then(literal("forceplace")
+                                .requires(Frens::isServerAdmin)
                                 .then(CommandManager.argument("value", StringArgumentType.word())
                                         .suggests((ctx, builder) -> {
                                             builder.suggest("on"); builder.suggest("off");
@@ -838,6 +866,7 @@ public class modCommandRegistry {
                                 })
                         )
                         .then(literal("walk")
+                                .requires(Frens::isServerAdmin)
                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                                         .then(CommandManager.argument("till", IntegerArgumentType.integer())
                                                 .executes(context -> { botWalk(context); return 1; })
@@ -845,11 +874,13 @@ public class modCommandRegistry {
                                 )
                         )
                         .then(literal("jump")
+                                .requires(Frens::isServerAdmin)
                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                                         .executes(context -> { botJump(context); return 1; })
                                 )
                         )
                         .then(literal("teleport_forward")
+                                .requires(Frens::isServerAdmin)
                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                                         .executes(context -> { teleportForward(context); return 1; })
                                 )
@@ -1007,14 +1038,15 @@ public class modCommandRegistry {
 	                                                                        EntityArgumentType.getPlayer(context, "bot"))))))
 	                                )
 	                        )
-                        // Dev helper, only registered for players while /bot debug is on.
+                        // Dev helper, only registered for admins while /bot debug is on.
                         .then(literal("test_chat_message")
-                                .requires(src -> DebugToggleService.verbose())
+                                .requires(src -> Frens.isServerAdmin(src) && DebugToggleService.verbose())
                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                                         .executes(context -> { testChatMessage(context); return 1; })
                                 )
                         )
                         .then(literal("go_to")
+                                .requires(Frens::isServerAdmin)
                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                                         .then(CommandManager.argument("pos", BlockPosArgumentType.blockPos())
                                                 .then(CommandManager.argument("sprint", StringArgumentType.string())
@@ -1024,6 +1056,7 @@ public class modCommandRegistry {
                                 )
                         )
                         .then(literal("get_block_map")
+                                .requires(Frens::isServerAdmin)
                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                                         .then(CommandManager.argument("vertical", IntegerArgumentType.integer())
                                                 .then(CommandManager.argument("horizontal", IntegerArgumentType.integer())
@@ -1046,6 +1079,7 @@ public class modCommandRegistry {
 
 
                         .then(literal("chart_path_to_block")
+                                .requires(Frens::isServerAdmin)
                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                                         .then(CommandManager.argument("block_type", StringArgumentType.string())
                                                 .then(CommandManager.argument("x", IntegerArgumentType.integer())
@@ -1096,6 +1130,7 @@ public class modCommandRegistry {
                         )
 
                         .then(literal("reset_autoface")
+                                .requires(Frens::isServerAdmin)
                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                                         .executes(context -> {
 
@@ -1116,9 +1151,9 @@ public class modCommandRegistry {
                                 )
                         )
 
-                        // Dev helper, only registered for players while /bot debug is on.
+                        // Dev helper, only registered for admins while /bot debug is on.
                         .then(literal("mine_block")
-                                .requires(src -> DebugToggleService.verbose())
+                                .requires(src -> Frens.isServerAdmin(src) && DebugToggleService.verbose())
                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                                         .then(CommandManager.argument("block_type", StringArgumentType.string())
                                                 .then(CommandManager.argument("x", IntegerArgumentType.integer())
@@ -1143,6 +1178,7 @@ public class modCommandRegistry {
 
 
                         .then(literal("use-key")
+                                .requires(Frens::isServerAdmin)
                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                                         .then(CommandManager.argument("key", StringArgumentType.string())
                                                 .executes(context -> {
@@ -1186,6 +1222,7 @@ public class modCommandRegistry {
                         )
 
                         .then(literal("look")
+                                .requires(Frens::isServerAdmin)
                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                                         .then(CommandManager.argument("bot_name", StringArgumentType.string())
                                                 .then(CommandManager.argument("direction", StringArgumentType.string())
@@ -1235,6 +1272,7 @@ public class modCommandRegistry {
                         )
 
                         .then(literal("release-all-keys")
+                                .requires(Frens::isServerAdmin)
                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                                         .then(CommandManager.argument("bot_name", StringArgumentType.string())
                                                 .executes(context -> {
@@ -1257,6 +1295,7 @@ public class modCommandRegistry {
 
 
                         .then(literal("getHotbarItems")
+                                .requires(Frens::isServerAdmin)
                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                                         .executes(context -> {
                                             ServerPlayerEntity bot = EntityArgumentType.getPlayer(context, "bot");
@@ -1298,6 +1337,7 @@ public class modCommandRegistry {
                         )
 
                         .then(literal("getSelectedItem")
+                                .requires(Frens::isServerAdmin)
                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                                         .executes(context -> {
 
@@ -1317,6 +1357,7 @@ public class modCommandRegistry {
                         )
 
                         .then(literal("set")
+                                .requires(Frens::isServerAdmin)
                                 .then(literal("hunger")
                                         .then(CommandManager.argument("level", IntegerArgumentType.integer(0, 20))
                                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
@@ -1338,6 +1379,7 @@ public class modCommandRegistry {
 
 
                         .then(literal("equipArmor")
+                                .requires(Frens::isServerAdmin)
                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                                         .executes(context -> {
 
@@ -1351,6 +1393,7 @@ public class modCommandRegistry {
                                 )
                         )
                         .then(literal("removeArmor")
+                                .requires(Frens::isServerAdmin)
                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                                         .executes(context -> {
 
@@ -1365,6 +1408,7 @@ public class modCommandRegistry {
                         )
 
 	                        .then(literal("forget")
+	                                .requires(Frens::isServerAdmin)
 	                                .then(CommandManager.argument("alias", StringArgumentType.string())
 	                                        .executes(context -> {
 	                                            String alias = StringArgumentType.getString(context, "alias");
@@ -1522,9 +1566,9 @@ public class modCommandRegistry {
 	                                        })
 	                                )
                         )
-                        // Dev helper, only registered for players while /bot debug is on.
+                        // Dev helper, only registered for admins while /bot debug is on.
                         .then(literal("testgear")
-                                .requires(src -> DebugToggleService.verbose())
+                                .requires(src -> Frens.isServerAdmin(src) && DebugToggleService.verbose())
                                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                                         .executes(context -> executeTestGearCommand(
                                                 context,
@@ -1535,7 +1579,7 @@ public class modCommandRegistry {
 
 	            dispatcher.register(
 	                    literal("equip")
-                            .requires(Frens::hasBotCommandPermission)
+                            .requires(Frens::isServerAdmin)
 	                            .executes(context -> {
 	                                ServerPlayerEntity player = context.getSource().getPlayer();
 	                                if (player == null) {
@@ -1554,6 +1598,7 @@ public class modCommandRegistry {
 	                    literal("bot")
                             .requires(Frens::hasBotCommandPermission)
 	                        .then(literal("recruit")
+                                .requires(Frens::isServerAdmin)
 	                            .then(literal("status")
 	                                .executes(context -> executeRecruitStatus(context))
                             )
@@ -1608,6 +1653,9 @@ public class modCommandRegistry {
                                                     "\u00A7cBot '" + botName + "' not found.\u00A7r"), false);
                                             return 0;
                                         }
+                                        if (!requireBotAccess(context.getSource(), bot, "compass-list")) {
+                                            return 0;
+                                        }
                                         var compasses = LodestoneCompassService.findLodestoneCompasses(bot);
                                         int orphaned = LodestoneCompassService.countOrphanedCompasses(bot);
                                         if (compasses.isEmpty() && orphaned == 0) {
@@ -1651,6 +1699,9 @@ public class modCommandRegistry {
                                             if (bot == null) {
                                                 context.getSource().sendFeedback(() -> Text.literal(
                                                         "\u00A7cBot '" + botName + "' not found.\u00A7r"), false);
+                                                return 0;
+                                            }
+                                            if (!requireBotAccess(context.getSource(), bot, "compass-home")) {
                                                 return 0;
                                             }
                                             var match = LodestoneCompassService.selectCompassByName(bot, compassName);
@@ -1758,6 +1809,9 @@ public class modCommandRegistry {
                     "\u00A7cBot '" + botName + "' not found.\u00A7r"), false);
             return 0;
         }
+        if (!requireBotAccess(context.getSource(), bot, "compass-travel")) {
+            return 0;
+        }
 
         Optional<LodestoneCompassService.LodestoneCompassEntry> selected;
         if (compassName != null) {
@@ -1837,12 +1891,35 @@ public class modCommandRegistry {
         };
     }
 
-    /** Resends the command tree so debug-gated nodes (testgear, test_chat_message) appear or vanish in tab completion. */
-    private static void refreshCommandTrees(MinecraftServer server) {
+    /** Resends the command tree so debug-gated or guest-gated nodes appear or vanish in tab completion. */
+    public static void refreshCommandTrees(MinecraftServer server) {
         if (server == null) return;
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
             server.getPlayerManager().sendCommandTree(player);
         }
+    }
+
+    /**
+     * Authorizes {@code source} to act on {@code bot}: console/command-block, operator, integrated
+     * host, or the bot's recorded owner. Refuses real players and other players' companions.
+     */
+    static boolean requireBotAccess(ServerCommandSource source, ServerPlayerEntity bot, String action) {
+        if (source == null || bot == null) {
+            return false;
+        }
+        ServerPlayerEntity caller = source.getPlayer();
+        if (caller == null) {
+            return bot instanceof createFakePlayer;
+        }
+        if (net.wcfcarolina13.network.BotAccessGate.permits(caller, bot, action)) {
+            return true;
+        }
+        if (!(bot instanceof createFakePlayer)) {
+            source.sendError(Text.literal("That player is not a companion."));
+        } else {
+            source.sendError(Text.literal("You can only command your own companions."));
+        }
+        return false;
     }
 
     private static String normalizeSpawnModeOrNull(String rawMode) {
@@ -1854,7 +1931,7 @@ public class modCommandRegistry {
     }
 
     private static boolean hasOperatorPermissions(CommandContext<ServerCommandSource> context) {
-        return Frens.hasBotCommandPermission(context.getSource());
+        return Frens.isServerAdmin(context.getSource());
     }
 
     private static int executeRecruitStatus(CommandContext<ServerCommandSource> context) {
@@ -2164,8 +2241,9 @@ public class modCommandRegistry {
         Objects.requireNonNull(bot.getAttributeInstance(EntityAttributes.KNOCKBACK_RESISTANCE)).setBaseValue(0.0);
 
         BotEventHandler.registerBot(bot);
-        if (owner != null) {
+        if (owner != null && Frens.CONFIG != null) {
             Frens.CONFIG.ensureOwner(botName, owner.getUuid(), owner.getName().getString());
+            Frens.CONFIG.save();
         }
         // Admin/questing bots: set spawn mode and auto-respawn default.
         // Preserve any user-customized autoRespawnOnDeath from prior sessions.
@@ -2234,32 +2312,35 @@ public class modCommandRegistry {
                 return SpawnOutcome.REFUSED;
             }
 
-            // Survival recruitment gating: don't let non-ops bypass recruitment or resurrection.
-            // Non-ops may only spawn the recruited companion (and only in play mode, and only if alive).
-            if (SurvivalRecruitmentService.isEnabled(server)) {
-                ServerPlayerEntity issuer = context.getSource().getEntity() instanceof ServerPlayerEntity p ? p : null;
-                if (issuer != null && !Frens.isOperator(issuer)) {
+            // Authorize spawn for non-admin guests (LAN guest toggle + ownership + gamemode + questing gates).
+            ServerPlayerEntity issuer = context.getSource().getEntity() instanceof ServerPlayerEntity p ? p : null;
+            boolean issuerIsAdmin = issuer == null || net.wcfcarolina13.network.BotAccessGate.isServerAdmin(issuer);
+            String requestedNameRaw = StringArgumentType.getString(context, "bot_name");
+            GameMode parsedExplicit = parseGameModeOrNull(explicitGameMode);
+            if (!issuerIsAdmin) {
+                boolean guestBotsAllowed = SurvivalRecruitmentService.isLanGuestBotsAllowed(server);
+                boolean questingEnabled = SurvivalRecruitmentService.isEnabled(server);
+                boolean worldRecruited = SurvivalRecruitmentService.isWorldRecruited(server);
+                ManualConfig.BotOwnership recordedOwner = Frens.CONFIG == null ? null : Frens.CONFIG.getOwner(requestedNameRaw);
+                boolean hasSaved = net.wcfcarolina13.GameAI.services.RosterMembershipService.hasSavedRecord(
+                        server, Frens.CONFIG, requestedNameRaw);
+                var spawnDecision = net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.evaluateSpawn(
+                        false, guestBotsAllowed, parsedExplicit == GameMode.CREATIVE,
+                        questingEnabled, worldRecruited,
+                        issuer.getUuid(),
+                        recordedOwner == null ? null : recordedOwner.ownerUuid(),
+                        hasSaved);
+                if (!net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.spawnAllowed(spawnDecision)) {
+                    net.wcfcarolina13.network.BotAccessGate.warnDenied(issuer, requestedNameRaw, "spawn", spawnDecision.name());
+                    ChatUtils.sendSystemMessage(context.getSource(),
+                            net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.spawnRefusalMessage(spawnDecision));
+                    return SpawnOutcome.REFUSED;
+                }
+                if (questingEnabled) {
                     ManualConfig.SurvivalRecruitmentState st = SurvivalRecruitmentService.getState(server);
-                    if (st == null || !st.isRecruited()) {
-                        ChatUtils.sendSystemMessage(context.getSource(),
-                                "Bots are unavailable until recruited. Find a village and recruit first (or ask an admin)."
-                        );
-                        return SpawnOutcome.REFUSED;
-                    }
-
-                    String requested = StringArgumentType.getString(context, "bot_name");
-                    String recruitedAlias = st.getBotAlias();
-                    if (requested == null || recruitedAlias == null || !recruitedAlias.equalsIgnoreCase(requested.trim())) {
-                        ChatUtils.sendSystemMessage(context.getSource(), "You can only spawn the recruited companion ('" + recruitedAlias + "') in this world.");
-                        return SpawnOutcome.REFUSED;
-                    }
-
-                    if (!isAdminLikeSpawnMode(normalizedSpawnMode)) {
-                        ChatUtils.sendSystemMessage(context.getSource(), "Only admin/questing spawning is allowed for the recruited companion.");
-                        return SpawnOutcome.REFUSED;
-                    }
-
-                    if (st.isCompanionDead()) {
+                    String recruitedAlias = st != null ? st.getBotAlias() : null;
+                    if (st != null && st.isCompanionDead() && recruitedAlias != null
+                            && recruitedAlias.equalsIgnoreCase(requestedNameRaw.trim())) {
                         ChatUtils.sendSystemMessage(context.getSource(), recruitedAlias + " is dead.");
                         ChatUtils.sendSystemMessage(context.getSource(), "You must perform the Nether ritual to bring them back.");
                         return SpawnOutcome.REFUSED;
@@ -2299,10 +2380,9 @@ public class modCommandRegistry {
             }
 
             GameMode mode = GameMode.SURVIVAL;
-            GameMode parsedExplicit = parseGameModeOrNull(explicitGameMode);
             if (parsedExplicit != null) {
                 mode = parsedExplicit;
-            } else if (Frens.CONFIG != null) {
+            } else if (issuerIsAdmin && Frens.CONFIG != null) {
                 String worldKey = net.wcfcarolina13.GameAI.services.BotWorldStateService.currentWorldKey(server);
                 ManualConfig.BotControlSettings ctrl = Frens.CONFIG.getEffectiveBotControl(StringArgumentType.getString(context, "bot_name"), worldKey);
                 if (ctrl != null && "creative".equalsIgnoreCase(ctrl.getGameMode())) {
@@ -2372,14 +2452,14 @@ public class modCommandRegistry {
             }
 
             // If an admin force-spawns a bot before recruitment, treat the world as recruited.
-            if (isAdminLikeSpawnMode(normalizedSpawnMode)
+            if (issuerIsAdmin
+                    && isAdminLikeSpawnMode(normalizedSpawnMode)
                     && SurvivalRecruitmentService.isEnabled(server)
                     && !SurvivalRecruitmentService.isWorldRecruited(server)
                     && Frens.CONFIG != null) {
                 ManualConfig.SurvivalRecruitmentState updated = Frens.CONFIG.getOrCreateSurvivalRecruitmentState(SurvivalRecruitmentService.stateKey(server));
                 updated.setBotAlias(botName);
                 updated.setRecruited(true);
-                ServerPlayerEntity issuer = context.getSource().getEntity() instanceof ServerPlayerEntity p ? p : null;
                 if (issuer != null) {
                     updated.setRecruitedByUuid(issuer.getUuidAsString());
                     updated.setRecruitedByName(issuer.getName().getString());
@@ -2438,13 +2518,13 @@ public class modCommandRegistry {
                 }
 
                 // If an admin force-spawns a play bot before recruitment, treat the world as recruited to avoid UI/gating confusion.
-                if (SurvivalRecruitmentService.isEnabled(server)
+                if (issuerIsAdmin
+                        && SurvivalRecruitmentService.isEnabled(server)
                         && !SurvivalRecruitmentService.isWorldRecruited(server)
                         && Frens.CONFIG != null) {
                     ManualConfig.SurvivalRecruitmentState updated = Frens.CONFIG.getOrCreateSurvivalRecruitmentState(SurvivalRecruitmentService.stateKey(server));
                     updated.setBotAlias(botName);
                     updated.setRecruited(true);
-                    ServerPlayerEntity issuer = context.getSource().getEntity() instanceof ServerPlayerEntity p ? p : null;
                     if (issuer != null) {
                         updated.setRecruitedByUuid(issuer.getUuidAsString());
                         updated.setRecruitedByName(issuer.getName().getString());
@@ -2630,7 +2710,7 @@ public class modCommandRegistry {
     private static int executeCraftGeneric(CommandContext<ServerCommandSource> context, String item, int amount, String material, ServerPlayerEntity bot) {
         ServerCommandSource source = context.getSource();
         ServerPlayerEntity commander = source.getPlayer();
-        if (bot == null) {
+        if (bot == null || !requireBotAccess(source, bot, "craft")) {
             return 0;
         }
         UUID botUuid = bot.getUuid();
@@ -2676,7 +2756,7 @@ public class modCommandRegistry {
 
     private static int executePlaceGeneric(CommandContext<ServerCommandSource> context, String item, int count, ServerPlayerEntity bot) {
         ServerPlayerEntity commander = context.getSource().getPlayer();
-        if (bot == null || commander == null) {
+        if (bot == null || commander == null || !requireBotAccess(context.getSource(), bot, "place")) {
             return 0;
         }
         net.wcfcarolina13.GameAI.services.FirstTimeHowToTipService.notePlayerCommand(commander, bot);
@@ -2824,7 +2904,7 @@ public class modCommandRegistry {
     }
 
     private static int executeCook(CommandContext<ServerCommandSource> context, ServerPlayerEntity bot, String itemFilter, String fuelSpec) {
-        if (bot == null) {
+        if (bot == null || !requireBotAccess(context.getSource(), bot, "cook")) {
             return 0;
         }
         ServerCommandSource source = context.getSource();
@@ -2855,10 +2935,16 @@ public class modCommandRegistry {
     }
 
     private static int executeStoreDeposit(CommandContext<ServerCommandSource> context, String amountRaw, String itemRaw, ServerPlayerEntity bot) {
+        if (!requireBotAccess(context.getSource(), bot, "store-deposit")) {
+            return 0;
+        }
         return ChestStoreService.handleDeposit(context.getSource(), bot, amountRaw, itemRaw);
     }
 
     private static int executeStoreWithdraw(CommandContext<ServerCommandSource> context, String amountRaw, String itemRaw, ServerPlayerEntity bot) {
+        if (!requireBotAccess(context.getSource(), bot, "store-withdraw")) {
+            return 0;
+        }
         return ChestStoreService.handleWithdraw(context.getSource(), bot, amountRaw, itemRaw);
     }
 
@@ -3026,6 +3112,9 @@ public class modCommandRegistry {
                     "Bot" + (targetArg != null ? " '" + targetArg + "'" : "") + " not found."));
             return 0;
         }
+        if (!requireBotAccess(source, bot, "inventory")) {
+            return 0;
+        }
 
         net.minecraft.entity.player.PlayerInventory inv = bot.getInventory();
         java.util.List<String> lines = new java.util.ArrayList<>();
@@ -3111,6 +3200,9 @@ public class modCommandRegistry {
         }
         if (bot == null) {
             source.sendError(Text.literal("Bot not found."));
+            return 0;
+        }
+        if (!requireBotAccess(source, bot, "give")) {
             return 0;
         }
 
@@ -4921,6 +5013,14 @@ public class modCommandRegistry {
             ChatUtils.sendSystemMessage(source, "Can't control a real player as a companion.");
             return 0;
         }
+        if (!requireBotAccess(source, bot, "companion-come")) {
+            return 0;
+        }
+        if (!SurvivalRecruitmentService.isAdminPermissionAllowed(commander,
+                net.wcfcarolina13.network.SpellPermissionPolicy.PERMISSION_KEY)) {
+            ChatUtils.sendSystemMessage(source, net.wcfcarolina13.network.SpellPermissionPolicy.REFUSAL);
+            return 0;
+        }
 
         if (!canUseCompanionCome(server, commander, bot, st)) {
             if (recruitmentMode) {
@@ -5028,6 +5128,33 @@ public class modCommandRegistry {
 
         // Pre-lookup bot for bidirectional tool check (may be null if not yet spawned)
         ServerPlayerEntity existingBot = server.getPlayerManager().getPlayer(alias);
+        if (existingBot != null && !requireBotAccess(source, existingBot, "companion-summon")) {
+            return 0;
+        }
+        if (existingBot == null && !net.wcfcarolina13.network.BotAccessGate.isServerAdmin(commander)) {
+            ManualConfig.BotOwnership recordedOwner = Frens.CONFIG == null ? null : Frens.CONFIG.getOwner(alias);
+            boolean hasSaved = net.wcfcarolina13.GameAI.services.RosterMembershipService.hasSavedRecord(server, Frens.CONFIG, alias);
+            var summonSpawn = net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.evaluateSpawn(
+                    false,
+                    SurvivalRecruitmentService.isLanGuestBotsAllowed(server),
+                    false,
+                    recruitmentMode,
+                    st != null && st.isRecruited(),
+                    commander.getUuid(),
+                    recordedOwner == null ? null : recordedOwner.ownerUuid(),
+                    hasSaved);
+            if (!net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.spawnAllowed(summonSpawn)) {
+                net.wcfcarolina13.network.BotAccessGate.warnDenied(commander, alias, "companion-summon", summonSpawn.name());
+                ChatUtils.sendSystemMessage(source,
+                        net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.spawnRefusalMessage(summonSpawn));
+                return 0;
+            }
+        }
+        if (!SurvivalRecruitmentService.isAdminPermissionAllowed(commander,
+                net.wcfcarolina13.network.SpellPermissionPolicy.PERMISSION_KEY)) {
+            ChatUtils.sendSystemMessage(source, net.wcfcarolina13.network.SpellPermissionPolicy.REFUSAL);
+            return 0;
+        }
         if (!canUseCompanionSummon(server, commander, existingBot, st)) {
             if (recruitmentMode) {
                 ChatUtils.sendSystemMessage(source, "To summon your companion, cast the spell at an Enchanting Table (or use your Wizard's Tome / Eye of Ender)." );
@@ -5193,6 +5320,14 @@ public class modCommandRegistry {
             ChatUtils.sendSystemMessage(source, "Couldn't open inventory for " + alias + " (not spawned).");
             return 0;
         }
+        if (!requireBotAccess(source, bot, "companion-open")) {
+            return 0;
+        }
+        if (!SurvivalRecruitmentService.isAdminPermissionAllowed(commander,
+                net.wcfcarolina13.network.SpellPermissionPolicy.PERMISSION_KEY)) {
+            ChatUtils.sendSystemMessage(source, net.wcfcarolina13.network.SpellPermissionPolicy.REFUSAL);
+            return 0;
+        }
 
         // Full access required (Wizard's Tome or Enchanting Table) — bidirectional.
         boolean fullAccess = hasSpellbookToken(commander) || isNearEnchantingTable(commander, 4)
@@ -5257,6 +5392,14 @@ public class modCommandRegistry {
         ServerPlayerEntity bot = server.getPlayerManager().getPlayer(alias);
         if (bot == null || bot.isRemoved() || !bot.isAlive()) {
             ChatUtils.sendSystemMessage(source, alias + " is not present to receive Soul of Ender.");
+            return 0;
+        }
+        if (!requireBotAccess(source, bot, "companion-soulofender")) {
+            return 0;
+        }
+        if (!SurvivalRecruitmentService.isAdminPermissionAllowed(commander,
+                net.wcfcarolina13.network.SpellPermissionPolicy.PERMISSION_KEY)) {
+            ChatUtils.sendSystemMessage(source, net.wcfcarolina13.network.SpellPermissionPolicy.REFUSAL);
             return 0;
         }
 
@@ -5337,6 +5480,14 @@ public class modCommandRegistry {
         }
 
         ServerPlayerEntity bot = server.getPlayerManager().getPlayer(alias);
+        if (bot != null && !requireBotAccess(source, bot, "companion-home")) {
+            return 0;
+        }
+        if (!SurvivalRecruitmentService.isAdminPermissionAllowed(commander,
+                net.wcfcarolina13.network.SpellPermissionPolicy.PERMISSION_KEY)) {
+            ChatUtils.sendSystemMessage(source, net.wcfcarolina13.network.SpellPermissionPolicy.REFUSAL);
+            return 0;
+        }
         if (!canUseCompanionHome(server, commander, bot, st)) {
             if (recruitmentMode) {
                 ChatUtils.sendSystemMessage(source, "To send your companion home, cast the spell at an Enchanting Table (or use your Wizard's Tome / Eye of Ender)." );
@@ -5351,6 +5502,14 @@ public class modCommandRegistry {
         }
         if (!(bot instanceof createFakePlayer)) {
             ChatUtils.sendSystemMessage(source, "Can't control a real player as a companion.");
+            return 0;
+        }
+        if (!requireBotAccess(source, bot, "companion-come")) {
+            return 0;
+        }
+        if (!SurvivalRecruitmentService.isAdminPermissionAllowed(commander,
+                net.wcfcarolina13.network.SpellPermissionPolicy.PERMISSION_KEY)) {
+            ChatUtils.sendSystemMessage(source, net.wcfcarolina13.network.SpellPermissionPolicy.REFUSAL);
             return 0;
         }
 
@@ -5918,6 +6077,9 @@ public class modCommandRegistry {
     }
 
     static int executeGuard(CommandContext<ServerCommandSource> context, ServerPlayerEntity bot, double radius) {
+        if (!requireBotAccess(context.getSource(), bot, "guard")) {
+            return 0;
+        }
         rememberTarget(context.getSource(), bot);
         interruptAmbientHobbyIfAny(bot, "§cInterrupted by /bot guard.");
         String result = BotEventHandler.setGuardMode(bot, radius);
@@ -5930,6 +6092,9 @@ public class modCommandRegistry {
     }
 
     static int executePatrol(CommandContext<ServerCommandSource> context, ServerPlayerEntity bot, double radius) {
+        if (!requireBotAccess(context.getSource(), bot, "patrol")) {
+            return 0;
+        }
         rememberTarget(context.getSource(), bot);
         interruptAmbientHobbyIfAny(bot, "§cInterrupted by /bot patrol.");
         String result = BotEventHandler.setPatrolMode(bot, radius);
@@ -5942,6 +6107,9 @@ public class modCommandRegistry {
     }
 
     static int executeStay(CommandContext<ServerCommandSource> context, ServerPlayerEntity bot) {
+        if (!requireBotAccess(context.getSource(), bot, "stay")) {
+            return 0;
+        }
         rememberTarget(context.getSource(), bot);
         interruptAmbientHobbyIfAny(bot, "§cInterrupted by /bot stay.");
         if (net.wcfcarolina13.GameAI.services.FollowResumeVeto.shouldVeto(TaskService.hasActiveTask(bot.getUuid()))) {
@@ -5958,6 +6126,9 @@ public class modCommandRegistry {
     }
 
     static int executeReturnToBase(CommandContext<ServerCommandSource> context, ServerPlayerEntity bot, ServerPlayerEntity commander) {
+        if (!requireBotAccess(context.getSource(), bot, "return")) {
+            return 0;
+        }
         rememberTarget(context.getSource(), bot);
         interruptAmbientHobbyIfAny(bot, "§cInterrupted by /bot return_base.");
         String result = BotEventHandler.setReturnToBase(bot, commander);
@@ -6001,10 +6172,15 @@ public class modCommandRegistry {
             ChatUtils.sendSystemMessage(context.getSource(), "No server available.");
             return 0;
         }
+        ServerPlayerEntity caller = context.getSource().getPlayer();
+        boolean callerIsAdmin = caller == null || net.wcfcarolina13.network.BotAccessGate.isServerAdmin(caller);
         List<String> names = new ArrayList<>();
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
             if (player instanceof net.wcfcarolina13.Entity.createFakePlayer && !player.isRemoved() && player.isAlive()) {
-                names.add(player.getName().getString());
+                if (callerIsAdmin || net.wcfcarolina13.GameAI.services.BotAccessPolicy.allowed(
+                        net.wcfcarolina13.network.BotAccessGate.decide(caller, player))) {
+                    names.add(player.getName().getString());
+                }
             }
         }
         names.sort(String.CASE_INSENSITIVE_ORDER);
@@ -6104,6 +6280,9 @@ public class modCommandRegistry {
     }
 
     static int executeAssistToggle(CommandContext<ServerCommandSource> context, ServerPlayerEntity bot, boolean enable) {
+        if (!requireBotAccess(context.getSource(), bot, "fight-with-me")) {
+            return 0;
+        }
         String result = BotEventHandler.toggleAssistAllies(bot, enable);
         ChatUtils.sendSystemMessage(context.getSource(), result);
         return 1;
@@ -6163,6 +6342,9 @@ public class modCommandRegistry {
     }
 
     static int executeCombatStyle(CommandContext<ServerCommandSource> context, ServerPlayerEntity bot, BotEventHandler.CombatStyle style) {
+        if (!requireBotAccess(context.getSource(), bot, "stance")) {
+            return 0;
+        }
         String result = BotEventHandler.setCombatStyle(bot, style);
         ChatUtils.sendSystemMessage(context.getSource(), result);
         return 1;
@@ -7442,15 +7624,22 @@ public class modCommandRegistry {
         }
 
         List<BotHomeService.BaseEntry> bases = BotHomeService.listBases(source.getServer(), world);
+        ServerPlayerEntity viewer = source.getPlayer();
+        boolean isOp = viewer == null || Frens.isOperator(viewer);
+        boolean isHost = viewer == null || net.wcfcarolina13.network.BotAccessGate.isHost(viewer);
+        String viewerUuid = viewer == null ? null : viewer.getUuidAsString();
         List<String> lines = new ArrayList<>();
         for (BotHomeService.BaseEntry base : bases) {
             if (base == null || base.pos() == null) {
                 continue;
             }
+            if (!net.wcfcarolina13.network.BaseNetworkManager.isBaseVisibleToViewer(base, viewerUuid, isOp, isHost)) {
+                continue;
+            }
             lines.add(base.label() + " @ " + base.pos().toShortString());
         }
         sendPaged(source, "Saved bases:", lines);
-        return bases.size();
+        return lines.size();
     }
 
     static int executeDirectionReset(CommandContext<ServerCommandSource> context, String targetArg) throws CommandSyntaxException {
@@ -7863,6 +8052,9 @@ public class modCommandRegistry {
     }
 
     private static int executeSkill(CommandContext<ServerCommandSource> context, ServerPlayerEntity bot, String skillName, String rawArgs) {
+        if (context != null && context.getSource() != null && !requireBotAccess(context.getSource(), bot, "skill:" + skillName)) {
+            return 0;
+        }
         if (context != null && context.getSource() != null) {
             net.wcfcarolina13.GameAI.services.FirstTimeHowToTipService.notePlayerCommand(
                     context.getSource().getPlayer(), bot);
@@ -8028,6 +8220,28 @@ public class modCommandRegistry {
         }
 
         ServerCommandSource source = context.getSource();
+        if ("fortify_village".equalsIgnoreCase(skillName) || "fortify".equalsIgnoreCase(skillName)) {
+            ServerPlayerEntity caller = source.getPlayer();
+            if (caller != null && !net.wcfcarolina13.network.BotAccessGate.isServerAdmin(caller)) {
+                var check = net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.resolveFortifyChatCheck(options);
+                if (check.adminOnlyList()) {
+                    net.wcfcarolina13.network.BotAccessGate.warnDenied(caller, bot.getName().getString(), "fortify-list", "NOT_SERVER_ADMIN");
+                    ChatUtils.sendSystemMessage(source, "Only operators or the host can list all walls.");
+                    return 0;
+                }
+                if (check.wallUse() != null) {
+                    var wall = net.wcfcarolina13.network.BaseNetworkManager.checkWallForBot(
+                            caller, bot, check.label(), check.wallUse());
+                    if (!wall.allowed()) {
+                        net.wcfcarolina13.network.BotAccessGate.warnDenied(caller, bot.getName().getString(), "fortify",
+                                check.wallUse() == net.wcfcarolina13.network.FortifyWallEditPolicy.Use.VIEW
+                                        ? "WALL_NOT_VISIBLE" : "WALL_NOT_EDITABLE");
+                        ChatUtils.sendSystemMessage(source, wall.refusalMessage());
+                        return 0;
+                    }
+                }
+            }
+        }
         UUID botUuid = bot.getUuid();
 
         if (TaskService.interruptAmbientTask(botUuid, "§cInterrupted by a command.")) {
@@ -8268,16 +8482,38 @@ public class modCommandRegistry {
     private record SkillCommandInvocation(String target, String arguments, boolean each) {}
 
     static ServerPlayerEntity getActiveBotOrThrow(CommandContext<ServerCommandSource> context) throws CommandSyntaxException {
+        ServerCommandSource source = context.getSource();
         try {
-            List<ServerPlayerEntity> remembered = BotTargetingService.resolve(context.getSource(), null);
+            List<ServerPlayerEntity> remembered = BotTargetingService.resolve(source, null);
             if (!remembered.isEmpty()) {
                 return remembered.get(0);
             }
         } catch (CommandSyntaxException ignored) {
         }
+        ServerPlayerEntity caller = source.getPlayer();
+        if (caller != null && !net.wcfcarolina13.network.BotAccessGate.isServerAdmin(caller)) {
+            List<ServerPlayerEntity> owned = new ArrayList<>();
+            MinecraftServer server = source.getServer();
+            if (server != null) {
+                for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+                    if (p instanceof createFakePlayer && !p.isRemoved()
+                            && net.wcfcarolina13.GameAI.services.BotAccessPolicy.allowed(
+                                    net.wcfcarolina13.network.BotAccessGate.decide(caller, p))) {
+                        owned.add(p);
+                    }
+                }
+            }
+            if (owned.size() == 1) {
+                return owned.get(0);
+            }
+            if (owned.size() > 1) {
+                throw new SimpleCommandExceptionType(Text.literal("You have more than one companion. Specify which one by name.")).create();
+            }
+            throw new SimpleCommandExceptionType(Text.literal("You have no active companion. Spawn one with /bot spawn <name> admin or the Companions menu.")).create();
+        }
         ServerPlayerEntity active = BotEventHandler.bot;
         if (active != null) {
-            ServerPlayerEntity refreshed = context.getSource()
+            ServerPlayerEntity refreshed = source
                     .getServer()
                     .getPlayerManager()
                     .getPlayer(active.getUuid());

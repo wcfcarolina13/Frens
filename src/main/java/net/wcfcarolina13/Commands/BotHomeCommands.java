@@ -300,9 +300,10 @@ final class BotHomeCommands {
                                         StringArgumentType.getString(context, "label")))))
                 .then(CommandManager.literal("list")
                         .executes(modCommandRegistry::executeBaseList))
-                // Admin only (gate inside applyBaseOwner). Literals win over the player argument,
+                // Admin only (gate on literal + inside applyBaseOwner). Literals win over the player argument,
                 // so "server" and "none" are never read as player names.
                 .then(CommandManager.literal("owner")
+                        .requires(net.wcfcarolina13.Frens::isServerAdmin)
                         .then(CommandManager.argument("label", StringArgumentType.string())
                                 .then(CommandManager.literal("server")
                                         .executes(context -> executeBaseOwner(context, BaseOwnerArg.Kind.SERVER, null)))

@@ -14,6 +14,7 @@ final class BotEquipCommands {
 
     static ArgumentBuilder<ServerCommandSource, ?> build() {
         return CommandManager.literal("equip")
+                .requires(net.wcfcarolina13.Frens::isServerAdmin)
                 .executes(context -> modCommandRegistry.executeEquip(context, modCommandRegistry.getActiveBotOrThrow(context)))
                 .then(CommandManager.argument("bot", EntityArgumentType.player())
                         .executes(context -> {

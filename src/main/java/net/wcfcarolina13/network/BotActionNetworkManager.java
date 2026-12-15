@@ -163,14 +163,26 @@ public final class BotActionNetworkManager {
     }
 
     private static void handleSpawn(MinecraftServer server, ServerPlayerEntity player, String name, List<String> args) {
-        if (!BotAccessGate.isServerAdmin(player)) {
-            BotAccessGate.warnDenied(player, name, "SPAWN", "NOT_SERVER_ADMIN");
-            tell(player, "Only an operator or the host can create bots.");
-            return;
-        }
         if (!BotActionPolicy.isValidNewBotName(name)) {
             BotAccessGate.warnDenied(player, name, "SPAWN", "BAD_NAME");
             tell(player, "That bot name is not valid.");
+            return;
+        }
+        boolean isAdmin = BotAccessGate.isServerAdmin(player);
+        boolean guestBotsAllowed = net.wcfcarolina13.GameAI.services.SurvivalRecruitmentService.isLanGuestBotsAllowed(server);
+        boolean questingEnabled = net.wcfcarolina13.GameAI.services.SurvivalRecruitmentService.isEnabled(server);
+        boolean worldRecruited = net.wcfcarolina13.GameAI.services.SurvivalRecruitmentService.isWorldRecruited(server);
+        var config = net.wcfcarolina13.Frens.CONFIG;
+        var recordedOwner = config == null ? null : config.getOwner(name);
+        boolean hasSaved = net.wcfcarolina13.GameAI.services.RosterMembershipService.hasSavedRecord(server, config, name);
+        var decision = net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.evaluateSpawn(
+                isAdmin, guestBotsAllowed, false, questingEnabled, worldRecruited,
+                player.getUuid(),
+                recordedOwner == null ? null : recordedOwner.ownerUuid(),
+                hasSaved);
+        if (!net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.spawnAllowed(decision)) {
+            BotAccessGate.warnDenied(player, name, "SPAWN", decision.name());
+            tell(player, net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.spawnRefusalMessage(decision));
             return;
         }
         Optional<String> command = BotActionPolicy.build(BotActionPolicy.Action.SPAWN, args, name, knownBotNamesLower(server));

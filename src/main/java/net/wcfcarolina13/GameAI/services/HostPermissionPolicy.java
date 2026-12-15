@@ -15,14 +15,24 @@ public final class HostPermissionPolicy {
     }
 
     /**
-     * The {@code /bot} root gate. Console and command blocks (no player) always pass, then an
-     * operator, then the integrated-server host. Everyone else is refused.
+     * The {@code /bot} root gate (without guest toggle). Console and command blocks (no player)
+     * always pass, then an operator, then the integrated-server host. Everyone else is refused.
      */
     public static boolean allowsBotCommands(boolean isConsoleOrNoPlayer, boolean isOperator, boolean isIntegratedHost) {
+        return allowsBotCommands(isConsoleOrNoPlayer, isOperator, isIntegratedHost, false);
+    }
+
+    /**
+     * The {@code /bot} root gate. Console, operators, and the integrated-server host always pass.
+     * Non-op guests pass ONLY when the per-world {@code lanGuestBotsAllowed} toggle is enabled;
+     * admin/debug subcommands stay gated separately on {@link #isServerAdmin}.
+     */
+    public static boolean allowsBotCommands(boolean isConsoleOrNoPlayer, boolean isOperator,
+                                            boolean isIntegratedHost, boolean lanGuestBotsAllowed) {
         if (isConsoleOrNoPlayer) {
             return true;
         }
-        return isServerAdmin(isOperator, isIntegratedHost);
+        return isServerAdmin(isOperator, isIntegratedHost) || lanGuestBotsAllowed;
     }
 
     /** Host identity comes from the integrated server profile, never the display name. */

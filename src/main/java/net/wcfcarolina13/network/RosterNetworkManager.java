@@ -46,6 +46,12 @@ public final class RosterNetworkManager {
         });
     }
 
+    /** Drops cached roster responses (e.g., when guest bot access toggles). */
+    public static void invalidateCache() {
+        LAST_REQUEST_MS.clear();
+        LAST_LIST.clear();
+    }
+
     private static void answer(MinecraftServer server, ServerPlayerEntity player) {
         if (server == null || player == null || player.isRemoved()) {
             return;
@@ -61,8 +67,13 @@ public final class RosterNetworkManager {
         LAST_REQUEST_MS.put(player.getUuid(), now);
 
         boolean admin = BotAccessGate.isServerAdmin(player);
+        boolean guestBotsAllowed = !admin
+                && net.wcfcarolina13.GameAI.services.SurvivalRecruitmentService.isLanGuestBotsAllowed(server);
+        boolean canManage = net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy
+                .canManageRoster(admin, guestBotsAllowed);
         ManualConfig config = Frens.CONFIG;
         List<String> saved = RosterMembershipService.savedAliases(config);
+        // Visibility stays strictly keyed on admin: guests only ever see their own companions.
         List<String> visible = RosterVisibilityPolicy.visible(saved, alias -> {
             ManualConfig.BotOwnership owner = config == null ? null : config.getOwner(alias);
             return owner == null ? null : owner.ownerUuid();
@@ -77,7 +88,7 @@ public final class RosterNetworkManager {
             Frens.LOGGER.info("[roster] {} companions in this world, sending the first {}",
                     scope.thisWorld().size(), thisWorld.size());
         }
-        RosterListPayload list = new RosterListPayload(thisWorld, otherWorlds, admin);
+        RosterListPayload list = new RosterListPayload(thisWorld, otherWorlds, canManage);
         LAST_LIST.put(player.getUuid(), list);
         ServerPlayNetworking.send(player, list);
     }

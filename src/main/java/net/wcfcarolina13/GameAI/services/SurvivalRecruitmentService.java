@@ -193,9 +193,9 @@ public final class SurvivalRecruitmentService {
         if (player == null || player.isRemoved()) {
             return false;
         }
-        boolean permission = Frens.hasBotCommandPermission(player.getCommandSource());
+        boolean admin = net.wcfcarolina13.network.BotAccessGate.isServerAdmin(player);
         boolean host = net.wcfcarolina13.network.BotAccessGate.isHost(player);
-        if (WorldModeAccessPolicy.canChoose(permission, host, false)) {
+        if (WorldModeAccessPolicy.canChoose(admin, host, false)) {
             return true;
         }
         MinecraftServer server = player.getCommandSource().getServer();
@@ -204,7 +204,7 @@ public final class SurvivalRecruitmentService {
         }
         ManualConfig.SurvivalRecruitmentState st = getState(server);
         boolean delegated = st != null && st.canDelegateChooseWorldMode(player.getUuidAsString());
-        return WorldModeAccessPolicy.canChoose(permission, host, delegated);
+        return WorldModeAccessPolicy.canChoose(admin, host, delegated);
     }
 
     public static void sendRecruitmentState(ServerPlayerEntity player) {
@@ -307,6 +307,34 @@ public final class SurvivalRecruitmentService {
         }
         st.setAutonomousRescuesEnabled(enabled);
         Frens.CONFIG.save();
+    }
+
+    /**
+     * Per-world opt-in (off by default): allows non-op / LAN guests to spawn and command ONLY
+     * their own companions, never host/other companions or admin controls.
+     */
+    public static boolean isLanGuestBotsAllowed(MinecraftServer server) {
+        if (server == null || Frens.CONFIG == null) {
+            return LanGuestAccessPolicy.DEFAULT_ENABLED;
+        }
+        ManualConfig.SurvivalRecruitmentState st = getState(server);
+        return st != null && st.isAllowLanGuestBots();
+    }
+
+    /** Sets {@link #isLanGuestBotsAllowed}, persists, invalidates roster cache, and refreshes command trees. */
+    public static boolean setLanGuestBotsAllowed(MinecraftServer server, boolean allowed) {
+        if (server == null || Frens.CONFIG == null) {
+            return false;
+        }
+        ManualConfig.SurvivalRecruitmentState st = getState(server);
+        if (st == null) {
+            return false;
+        }
+        st.setAllowLanGuestBots(allowed);
+        Frens.CONFIG.save();
+        net.wcfcarolina13.network.RosterNetworkManager.invalidateCache();
+        net.wcfcarolina13.Commands.modCommandRegistry.refreshCommandTrees(server);
+        return st.isAllowLanGuestBots();
     }
 
     public static boolean defaultAdminPermissionAllowed(String permissionKey) {

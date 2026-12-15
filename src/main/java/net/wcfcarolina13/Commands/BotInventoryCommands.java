@@ -27,12 +27,14 @@ final class BotInventoryCommands {
                         )
                 )
                 .then(CommandManager.literal("save")
+                        .requires(net.wcfcarolina13.Frens::isServerAdmin)
                         .executes(context -> modCommandRegistry.executeInventorySaveTargets(context, null))
                         .then(CommandManager.argument("targets", StringArgumentType.string())
                                 .executes(context -> modCommandRegistry.executeInventorySaveTargets(context,
                                         StringArgumentType.getString(context, "targets"))))
                 )
                 .then(CommandManager.literal("load")
+                        .requires(net.wcfcarolina13.Frens::isServerAdmin)
                         .executes(context -> modCommandRegistry.executeInventoryLoadTargets(context, null))
                         .then(CommandManager.argument("targets", StringArgumentType.string())
                                 .executes(context -> modCommandRegistry.executeInventoryLoadTargets(context,

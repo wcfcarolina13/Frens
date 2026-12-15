@@ -14,6 +14,7 @@ final class BotLearningCommands {
 
     static ArgumentBuilder<ServerCommandSource, ?> buildLearn() {
         return CommandManager.literal("learn")
+                .requires(net.wcfcarolina13.Frens::isServerAdmin)
                 .then(CommandManager.literal("status")
                         .executes(context -> LearningModeService.executeStatus(context.getSource())))
                 .then(CommandManager.literal("arm")

@@ -29,6 +29,10 @@ public final class BotTargetingService {
             new SimpleCommandExceptionType(Text.literal("Could not find a matching bot."));
     private static final SimpleCommandExceptionType NO_BOTS_AVAILABLE =
             new SimpleCommandExceptionType(Text.literal("No active bots to target."));
+    private static final SimpleCommandExceptionType NO_OWNED_BOTS =
+            new SimpleCommandExceptionType(Text.literal("You have no active companions to target."));
+    private static final SimpleCommandExceptionType NOT_BOT_OWNER =
+            new SimpleCommandExceptionType(Text.literal("You can only command your own companions."));
 
     private static final Object CONSOLE_KEY = new Object();
     private static final Map<Object, String> LAST_TARGET = new ConcurrentHashMap<>();
@@ -52,6 +56,9 @@ public final class BotTargetingService {
             throw NO_BOTS_AVAILABLE.create();
         }
 
+        ServerPlayerEntity caller = source.getPlayer();
+        boolean callerIsAdmin = caller == null || net.wcfcarolina13.network.BotAccessGate.isServerAdmin(caller);
+
         Object key = keyForSource(source);
         String normalizedInput = normalize(targetInput);
 
@@ -64,7 +71,20 @@ public final class BotTargetingService {
         }
 
         if ("all".equals(normalizedInput)) {
-            return new ArrayList<>(activeBots);
+            if (callerIsAdmin) {
+                return new ArrayList<>(activeBots);
+            }
+            List<ServerPlayerEntity> owned = new ArrayList<>();
+            for (ServerPlayerEntity bot : activeBots) {
+                if (net.wcfcarolina13.GameAI.services.BotAccessPolicy.allowed(
+                        net.wcfcarolina13.network.BotAccessGate.decide(caller, bot))) {
+                    owned.add(bot);
+                }
+            }
+            if (owned.isEmpty()) {
+                throw NO_OWNED_BOTS.create();
+            }
+            return owned;
         }
 
         final String targetAlias = normalizedInput;
@@ -76,8 +96,16 @@ public final class BotTargetingService {
             throw BOT_NOT_FOUND.create();
         }
 
+        ServerPlayerEntity matched = match.get();
+        if (!callerIsAdmin && !net.wcfcarolina13.network.BotAccessGate.permits(caller, matched, "bot-command")) {
+            if (targetInput == null) {
+                LAST_TARGET.remove(key);
+            }
+            throw NOT_BOT_OWNER.create();
+        }
+
         LAST_TARGET.put(key, normalizedInput);
-        return Collections.singletonList(match.get());
+        return Collections.singletonList(matched);
     }
 
     private static List<ServerPlayerEntity> collectActiveBots(MinecraftServer server) {

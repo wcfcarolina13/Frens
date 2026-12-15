@@ -120,6 +120,7 @@ final class BotSkillCommands {
                                 .executes(context -> modCommandRegistry.executeSkillTargets(context, "build",
                                         "preview " + StringArgumentType.getString(context, "schematic")))))
                 .then(CommandManager.literal("export")
+                        .requires(net.wcfcarolina13.Frens::isServerAdmin)
                         .executes(context -> exportAllSchematics(context.getSource()))
                         .then(CommandManager.argument("schematic", StringArgumentType.string())
                                 .executes(context -> exportSchematic(context.getSource(), 

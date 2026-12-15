@@ -80,10 +80,12 @@ final class BotSoulCommands {
                                 .executes(context -> executeStatus(context,
                                         EntityArgumentType.getPlayer(context, "bot")))))
                 .then(CommandManager.literal("system")
+                        .requires(Frens::isServerAdmin)
                         .then(CommandManager.argument("mode", StringArgumentType.word())
                                 .executes(context -> executeSystem(context,
                                         StringArgumentType.getString(context, "mode")))))
                 .then(CommandManager.literal("model")
+                        .requires(Frens::isServerAdmin)
                         // greedyString: Ollama model names contain ':' (tags) and '/'
                         // (hf.co/... repos), which word()/unquoted string() reject at parse
                         // time. Model is the final argument, so greedy is safe; validatedModel
@@ -109,6 +111,7 @@ final class BotSoulCommands {
                                 .executes(context -> executeMemory(context,
                                         EntityArgumentType.getPlayer(context, "bot")))))
                 .then(CommandManager.literal("digest")
+                        .requires(Frens::isServerAdmin)
                         .then(CommandManager.literal("on").executes(ctx -> executeDigestToggle(ctx, true)))
                         .then(CommandManager.literal("off").executes(ctx -> executeDigestToggle(ctx, false)))
                         .then(CommandManager.literal("status").executes(BotSoulCommands::executeDigestStatus)))
@@ -117,18 +120,22 @@ final class BotSoulCommands {
                                 .executes(context -> executeBeliefs(context,
                                         EntityArgumentType.getPlayer(context, "bot")))))
                 .then(CommandManager.literal("relations")
+                        .requires(Frens::isServerAdmin)
                         .then(CommandManager.literal("on").executes(ctx -> executeRelationsToggle(ctx, true)))
                         .then(CommandManager.literal("off").executes(ctx -> executeRelationsToggle(ctx, false)))
                         .then(CommandManager.literal("status").executes(BotSoulCommands::executeRelationsStatus)))
                 .then(CommandManager.literal("structured")
+                        .requires(Frens::isServerAdmin)
                         .then(CommandManager.literal("on").executes(ctx -> executeStructuredToggle(ctx, true)))
                         .then(CommandManager.literal("off").executes(ctx -> executeStructuredToggle(ctx, false)))
                         .then(CommandManager.literal("status").executes(BotSoulCommands::executeStructuredStatus)))
                 .then(CommandManager.literal("novelty")
+                        .requires(Frens::isServerAdmin)
                         .then(CommandManager.literal("on").executes(ctx -> executeNoveltyToggle(ctx, true)))
                         .then(CommandManager.literal("off").executes(ctx -> executeNoveltyToggle(ctx, false)))
                         .then(CommandManager.literal("status").executes(BotSoulCommands::executeNoveltyStatus)))
                 .then(CommandManager.literal("voice")
+                        .requires(Frens::isServerAdmin)
                         .then(CommandManager.literal("on").executes(BotSoulCommands::executeVoiceOn))
                         .then(CommandManager.literal("off").executes(BotSoulCommands::executeVoiceOff))
                         .then(CommandManager.literal("status").executes(BotSoulCommands::executeVoiceStatus))
@@ -149,11 +156,13 @@ final class BotSoulCommands {
                                                 .executes(ctx -> executeVoiceAssign(ctx,
                                                         StringArgumentType.getString(ctx, "voice")))))))
                 .then(CommandManager.literal("banter")
+                        .requires(Frens::isServerAdmin)
                         .then(CommandManager.literal("on").executes(ctx -> executeBanterToggle(ctx, true)))
                         .then(CommandManager.literal("off").executes(ctx -> executeBanterToggle(ctx, false)))
                         .then(CommandManager.literal("now").executes(ctx -> executePrime(ctx, true)))
                         .then(CommandManager.literal("status").executes(BotSoulCommands::executeBanterStatus)))
                 .then(CommandManager.literal("local")
+                        .requires(Frens::isServerAdmin)
                         .then(CommandManager.literal("on").executes(ctx -> executeLocalToggle(ctx, true)))
                         .then(CommandManager.literal("off").executes(ctx -> executeLocalToggle(ctx, false)))
                         .then(CommandManager.literal("now").executes(ctx -> executePrime(ctx, false)))

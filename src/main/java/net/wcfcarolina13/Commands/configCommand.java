@@ -11,7 +11,7 @@ public class configCommand {
     public static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             dispatcher.register(CommandManager.literal("configMan")
-                    .requires(Frens::hasBotCommandPermission)
+                    .requires(Frens::isServerAdmin)
                     .executes(context -> {
                         // Ask the player's client to open Bot Controls with a fresh config snapshot
                         // (same packet on a dedicated or an integrated server).

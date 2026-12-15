@@ -517,6 +517,7 @@ public final class RecruitmentAdminNetworkManager {
         out.add("Companion quest: stage=" + st.getCompanionQuestStage() + " permanent=" + st.isPermanentCompanion());
         out.add("Skin policy: allowCustomSkins=" + st.isAllowCustomSkins());
         out.add("Autonomous rescues: " + st.isAutonomousRescuesEnabled());
+        out.add("Guest bots allowed: " + st.isAllowLanGuestBots());
         if (st.isCompanionAnchorSet()) {
             BlockPos anchor = BlockPos.fromLong(st.getCompanionAnchorPos());
             String dim = st.getCompanionAnchorDimension();

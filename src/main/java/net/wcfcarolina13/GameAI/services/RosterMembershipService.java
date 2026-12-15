@@ -99,4 +99,34 @@ public final class RosterMembershipService {
         }
         return new Membership(here, any);
     }
+
+    /**
+     * Whether {@code alias} already has any saved companion record (profile, owner, alias list,
+     * quest memory, world spawn point, or world state), ignoring case. Used by spawn authorization
+     * so a non-admin guest cannot claim an existing unowned/legacy companion by name.
+     */
+    public static boolean hasSavedRecord(MinecraftServer server, ManualConfig config, String alias) {
+        if (alias == null || alias.isBlank()) {
+            return false;
+        }
+        String needle = RosterPresencePolicy.normalize(alias);
+        for (String saved : savedAliases(config)) {
+            if (RosterPresencePolicy.normalize(saved).equals(needle)) {
+                return true;
+            }
+        }
+        if (config != null) {
+            for (String key : config.getBotSpawnPointsByWorld().keySet()) {
+                if (key != null && RosterPresencePolicy.normalize(key).equals(needle)) {
+                    return true;
+                }
+            }
+        }
+        for (String key : BotWorldStateService.worldKeysByAlias().keySet()) {
+            if (key != null && RosterPresencePolicy.normalize(key).equals(needle)) {
+                return true;
+            }
+        }
+        return false;
+    }
 }

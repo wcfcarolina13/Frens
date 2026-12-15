@@ -537,6 +537,30 @@ public final class BaseNetworkManager {
                             BotHomeService.isSpawnBaseWoodcutAllowed(srv)));
                 }));
 
+        ServerPlayNetworking.registerGlobalReceiver(net.wcfcarolina13.network.AdminLanGuestBotsPayload.ID, (payload, context) ->
+                context.server().execute(() -> {
+                    ServerPlayerEntity player = context.player();
+                    if (player == null) return;
+                    MinecraftServer srv = player.getCommandSource().getServer();
+                    if (srv == null) return;
+                    int requested = payload.value();
+                    if (requested < -1 || requested > 1) return; // only -1 query, 0 off, 1 on
+                    if (requested >= 0) {
+                        if (!BotAccessGate.isServerAdmin(player)) {
+                            ChatUtils.sendSystemMessage(player.getCommandSource(),
+                                    "Only operators or the host can change guest bot access.");
+                        } else {
+                            boolean applied = net.wcfcarolina13.GameAI.services.SurvivalRecruitmentService
+                                    .setLanGuestBotsAllowed(srv, requested == 1);
+                            ChatUtils.sendSystemMessage(player.getCommandSource(), applied
+                                    ? "Guest bot access is now ON (guests may spawn and command only their own frens)."
+                                    : "Guest bot access is now OFF (only operators or the host may spawn bots or use /bot).");
+                        }
+                    }
+                    ServerPlayNetworking.send(player, new net.wcfcarolina13.network.AdminLanGuestBotsStatePayload(
+                            net.wcfcarolina13.GameAI.services.SurvivalRecruitmentService.isLanGuestBotsAllowed(srv)));
+                }));
+
         ServerPlayNetworking.registerGlobalReceiver(BaseSetOwnerPayload.ID, (payload, context) ->
                 context.server().execute(() -> {
                     ServerPlayerEntity player = context.player();
@@ -933,7 +957,7 @@ public final class BaseNetworkManager {
      * (Spawn and admin-claimed public landmarks). Hidden: another player's base, legacy/null-owner
      * bases (admin can reassign to SERVER to expose as a public landmark).
      */
-    static boolean isBaseVisibleToViewer(BotHomeService.BaseEntry base, String viewerUuid,
+    public static boolean isBaseVisibleToViewer(BotHomeService.BaseEntry base, String viewerUuid,
                                          boolean isOp, boolean isHost) {
         if (base == null) return false;
         String ownerUuid = base.ownerUuid();
@@ -949,9 +973,9 @@ public final class BaseNetworkManager {
      * Outcome of {@link #checkWallForBot}: allowed, the resolved wall's stored name (null when
      * none), and why it refused ({@link FortifyWallEditPolicy.Refusal#NONE} when allowed).
      */
-    record WallCheck(boolean allowed, String wallName, FortifyWallEditPolicy.Refusal refusal) {
+    public record WallCheck(boolean allowed, String wallName, FortifyWallEditPolicy.Refusal refusal) {
         /** Player-facing text for a refused check: a legacy ownerless wall asks for a claim first. */
-        String refusalMessage() {
+        public String refusalMessage() {
             return FortifyWallEditPolicy.refusalMessage(refusal);
         }
     }
@@ -964,7 +988,7 @@ public final class BaseNetworkManager {
      * in the bot's world the way the skill does and decides with {@link FortifyWallEditPolicy};
      * VIEW uses the Base screen's {@link #isWallVisibleToViewer} rule. Server thread.
      */
-    static WallCheck checkWallForBot(ServerPlayerEntity player, ServerPlayerEntity bot, String label,
+    public static WallCheck checkWallForBot(ServerPlayerEntity player, ServerPlayerEntity bot, String label,
                                      FortifyWallEditPolicy.Use use) {
         if (player == null || bot == null || use == null) {
             return new WallCheck(false, null, FortifyWallEditPolicy.Refusal.NOT_PERMITTED);
