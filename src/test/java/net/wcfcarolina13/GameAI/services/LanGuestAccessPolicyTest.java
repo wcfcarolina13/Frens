@@ -203,38 +203,58 @@ class LanGuestAccessPolicyTest {
 
     @Test
     void fortifyChatCheckMirrorsWallOwnershipRules() {
-        // Admin-only list
-        var listCheck = LanGuestAccessPolicy.resolveFortifyChatCheck(List.of("list"));
-        assertTrue(listCheck.adminOnlyList());
+        // Admin-only list, name, and report_cavities
+        var listCheck = LanGuestAccessPolicy.resolveFortifyChatCheck("fortify_village", List.of("list"));
+        assertTrue(listCheck.adminOnly());
         assertNull(listCheck.wallUse());
 
-        // Hull edit (expand)
-        var expandCheck = LanGuestAccessPolicy.resolveFortifyChatCheck(List.of("expand", "Host", "Village"));
-        assertFalse(expandCheck.adminOnlyList());
+        assertTrue(LanGuestAccessPolicy.resolveFortifyChatCheck("fortify_village", List.of("name", "HostWall", "Stolen")).adminOnly());
+        assertTrue(LanGuestAccessPolicy.resolveFortifyChatCheck("fortify_village", List.of("report_cavities")).adminOnly());
+        assertTrue(LanGuestAccessPolicy.resolveFortifyChatCheck("fortify_village", List.of("report", "cavities")).adminOnly());
+
+        // Hull edit (expand and merge alias)
+        var expandCheck = LanGuestAccessPolicy.resolveFortifyChatCheck("fortify_village", List.of("expand", "Host", "Village"));
+        assertFalse(expandCheck.adminOnly());
         assertEquals(FortifyWallEditPolicy.Use.EDIT, expandCheck.wallUse());
         assertEquals("Host Village", expandCheck.label());
 
+        var mergeCheck = LanGuestAccessPolicy.resolveFortifyChatCheck("fortify", List.of("merge", "HostWall"));
+        assertFalse(mergeCheck.adminOnly());
+        assertEquals(FortifyWallEditPolicy.Use.EDIT, mergeCheck.wallUse());
+        assertEquals("HostWall", mergeCheck.label());
+
         // Work (patch auto strips trailing auto)
-        var patchAuto = LanGuestAccessPolicy.resolveFortifyChatCheck(List.of("patch", "HostWall", "auto"));
+        var patchAuto = LanGuestAccessPolicy.resolveFortifyChatCheck("fortify_village", List.of("patch", "HostWall", "auto"));
         assertEquals(FortifyWallEditPolicy.Use.WORK, patchAuto.wallUse());
         assertEquals("HostWall", patchAuto.label());
 
+        // Direct fortify_moat skill checks wall ownership (named and nearest-wall)
+        var moatNamed = LanGuestAccessPolicy.resolveFortifyChatCheck("fortify_moat", List.of("HostWall"));
+        assertFalse(moatNamed.adminOnly());
+        assertEquals(FortifyWallEditPolicy.Use.WORK, moatNamed.wallUse());
+        assertEquals("HostWall", moatNamed.label());
+        var moatNearest = LanGuestAccessPolicy.resolveFortifyChatCheck("fortify_moat", List.of());
+        assertEquals(FortifyWallEditPolicy.Use.WORK, moatNearest.wallUse());
+        assertEquals("", moatNearest.label());
+
         // Blank label (nearest wall) for resume / status / drift / moat
         assertEquals(FortifyWallEditPolicy.Use.WORK,
-                LanGuestAccessPolicy.resolveFortifyChatCheck(List.of("resume")).wallUse());
-        assertEquals("", LanGuestAccessPolicy.resolveFortifyChatCheck(List.of("resume")).label());
+                LanGuestAccessPolicy.resolveFortifyChatCheck("fortify_village", List.of("resume")).wallUse());
+        assertEquals("", LanGuestAccessPolicy.resolveFortifyChatCheck("fortify_village", List.of("resume")).label());
         assertEquals(FortifyWallEditPolicy.Use.VIEW,
-                LanGuestAccessPolicy.resolveFortifyChatCheck(List.of("status", "HostWall")).wallUse());
+                LanGuestAccessPolicy.resolveFortifyChatCheck("fortify_village", List.of("status", "HostWall")).wallUse());
         assertEquals(FortifyWallEditPolicy.Use.VIEW,
-                LanGuestAccessPolicy.resolveFortifyChatCheck(List.of("drift")).wallUse());
+                LanGuestAccessPolicy.resolveFortifyChatCheck("fortify_village", List.of("drift")).wallUse());
 
-        // Start / dry_run / empty touch no saved wall
+        // Start / dry_run / empty / unrelated skill touch no saved wall
         assertEquals(LanGuestAccessPolicy.FortifyChatCheck.NONE,
-                LanGuestAccessPolicy.resolveFortifyChatCheck(List.of()));
+                LanGuestAccessPolicy.resolveFortifyChatCheck("fortify_village", List.of()));
         assertEquals(LanGuestAccessPolicy.FortifyChatCheck.NONE,
-                LanGuestAccessPolicy.resolveFortifyChatCheck(List.of("start")));
+                LanGuestAccessPolicy.resolveFortifyChatCheck("fortify_village", List.of("start")));
         assertEquals(LanGuestAccessPolicy.FortifyChatCheck.NONE,
-                LanGuestAccessPolicy.resolveFortifyChatCheck(List.of("dry_run")));
+                LanGuestAccessPolicy.resolveFortifyChatCheck("fortify_village", List.of("dry_run")));
+        assertEquals(LanGuestAccessPolicy.FortifyChatCheck.NONE,
+                LanGuestAccessPolicy.resolveFortifyChatCheck("woodcut", List.of("expand", "HostWall")));
     }
 
     @Test

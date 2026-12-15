@@ -5143,10 +5143,13 @@ public class modCommandRegistry {
                     commander.getUuid(),
                     recordedOwner == null ? null : recordedOwner.ownerUuid(),
                     hasSaved);
-            if (!net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.spawnAllowed(summonSpawn)) {
+            // Guests may only summon an existing companion they already own, never create a brand-new bot here.
+            if (summonSpawn != net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.SpawnDecision.ALLOW_GUEST_OWN_RESTORE) {
                 net.wcfcarolina13.network.BotAccessGate.warnDenied(commander, alias, "companion-summon", summonSpawn.name());
                 ChatUtils.sendSystemMessage(source,
-                        net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.spawnRefusalMessage(summonSpawn));
+                        summonSpawn == net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.SpawnDecision.ALLOW_GUEST_NEW
+                                ? "You can only summon a companion you already own. Use /bot spawn to create a new one."
+                                : net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.spawnRefusalMessage(summonSpawn));
                 return 0;
             }
         }
@@ -5847,7 +5850,8 @@ public class modCommandRegistry {
         Vec3d pos = new Vec3d(goal.getX() + 0.5D, goal.getY(), goal.getZ() + 0.5D);
 
         GameMode mode = GameMode.SURVIVAL;
-        if (Frens.CONFIG != null) {
+        boolean commanderIsAdmin = commander == null || net.wcfcarolina13.network.BotAccessGate.isServerAdmin(commander);
+        if (commanderIsAdmin && Frens.CONFIG != null) {
             String worldKey = net.wcfcarolina13.GameAI.services.BotWorldStateService.currentWorldKey(server);
             ManualConfig.BotControlSettings ctrl = Frens.CONFIG.getEffectiveBotControl(alias, worldKey);
             if (ctrl != null && "creative".equalsIgnoreCase(ctrl.getGameMode())) {
@@ -8220,13 +8224,15 @@ public class modCommandRegistry {
         }
 
         ServerCommandSource source = context.getSource();
-        if ("fortify_village".equalsIgnoreCase(skillName) || "fortify".equalsIgnoreCase(skillName)) {
+        if ("fortify_village".equalsIgnoreCase(skillName)
+                || "fortify".equalsIgnoreCase(skillName)
+                || "fortify_moat".equalsIgnoreCase(skillName)) {
             ServerPlayerEntity caller = source.getPlayer();
             if (caller != null && !net.wcfcarolina13.network.BotAccessGate.isServerAdmin(caller)) {
-                var check = net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.resolveFortifyChatCheck(options);
-                if (check.adminOnlyList()) {
-                    net.wcfcarolina13.network.BotAccessGate.warnDenied(caller, bot.getName().getString(), "fortify-list", "NOT_SERVER_ADMIN");
-                    ChatUtils.sendSystemMessage(source, "Only operators or the host can list all walls.");
+                var check = net.wcfcarolina13.GameAI.services.LanGuestAccessPolicy.resolveFortifyChatCheck(skillName, options);
+                if (check.adminOnly()) {
+                    net.wcfcarolina13.network.BotAccessGate.warnDenied(caller, bot.getName().getString(), "fortify-admin", "NOT_SERVER_ADMIN");
+                    ChatUtils.sendSystemMessage(source, "Only operators or the host can use that fortify subcommand.");
                     return 0;
                 }
                 if (check.wallUse() != null) {

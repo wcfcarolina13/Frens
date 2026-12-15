@@ -207,24 +207,40 @@ public final class LanGuestAccessPolicy {
     }
 
     /**
-     * Parsed wall check for a direct {@code /bot fortify ...} or {@code /bot skill fortify_village ...}
-     * invocation by a non-admin player.
+     * Parsed wall check for a direct {@code /bot fortify ...}, {@code /bot skill fortify_village ...},
+     * or {@code /bot skill fortify_moat ...} invocation by a non-admin player.
      *
-     * @param adminOnlyList true when the player invoked {@code fortify list} (admin-only)
-     * @param wallUse       the {@link FortifyWallEditPolicy.Use} to enforce, or null for start/dry_run
-     * @param label         explicit wall label, or {@code ""} for nearest-wall resolution
+     * @param adminOnly true when the subcommand is admin-only ({@code list}, {@code name},
+     *                  {@code report_cavities})
+     * @param wallUse   the {@link FortifyWallEditPolicy.Use} to enforce, or null for start/dry_run
+     * @param label     explicit wall label, or {@code ""} for nearest-wall resolution
      */
-    public record FortifyChatCheck(boolean adminOnlyList, FortifyWallEditPolicy.Use wallUse, String label) {
+    public record FortifyChatCheck(boolean adminOnly, FortifyWallEditPolicy.Use wallUse, String label) {
         public static final FortifyChatCheck NONE = new FortifyChatCheck(false, null, "");
     }
 
     /**
-     * Extracts the Fortify subcommand and wall label from the lowercase {@code options} list built
-     * by {@code modCommandRegistry.executeSkill}, mirroring {@code FortifyVillageSkill}'s own
-     * option parsing so direct {@code /bot fortify} chat commands enforce the exact same wall
-     * ownership checks as {@code BotActionNetworkManager}.
+     * Extracts the Fortify subcommand and wall label from {@code skillName} and the lowercase
+     * {@code options} list built by {@code modCommandRegistry.executeSkill}, mirroring
+     * {@code FortifyVillageSkill} and {@code FortifyMoatSkill} so direct chat commands enforce
+     * the exact same wall ownership checks as {@code BotActionNetworkManager}.
      */
-    public static FortifyChatCheck resolveFortifyChatCheck(List<String> options) {
+    public static FortifyChatCheck resolveFortifyChatCheck(String skillName, List<String> options) {
+        String normalizedSkill = skillName == null ? "" : skillName.trim().toLowerCase(Locale.ROOT);
+        if ("fortify_moat".equals(normalizedSkill)) {
+            List<String> labelTokens = new ArrayList<>();
+            if (options != null) {
+                for (String tok : options) {
+                    if (tok != null && !tok.isBlank()) {
+                        labelTokens.add(tok.trim());
+                    }
+                }
+            }
+            return new FortifyChatCheck(false, FortifyWallEditPolicy.Use.WORK, String.join(" ", labelTokens));
+        }
+        if (!"fortify_village".equals(normalizedSkill) && !"fortify".equals(normalizedSkill)) {
+            return FortifyChatCheck.NONE;
+        }
         if (options == null || options.isEmpty()) {
             return FortifyChatCheck.NONE;
         }
@@ -232,10 +248,16 @@ public final class LanGuestAccessPolicy {
         if (first.isEmpty() || "start".equals(first) || "dry_run".equals(first) || "dryrun".equals(first)) {
             return FortifyChatCheck.NONE;
         }
-        if ("list".equals(first)) {
+        if ("list".equals(first)
+                || "name".equals(first)
+                || "report_cavities".equals(first)
+                || ("report".equals(first) && options.size() > 1
+                        && "cavities".equalsIgnoreCase(options.get(1) == null ? "" : options.get(1).trim()))) {
             return new FortifyChatCheck(true, null, "");
         }
-        FortifyWallEditPolicy.Use use = FortifyWallEditPolicy.useForSub(first);
+        FortifyWallEditPolicy.Use use = "merge".equals(first)
+                ? FortifyWallEditPolicy.Use.EDIT
+                : FortifyWallEditPolicy.useForSub(first);
         if (use == null) {
             return FortifyChatCheck.NONE;
         }

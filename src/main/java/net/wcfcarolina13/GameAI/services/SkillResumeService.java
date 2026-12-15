@@ -530,9 +530,9 @@ public final class SkillResumeService {
             }
             if (execSource.getEntity() instanceof ServerPlayerEntity requester
                     && !(requester instanceof net.wcfcarolina13.Entity.createFakePlayer)
-                    && !net.wcfcarolina13.Frens.hasBotCommandPermission(execSource)) {
-                // A player without /bot (a non-op owner, a LAN guest): authorise them on the
-                // resolved bot, then run under the per-call grant, synchronously, right here.
+                    && !net.wcfcarolina13.network.BotAccessGate.isServerAdmin(requester)) {
+                // Non-admin owners (even when LAN guest toggle is ON): authorise them on the
+                // UUID-resolved bot first, then run under the per-call grant synchronously.
                 resumeUnderGrant(server, requester, pending, commandLine);
                 return;
             }
