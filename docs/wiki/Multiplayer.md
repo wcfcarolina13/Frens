@@ -18,11 +18,22 @@ On a shared world, every fren belongs to one player. This page explains who can 
 | Buttons in the fren's menus (jobs, orders, storage, spells) | Yes, for their own frens | Yes, for every fren | No |
 | Open the fren's inventory | Within 8 blocks, same dimension | From anywhere | No |
 | Talk to it by name, or in [AI chat](AI-Chat.md) | Yes | Yes | No (how-to questions still get a Guide answer) |
-| Typed `/bot` commands | No | Yes | No |
-| Spawn new frens | No | Yes | No |
+| Typed `/bot` commands | Only if **Guest bots** is on (own frens only) | Yes | No |
+| Spawn new frens | Only if **Guest bots** is on (survival, own frens only) | Yes | No |
 | `/frens guide` and `/frens supply` | Yes | Yes | Yes |
 
-Players who aren't operators use the buttons. Every button does the same as a `/bot` command, but only for that player's own frens. A fren with no owner can only be used by operators and the host.
+By default (**Guest bots** off), players who aren't operators use the buttons in their own fren's menus. Every button does the same as a `/bot` command, but only for that player's own frens. A fren with no owner can only be used by operators and the host.
+
+### Guest bots (LAN / non-op) toggle
+
+Operators and the host can turn on **Guest bots (LAN/non-op)** per world (off by default) in **Admin -> World Settings** or with `/bot config guest_bots on` (`/bot config guest_bots off` turns it back off).
+
+When **Guest bots** is on:
+- Non-op guests can create new survival frens and respawn their own shelved frens from the Companions screen or with `/bot spawn <name> admin`.
+- Non-op guests can run owner-scoped `/bot` commands (movement, skills, combat, crafting, cooking, storage, compass, companion spells, soul controls for their own bots, and `/bot base` for their own bases).
+- Guests can **never** command, view, despawn, or claim the host's companions, another player's companions, or existing unowned world companions.
+- Guests can **never** spawn creative-mode companions, open Bot Controls, World Settings, or Player Permissions, or run admin/debug/server-wide commands (`/bot config`, `/bot debug`, `/bot recruit`, `/bot zone`, `/bot equip`, `/bot forget`, `/bot wizard_tome`, `/bot worldmode`, `/bot learn`, `/bot forceplace`, `/configMan`).
+- `/bot list`, `/bot base list`, and `/bot ... all` only ever show or target the guest's own frens and visible bases.
 
 When you press a button without picking a fren, it goes to your only fren. If you have more than one, it says "You have more than one bot. Pick one first."
 
@@ -104,7 +115,8 @@ A permitted player can resume, patch and dig the moat. Only the owner, an operat
 
 Operators and the host can set server-wide options:
 
-- **Player Permissions** (Admin tab): defaults for every player, plus overrides for single players. They cover screens such as Bot Controls and the skin chooser, casting spells (Open Spells), gameplay tips, the Wizard's Tome, and recruitment management.
+- **World Settings** (Admin tab): per-world max base radius, Spawn base tree protection, and **Guest bots (LAN/non-op)** (off by default, or `/bot config guest_bots on|off`).
+- **Player Permissions** (Admin tab): defaults for every player, plus overrides for single players. They cover the skin chooser, casting spells (Open Spells), gameplay tips, the Wizard's Tome, and recruitment management. Server-admin screens (Bot Controls, World Settings, Player Permissions) stay restricted to operators and the host.
 - `/bot recruit mode_access allow <player>` lets a player who isn't an operator choose the world's mode. `revoke`, `clear` and `status` manage the list.
 - `/bot config globalTeleport on|off|clear` sets teleport during skills for every fren.
 
@@ -121,7 +133,7 @@ Operators and the host can set server-wide options:
 | What you see | Why |
 |---|---|
 | My friend can't use my fren | Only the owner, operators and the host can. Ask an operator to give it to them with `/bot config owner`. |
-| `/bot` says I don't have permission | Typed `/bot` commands need an operator or the host. Use the buttons in the fren's menus. |
+| `/bot` says I don't have permission | Typed `/bot` commands need an operator, the host, or **Guest bots** turned on in **Admin -> World Settings** (`/bot config guest_bots on`). Otherwise use the buttons in your fren's menus. |
 | I can't see my friend's base | Bases are private unless you are allies. |
 | The server is full with fewer people than usual | Each fren takes a player slot. |
 | My fren picked up someone else's items | Frens pick up items near where they work, whoever dropped them. |

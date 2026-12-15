@@ -17,12 +17,16 @@ Turn down what bots say, in text or out loud.
 
 ## Let a Friend Use Bots
 
-Who can command a bot on a shared world.
+Who can spawn and command frens on a shared world.
 
 - A bot's owner, an operator or the host can command it.
-- To let a friend command your bots, make them an operator on the world.
+- Guest bots (LAN/non-op) is off by default. Turn it on in Admin &gt; World Settings or with /bot config guest_bots on.
+- With Guest bots on, guests can create or respawn survival frens of their own and use owner-scoped /bot commands on their own frens only. They can never command host or other players' frens, spawn in creative mode, or use admin controls.
+- To let a friend command your own bots, make them an operator on the world.
 
-**Where:** Bot Controls
+**Command:** `/bot config guest_bots on`
+
+**Where:** Admin &gt; World Settings
 
 ## Follow Teleport
 
