@@ -6,10 +6,10 @@ What has been read and what became of it. Handles and one-line summaries only, n
 
 | Server | Channel | Last message id | Date (UTC) |
 | --- | --- | --- | --- |
-| Frens | ideas-feedback | 1567696028914679891 | 2026-11-05 |
-| Frens | general | 1572484951956529252 | 2026-11-18 |
-| Frens | bug-reports | 1559655032532631685 | 2026-11-18 |
-| Frens | install-help | 1506314992910336040 | 2026-05-19 |
+| Frens | ideas-feedback | 1582466099734380646 | 2026-12-15 |
+| Frens | general | 1581375158332162120 | 2026-12-12 |
+| Frens | bug-reports | 1572478832609460346 | 2026-11-18 |
+| Frens | install-help | 1572479157840122007 | 2026-11-18 |
 | Frens | dev-discussion | 1476331907707834520 | 2026-02-25 |
 | solace's third place | diy-and-tech | 1567696141217173645 | 2026-11-05 |
 
@@ -17,10 +17,11 @@ What has been read and what became of it. Handles and one-line summaries only, n
 
 | Date | Handle | Channel | One-line summary | Outcome |
 | --- | --- | --- | --- | --- |
+| 2026-12-05 | ▄︻デ══━一 | general | Wants install help and an install video | Answered 2026-12-12 with the wiki install walkthrough |
 | 2026-11-18 | crxwn | general | /bot spawn failed with a NullPointerException on first setup (Polymer in their pack) | Cause found in their log: Polymer. Fixed aec91d7f, GitHub beta v1.1.303-beta.1 linked, ships in 1.1.303 |
 | 2026-11-09 | JulianK | general | Wants bots to run long jobs like strip mining unattended | Answered; wiki built |
-| 2026-10-25 | Jackster | ideas-feedback | LAN friend could not use bots | Backlog: LAN guest toggle; answered 2026-11-05 |
-| 2026-10-25 | Jackster | ideas-feedback | Could not find how to confirm strip mining or building | Backlog: Guide test; answered 2026-11-05 |
+| 2026-10-25 | Jackster | ideas-feedback | LAN friend could not use bots | Guest bots toggle, built in 1.1.313, published in 1.1.314; told 2026-12-15, asked to test in real Open to LAN |
+| 2026-10-25 | Jackster | ideas-feedback | Could not find how to confirm strip mining or building | Guide fixed in 1.1.299 to 1.1.301; answered 2026-11-05 |
 | 2026-10-25 | Jackster | ideas-feedback | Bots seem faster than players | Parked, no specifics |
 | 2026-10-24 | Jackster | ideas-feedback | Wants bots to act on their own | Answered |
 | 2026-10-24 | Dev | diy-and-tech | Naming a bot with AI off only points to AI setup | Backlog: reword notice |
