@@ -41,6 +41,7 @@ Every card from the Guide screen in game (press ] by default). `<bot>` stands fo
 
 - [Keep Bots Quiet](Guide-Settings.md#keep-bots-quiet): Turn down what bots say, in text or out loud.
 - [Let a Friend Use Bots](Guide-Settings.md#let-a-friend-use-bots): Who can spawn and command frens on a shared world.
+- [Mob Attack Filter (Ignore Specific Mobs)](Guide-Settings.md#mob-attack-filter-ignore-specific-mobs): Pick which mob types a fren must never attack, separate from Attack Named Mobs.
 - [Follow Teleport](Guide-Settings.md#follow-teleport): Wolf-style catch-up teleport during follow mode.
 - [Fast Travel &amp; Navigation Tiers](Guide-Settings.md#fast-travel--navigation-tiers): Companion fast travel speed depends on held artifacts.
 - [Preserve Expensive Gear](Guide-Settings.md#preserve-expensive-gear): Keep your bots from wearing out your best tools.

@@ -28,6 +28,20 @@ Who can spawn and command frens on a shared world.
 
 **Where:** Admin &gt; World Settings
 
+## Mob Attack Filter (Ignore Specific Mobs)
+
+Pick which mob types a fren must never attack, separate from Attack Named Mobs.
+
+- Separate from Attack Named Mobs: ignoring a mob type stops that fren from hitting that mob whether or not it has a name tag, and turning Attack Named Mobs ON never overrides the per-mob filter.
+- Applies across normal combat, self-defense, animal defense, mutual aid, guard, patrol, follow, creeper backoff, and hunting.
+- If an ignored mob hits the fren, the fren flees instead of retaliating.
+- Saved per fren and per world (carries across Overworld, Nether, End, despawns, and restarts).
+- Commands: /bot attack_filter ignore &lt;mob&gt; &lt;bot&gt;, /bot attack_filter allow &lt;mob&gt; &lt;bot&gt;, /bot attack_filter list &lt;bot&gt;, /bot attack_filter clear &lt;bot&gt;.
+
+**Command:** `/bot attack_filter ignore <mob> <bot>`
+
+**Where:** Actions &gt; Automation &gt; Mob Attack Filter...
+
 ## Follow Teleport
 
 Wolf-style catch-up teleport during follow mode.

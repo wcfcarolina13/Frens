@@ -185,6 +185,67 @@ final class BotHomeCommands {
                                         StringArgumentType.getString(context, "target")))));
     }
 
+    static ArgumentBuilder<ServerCommandSource, ?> buildAttackFilter() {
+        return CommandManager.literal("attack_filter")
+                .executes(context -> modCommandRegistry.executeAttackFilterList(context, null))
+                .then(CommandManager.literal("list")
+                        .executes(context -> modCommandRegistry.executeAttackFilterList(context, null))
+                        .then(CommandManager.argument("target", StringArgumentType.string())
+                                .executes(context -> modCommandRegistry.executeAttackFilterList(
+                                        context,
+                                        StringArgumentType.getString(context, "target")))))
+                .then(CommandManager.literal("ignore")
+                        .then(CommandManager.argument("mob", StringArgumentType.string())
+                                .executes(context -> modCommandRegistry.executeAttackFilterAdd(
+                                        context,
+                                        StringArgumentType.getString(context, "mob"),
+                                        null))
+                                .then(CommandManager.argument("target", StringArgumentType.string())
+                                        .executes(context -> modCommandRegistry.executeAttackFilterAdd(
+                                                context,
+                                                StringArgumentType.getString(context, "mob"),
+                                                StringArgumentType.getString(context, "target"))))))
+                .then(CommandManager.literal("add")
+                        .then(CommandManager.argument("mob", StringArgumentType.string())
+                                .executes(context -> modCommandRegistry.executeAttackFilterAdd(
+                                        context,
+                                        StringArgumentType.getString(context, "mob"),
+                                        null))
+                                .then(CommandManager.argument("target", StringArgumentType.string())
+                                        .executes(context -> modCommandRegistry.executeAttackFilterAdd(
+                                                context,
+                                                StringArgumentType.getString(context, "mob"),
+                                                StringArgumentType.getString(context, "target"))))))
+                .then(CommandManager.literal("allow")
+                        .then(CommandManager.argument("mob", StringArgumentType.string())
+                                .executes(context -> modCommandRegistry.executeAttackFilterRemove(
+                                        context,
+                                        StringArgumentType.getString(context, "mob"),
+                                        null))
+                                .then(CommandManager.argument("target", StringArgumentType.string())
+                                        .executes(context -> modCommandRegistry.executeAttackFilterRemove(
+                                                context,
+                                                StringArgumentType.getString(context, "mob"),
+                                                StringArgumentType.getString(context, "target"))))))
+                .then(CommandManager.literal("remove")
+                        .then(CommandManager.argument("mob", StringArgumentType.string())
+                                .executes(context -> modCommandRegistry.executeAttackFilterRemove(
+                                        context,
+                                        StringArgumentType.getString(context, "mob"),
+                                        null))
+                                .then(CommandManager.argument("target", StringArgumentType.string())
+                                        .executes(context -> modCommandRegistry.executeAttackFilterRemove(
+                                                context,
+                                                StringArgumentType.getString(context, "mob"),
+                                                StringArgumentType.getString(context, "target"))))))
+                .then(CommandManager.literal("clear")
+                        .executes(context -> modCommandRegistry.executeAttackFilterClear(context, null))
+                        .then(CommandManager.argument("target", StringArgumentType.string())
+                                .executes(context -> modCommandRegistry.executeAttackFilterClear(
+                                        context,
+                                        StringArgumentType.getString(context, "target")))));
+    }
+
     static ArgumentBuilder<ServerCommandSource, ?> buildIdleHobbies() {
         return CommandManager.literal("idle_hobbies")
                 .then(CommandManager.literal("on")

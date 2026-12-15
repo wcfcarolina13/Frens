@@ -713,11 +713,54 @@ public final class BotFleeService {
         /** Position when flee started — used to detect if flee is actually working. */
         Vec3d fleeStartPos;
         /** Set true when {@link #fleeFromEntity} seeds the state from a damage hook
-         *  (named-hostile pacifism). Causes {@link #tickFlee} to bypass the
-         *  IDLE-only mode guard so the bot keeps fleeing even if it was in
-         *  FOLLOW / GUARD / PATROL etc. when the hit landed. Cleared on
+         *  (filtered-mob / named-hostile pacifism). Causes {@link #tickForcedFlee} and
+         *  {@link #tickFlee} to bypass the IDLE-only mode guard so the bot keeps fleeing even
+         *  if it was in FOLLOW / GUARD / PATROL / STAY when the hit landed. Cleared on
          *  {@link #stopFleeing}. */
         boolean forcedByDamage;
+        /** Specific attacker UUID that triggered a damage-forced flee, so neutral or out-of-scan
+         *  attackers still keep the bot fleeing until safe distance is reached. */
+        UUID forcedAttackerUuid;
+    }
+
+    /**
+     * Continues an active damage-forced flee in ANY mode (IDLE, FOLLOW, GUARD, PATROL, STAY,
+     * RETURNING_BASE). Returns {@code false} immediately when no damage-forced flee is active.
+     */
+    public static boolean tickForcedFlee(ServerPlayerEntity bot, MinecraftServer server,
+                                         List<Entity> hostiles, BotEventHandler.Mode mode) {
+        if (bot == null || server == null) return false;
+        FleeState state = FLEE_STATES.get(bot.getUuid());
+        if (state == null || !state.forcedByDamage || !state.isFleeing) {
+            return false;
+        }
+        List<Entity> threats = buildForcedThreatList(bot, state, hostiles);
+        return tickFlee(bot, server, threats, mode);
+    }
+
+    private static List<Entity> buildForcedThreatList(ServerPlayerEntity bot, FleeState state, List<Entity> hostiles) {
+        Entity attacker = null;
+        if (state.forcedAttackerUuid != null && bot.getEntityWorld() instanceof ServerWorld sw) {
+            Entity candidate = sw.getEntity(state.forcedAttackerUuid);
+            if (candidate != null && candidate.isAlive() && !candidate.isRemoved()) {
+                attacker = candidate;
+            }
+        }
+        if (attacker == null) {
+            return hostiles == null ? List.of() : hostiles;
+        }
+        if (hostiles == null || hostiles.isEmpty()) {
+            return List.of(attacker);
+        }
+        for (Entity e : hostiles) {
+            if (e != null && attacker.getUuid().equals(e.getUuid())) {
+                return hostiles;
+            }
+        }
+        List<Entity> merged = new ArrayList<>(hostiles.size() + 1);
+        merged.add(attacker);
+        merged.addAll(hostiles);
+        return merged;
     }
 
     /**
@@ -968,13 +1011,25 @@ public final class BotFleeService {
     public static void fleeFromEntity(ServerPlayerEntity bot, Entity attacker, long currentTick) {
         if (bot == null || attacker == null) return;
         FleeState state = FLEE_STATES.computeIfAbsent(bot.getUuid(), id -> new FleeState());
-        if (state.isFleeing) return;
+        if (state.isFleeing) {
+            // Keep forced-flee tracking anchored to the attacking mob and refresh direction if hit again.
+            state.forcedByDamage = true;
+            state.forcedAttackerUuid = attacker.getUuid();
+            Vec3d refreshed = computeTraversableFleeDirection(bot, List.of(attacker));
+            if (refreshed != null) {
+                state.fleeDirection = refreshed;
+                applyFleeMovement(bot, state);
+            }
+            return;
+        }
+        state.fleeCooldownUntilTick = 0L;
         startFleeing(bot, state, List.of(attacker), currentTick);
-        // Mark this flee as damage-seeded so tickFlee bypasses the IDLE-only mode guard.
+        // Mark this flee as damage-seeded so tickForcedFlee / tickFlee bypass the IDLE-only mode guard.
         // Only set after startFleeing so we know flee actually launched (not blocked at
         // computeTraversableFleeDirection — that path leaves isFleeing == false).
         if (state.isFleeing) {
             state.forcedByDamage = true;
+            state.forcedAttackerUuid = attacker.getUuid();
         }
     }
 
@@ -1014,18 +1069,19 @@ public final class BotFleeService {
         if (fleeDuration >= 25 && state.fleeStartPos != null) {
             double distFromStartSq = bot.squaredDistanceTo(state.fleeStartPos);
             if (distFromStartSq < 4.0) { // less than 2 blocks from start
-                LOGGER.info("Bot {} cornered (moved only {} blocks in {}t) — abandoning flee to fight",
+                LOGGER.info("Bot {} cornered (moved only {} blocks in {}t) — {}",
                         bot.getName().getString(),
                         String.format("%.1f", Math.sqrt(distFromStartSq)),
-                        fleeDuration);
+                        fleeDuration,
+                        state.forcedByDamage ? "ending forced flee" : "abandoning flee to fight");
                 stopFleeing(state, currentTick);
-                return false; // let combat take over
+                return false;
             }
         }
 
-        // Timeout — flee hasn't worked. Try emergency tactics before giving up.
+        // Timeout — flee hasn't worked. Try emergency tactics before giving up (non-forced flees).
         if (fleeDuration >= MAX_FLEE_TICKS) {
-            if (!state.emergencyTacticAttempted && SkillPreferences.emergencyTactics(bot)) {
+            if (!state.forcedByDamage && !state.emergencyTacticAttempted && SkillPreferences.emergencyTactics(bot)) {
                 state.emergencyTacticAttempted = true;
                 if (tryEmergencyTactic(bot, hostiles)) {
                     stopFleeing(state, currentTick);
@@ -1040,8 +1096,9 @@ public final class BotFleeService {
         if ((currentTick - state.fleeStartTick) % 20 == 0) {
             Vec3d newDir = computeTraversableFleeDirection(bot, hostiles);
             if (newDir == null) {
-                LOGGER.info("Bot {} flee path blocked mid-flee — abandoning to fight",
-                        bot.getName().getString());
+                LOGGER.info("Bot {} flee path blocked mid-flee — {}",
+                        bot.getName().getString(),
+                        state.forcedByDamage ? "ending forced flee" : "abandoning to fight");
                 stopFleeing(state, currentTick);
                 return false;
             }
@@ -1138,6 +1195,7 @@ public final class BotFleeService {
         state.fleeDirection = null;
         state.emergencyTacticAttempted = false;
         state.forcedByDamage = false;
+        state.forcedAttackerUuid = null;
         state.fleeCooldownUntilTick = currentTick + COOLDOWN_TICKS;
     }
 

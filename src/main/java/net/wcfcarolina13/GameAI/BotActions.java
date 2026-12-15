@@ -712,6 +712,7 @@ public final class BotActions {
      */
     public static void attackTarget(ServerPlayerEntity bot, Entity target) {
         if (bot == null || target == null) return;
+        if (!net.wcfcarolina13.GameAI.services.BotCombatPolicyService.shouldBotAttack(target, bot)) return;
         ItemStack mainHand = bot.getMainHandStack();
         boolean spear = isSpear(mainHand);
         double maxReach = spear ? SPEAR_MAX_REACH_DISTANCE : 3.0D;

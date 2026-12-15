@@ -546,6 +546,7 @@ public class modCommandRegistry {
 	                            .then(BotHomeCommands.buildAutoReturnSunsetGuardPatrolEligible())
                             .then(BotHomeCommands.buildAutoReturnSkipPermission())
                             .then(BotHomeCommands.buildAttackNamedMobs())
+                            .then(BotHomeCommands.buildAttackFilter())
                             .then(BotHomeCommands.buildAutoReturnSunsetPreferLastBed())
                             .then(BotHomeCommands.buildIdleHobbies())
                             .then(BotHomeCommands.buildHobby())
@@ -7063,6 +7064,106 @@ public class modCommandRegistry {
                 ChatUtils.sendSystemMessage(source,
                         summary + " attack named mobs is now " + (on ? "ON" : "OFF") + ".");
             }
+        }
+        return successes;
+    }
+
+    static int executeAttackFilterList(CommandContext<ServerCommandSource> context,
+                                       String targetArg) throws CommandSyntaxException {
+        ServerCommandSource source = context.getSource();
+        List<ServerPlayerEntity> bots = resolveTargetBots(context, targetArg);
+        for (ServerPlayerEntity bot : bots) {
+            if (bot == null) continue;
+            java.util.Set<String> filtered = net.wcfcarolina13.GameAI.services.MobAttackFilterService.getFilteredMobs(bot);
+            if (filtered.isEmpty()) {
+                ChatUtils.sendSystemMessage(source, bot.getName().getString() + " attack filter: none (attacks all hostile mobs).");
+            } else {
+                ChatUtils.sendSystemMessage(source, bot.getName().getString() + " ignores (" + filtered.size() + "): "
+                        + String.join(", ", filtered));
+            }
+        }
+        return bots.size();
+    }
+
+    static int executeAttackFilterAdd(CommandContext<ServerCommandSource> context,
+                                      String mobArg,
+                                      String targetArg) throws CommandSyntaxException {
+        ServerCommandSource source = context.getSource();
+        String norm = net.wcfcarolina13.GameAI.services.MobAttackFilterPolicy.normalizeMobId(mobArg);
+        if (norm == null) {
+            ChatUtils.sendSystemMessage(source, "Invalid mob id: " + mobArg + " (example: creeper or minecraft:creeper).");
+            return 0;
+        }
+        Identifier id = Identifier.tryParse(norm);
+        if (id == null || net.minecraft.registry.Registries.ENTITY_TYPE.getOptionalValue(id).isEmpty()) {
+            ChatUtils.sendSystemMessage(source, "Unknown mob type: " + norm + ".");
+            return 0;
+        }
+        List<ServerPlayerEntity> bots = resolveTargetBots(context, targetArg);
+        boolean isAll = targetArg != null && "all".equalsIgnoreCase(targetArg.trim());
+        int successes = 0;
+        for (ServerPlayerEntity bot : bots) {
+            if (bot == null) continue;
+            if (net.wcfcarolina13.GameAI.services.MobAttackFilterService.addFilteredMob(bot, norm)) {
+                successes++;
+                if (source.getPlayer() != null) {
+                    net.wcfcarolina13.network.MobAttackFilterNetworkManager.sendFilterState(source.getPlayer(), bot);
+                }
+            }
+        }
+        if (!bots.isEmpty()) {
+            String summary = formatBotList(bots, isAll);
+            ChatUtils.sendSystemMessage(source, summary + " will now ignore " + norm + " (never hit, flee if attacked).");
+        }
+        return successes;
+    }
+
+    static int executeAttackFilterRemove(CommandContext<ServerCommandSource> context,
+                                         String mobArg,
+                                         String targetArg) throws CommandSyntaxException {
+        ServerCommandSource source = context.getSource();
+        String norm = net.wcfcarolina13.GameAI.services.MobAttackFilterPolicy.normalizeMobId(mobArg);
+        if (norm == null) {
+            ChatUtils.sendSystemMessage(source, "Invalid mob id: " + mobArg + ".");
+            return 0;
+        }
+        List<ServerPlayerEntity> bots = resolveTargetBots(context, targetArg);
+        boolean isAll = targetArg != null && "all".equalsIgnoreCase(targetArg.trim());
+        int successes = 0;
+        for (ServerPlayerEntity bot : bots) {
+            if (bot == null) continue;
+            if (net.wcfcarolina13.GameAI.services.MobAttackFilterService.removeFilteredMob(bot, norm)) {
+                successes++;
+                if (source.getPlayer() != null) {
+                    net.wcfcarolina13.network.MobAttackFilterNetworkManager.sendFilterState(source.getPlayer(), bot);
+                }
+            }
+        }
+        if (!bots.isEmpty()) {
+            String summary = formatBotList(bots, isAll);
+            ChatUtils.sendSystemMessage(source, summary + " may now attack " + norm + " again.");
+        }
+        return successes;
+    }
+
+    static int executeAttackFilterClear(CommandContext<ServerCommandSource> context,
+                                        String targetArg) throws CommandSyntaxException {
+        ServerCommandSource source = context.getSource();
+        List<ServerPlayerEntity> bots = resolveTargetBots(context, targetArg);
+        boolean isAll = targetArg != null && "all".equalsIgnoreCase(targetArg.trim());
+        int successes = 0;
+        for (ServerPlayerEntity bot : bots) {
+            if (bot == null) continue;
+            if (net.wcfcarolina13.GameAI.services.MobAttackFilterService.clearFilteredMobs(bot)) {
+                successes++;
+                if (source.getPlayer() != null) {
+                    net.wcfcarolina13.network.MobAttackFilterNetworkManager.sendFilterState(source.getPlayer(), bot);
+                }
+            }
+        }
+        if (!bots.isEmpty()) {
+            String summary = formatBotList(bots, isAll);
+            ChatUtils.sendSystemMessage(source, summary + " attack filter cleared.");
         }
         return successes;
     }

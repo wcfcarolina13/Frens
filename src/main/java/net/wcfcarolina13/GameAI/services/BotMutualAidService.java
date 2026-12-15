@@ -682,6 +682,10 @@ public final class BotMutualAidService {
                     nowTick + MutualAidDefensePolicy.ALLY_DEADLINE_TICKS, REGROUP_RADIUS_SQ);
             return;
         }
+        if (!BotCombatPolicyService.shouldBotAttack(hostile, defender)) {
+            endDefense(defender, false, nowTick);
+            return;
+        }
         if (defender.squaredDistanceTo(hostile) <= DEFENSE_ENGAGE_REACH_SQ) {
             endDefense(defender, strikeHostile(defender, ally, hostile, nowTick), nowTick);
             return;

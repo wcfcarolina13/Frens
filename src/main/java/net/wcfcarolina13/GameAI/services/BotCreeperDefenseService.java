@@ -179,6 +179,7 @@ public final class BotCreeperDefenseService {
         // for half a second (a wall behind): swing to knock it back, then keep backing off.
         if (CreeperEvasionPolicy.backoffSwing(BotActions.hasMeleeWeapon(bot), hasShield, dist,
                 (int) (nowTick - bestTick))
+                && BotCombatPolicyService.shouldBotAttack(tracked, bot)
                 && CreeperEvasionPolicy.swingReady(bot.getAttackCooldownProgress(0.5F))
                 && CreeperEvasionPolicy.inSwingReach(Math.sqrt(bot.squaredDistanceTo(tracked)))
                 && bot.canSee(tracked)) {

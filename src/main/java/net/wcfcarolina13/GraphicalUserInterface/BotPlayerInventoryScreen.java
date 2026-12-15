@@ -528,6 +528,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
         AUTO_RETURN_SUNSET_GUARD_PATROL,
         AUTO_RETURN_SKIP_PERMISSION,
         ATTACK_NAMED_MOBS,
+        MOB_ATTACK_FILTER,
         IDLE_HOBBIES,
         CONFIGURE_HOBBIES,
         AUTO_HUNT_STARVING,
@@ -659,6 +660,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
             TopicEntry.skill("Configure Hobbies...", TopicAction.CONFIGURE_HOBBIES, false, 1),
             TopicEntry.skill("Auto Hunt (Starving)", TopicAction.AUTO_HUNT_STARVING, true, 1),
             TopicEntry.skill("Attack Named Mobs", TopicAction.ATTACK_NAMED_MOBS, true, 1),
+            TopicEntry.skill("Mob Attack Filter...", TopicAction.MOB_ATTACK_FILTER, false, 1),
             TopicEntry.skill("Unleash Tethered", TopicAction.UNLEASH_TETHERED, true, 0),
             TopicEntry.skill("Leash on Dismount", TopicAction.LEASH_ON_DISMOUNT, true, 0),
             TopicEntry.skill("Release Leads", TopicAction.LEASH_RELEASE, false, 1),
@@ -1991,7 +1993,8 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
                  TACTICAL_SHELTER,
                  AUTO_RETURN_SUNSET_GUARD_PATROL,
                  AUTO_RETURN_SKIP_PERMISSION,
-                 ATTACK_NAMED_MOBS -> false;
+                 ATTACK_NAMED_MOBS,
+                 MOB_ATTACK_FILTER -> false;
             default -> true;
         };
     }
@@ -3839,6 +3842,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
             case AUTO_RETURN_SUNSET_GUARD_PATROL -> "↔";
             case AUTO_RETURN_SKIP_PERMISSION -> "⏩";
             case ATTACK_NAMED_MOBS -> "⚐";
+            case MOB_ATTACK_FILTER -> "🛡";
             case IDLE_HOBBIES -> "✦";
             case AUTO_HUNT_STARVING -> "⚔";
             case UNLEASH_TETHERED -> "✂";
@@ -4416,6 +4420,10 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
             case ATTACK_NAMED_MOBS -> java.util.List.of(
                 "Attack Named Mobs",
                 "When OFF (default), the bot protects any name-tagged mob, hostile or peaceful, and flees if one attacks it. Turn ON to let the bot engage name-tagged mobs normally."
+            );
+            case MOB_ATTACK_FILTER -> java.util.List.of(
+                "Mob Attack Filter",
+                "Choose specific mob types this bot must never attack (separate from Attack Named Mobs). Ignored mobs are never hit across combat, defense, guard/patrol/follow, or hunting, and the bot flees if attacked by one."
             );
             case IDLE_HOBBIES -> java.util.List.of(
                 "Idle Hobbies",
@@ -5196,6 +5204,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
             case AUTO_RETURN_SUNSET_GUARD_PATROL -> toggleAutoReturnSunsetGuardPatrol();
             case AUTO_RETURN_SKIP_PERMISSION -> toggleAutoReturnSkipPermission();
             case ATTACK_NAMED_MOBS -> toggleAttackNamedMobs();
+            case MOB_ATTACK_FILTER -> openMobAttackFilter();
             case IDLE_HOBBIES -> toggleIdleHobbies();
             case CONFIGURE_HOBBIES -> openConfigureHobbies();
             case AUTO_HUNT_STARVING -> toggleAutoHuntStarving();
@@ -6711,6 +6720,13 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
             return;
         }
         this.client.setScreen(new ConfigureHobbiesScreen(this, this.handler, formatBotTarget()));
+    }
+
+    private void openMobAttackFilter() {
+        if (this.client == null) {
+            return;
+        }
+        this.client.setScreen(new MobAttackFilterScreen(this, botAlias));
     }
 
     private void openCraftingHistory() {

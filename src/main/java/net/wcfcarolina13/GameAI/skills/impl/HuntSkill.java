@@ -994,6 +994,9 @@ public final class HuntSkill implements Skill {
         if (isDomesticated(living)) {
             return false;
         }
+        if (!net.wcfcarolina13.GameAI.services.BotCombatPolicyService.shouldBotAttack(living, bot)) {
+            return false;
+        }
 
         // Zone protection applies in ALL modes: peaceful mobs inside protected
         // zones are off-limits. Zombies (the only hostile on the hunt catalog)
@@ -1222,6 +1225,7 @@ public final class HuntSkill implements Skill {
                 if (server != null) {
                     server.execute(() -> {
                         if (!target.isAlive() || target.isRemoved()) return;
+                        if (!net.wcfcarolina13.GameAI.services.BotCombatPolicyService.shouldBotAttack(target, bot)) return;
                         BotActions.selectBestMeleeWeapon(bot);
                         bot.attack(target);
                         bot.swingHand(net.minecraft.util.Hand.MAIN_HAND, true);

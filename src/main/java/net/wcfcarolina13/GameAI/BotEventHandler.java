@@ -1338,6 +1338,12 @@ public class BotEventHandler {
             return true;
         }
 
+        // ---- Damage-forced pacifist flee (all modes: filtered mobs & protected named mobs) ----
+        if (BotFleeService.tickForcedFlee(bot, server, augmentedHostiles, mode)) {
+            COMBAT_TARGET.remove(botId);
+            return true;
+        }
+
         // ---- Post-combat drop/arrow sweep (all modes) ----
         if (augmentedHostiles.isEmpty()) {
             // engageHostiles only runs with hostiles, so the last target's entry would outlive it.

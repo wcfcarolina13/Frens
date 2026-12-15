@@ -179,7 +179,7 @@ public final class LanGuestAccessPolicy {
                 "inventory", "skill", "fish", "flare", "shelter", "build", "leash", "hitch", "retrieve", "fortify",
                 "direction", "look_player", "follow", "follow-distance",
                 "auto_return_sunset", "auto_return_self_sufficient", "tactical_shelter",
-                "auto_return_sunset_guard_patrol", "auto_return_skip_permission", "attack_named_mobs",
+                "auto_return_sunset_guard_patrol", "auto_return_skip_permission", "attack_named_mobs", "attack_filter",
                 "auto_return_sunset_prefer_last_bed", "idle_hobbies", "hobby", "auto_hunt_starving",
                 "idle_now", "unleash_tethered", "leash_on_dismount",
                 "come", "regroup", "go_to_look", "shelter_look", "build_look",

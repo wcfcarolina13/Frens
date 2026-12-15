@@ -599,6 +599,9 @@ public class Frens implements ModInitializer {
         PayloadTypeRegistry.playS2C().register(net.wcfcarolina13.network.HuntConfigPayload.ID, net.wcfcarolina13.network.HuntConfigPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(net.wcfcarolina13.network.HuntTargetPayload.ID, net.wcfcarolina13.network.HuntTargetPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(net.wcfcarolina13.network.HuntTargetModePayload.ID, net.wcfcarolina13.network.HuntTargetModePayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(net.wcfcarolina13.network.RequestMobAttackFilterPayload.ID, net.wcfcarolina13.network.RequestMobAttackFilterPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(net.wcfcarolina13.network.MobAttackFilterPayload.ID, net.wcfcarolina13.network.MobAttackFilterPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(net.wcfcarolina13.network.SaveMobAttackFilterPayload.ID, net.wcfcarolina13.network.SaveMobAttackFilterPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(net.wcfcarolina13.network.RequestChestRegistryPayload.ID, net.wcfcarolina13.network.RequestChestRegistryPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(net.wcfcarolina13.network.ChestRegistryPayload.ID, net.wcfcarolina13.network.ChestRegistryPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(net.wcfcarolina13.network.ChestCollectPayload.ID, net.wcfcarolina13.network.ChestCollectPayload.CODEC);
@@ -684,6 +687,7 @@ public class Frens implements ModInitializer {
         net.wcfcarolina13.network.CraftingHistoryNetworkManager.registerReceiversOnce();
         net.wcfcarolina13.network.CookablesNetworkManager.registerReceiversOnce();
         net.wcfcarolina13.network.HuntablesNetworkManager.registerReceiversOnce();
+        net.wcfcarolina13.network.MobAttackFilterNetworkManager.registerReceiversOnce();
         net.wcfcarolina13.network.ChestRegistryNetworkManager.registerReceiversOnce();
         SurvivalRecruitmentNetworkManager.registerReceiversOnce();
         net.wcfcarolina13.network.CompanionQuestNetworkManager.registerReceiversOnce();
@@ -1169,13 +1173,10 @@ public class Frens implements ModInitializer {
                         }
                     }
 
-                    // Named-mob pacifism: if a name-tagged mob (hostile or peaceful) damages
-                    // the bot and attackNamedMobs is off, trigger flee instead of retaliation.
-                    // Player attackers are excluded — the pacifism rule is about mobs.
-                    if (attacker instanceof net.minecraft.entity.LivingEntity namedLiving
-                            && !(attacker instanceof net.minecraft.entity.player.PlayerEntity)
-                            && namedLiving.hasCustomName()
-                            && !net.wcfcarolina13.GameAI.services.BotHomeService.isAttackNamedMobs(serverPlayer)) {
+                    // Filtered-mob & named-mob pacifism: if a mob on the bot's per-mob ignore
+                    // filter (or a name-tagged mob when attackNamedMobs is off) damages the bot,
+                    // trigger flee instead of retaliation (Bradley 2026-12-15, item 166).
+                    if (net.wcfcarolina13.GameAI.services.BotCombatPolicyService.shouldFleeFromAttacker(attacker, serverPlayer)) {
                         net.minecraft.server.MinecraftServer fleeServer = serverPlayer.getCommandSource().getServer();
                         if (fleeServer != null) {
                             net.wcfcarolina13.GameAI.services.BotFleeService.fleeFromEntity(
