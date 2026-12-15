@@ -4,7 +4,20 @@ The newest session handoff comes first, then "Recovered deferrals", then the bac
 Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded handoffs and old session notes are in
 `docs/handoffs/ARCHIVE_2026.md`. History is `changelog.md`.
 
-## Session Handoff 2026-12-15 (1.1.313) — next session starts here
+## Session Handoff 2026-12-15 (1.1.314) — next session starts here
+
+**State:** 1.1.314 = 1.1.313 (`84089068`) plus Issue `#115` Guide card screenshot support and all six screenshot card sets (`7e59c0d2`, `13960a0d`, cherry-picked linearly from local branch `wcfcarolina13/daily-work-loops-pilot` commits `8828b923` and `0420b118`, zero textual merge conflicts). Preserves all `1.1.313` LAN guest toggle Guide/wiki changes (`settings_friend_bots`, `roadmap_overview`, `docs/wiki/Multiplayer.md`) alongside all 13 single-source PNGs + `.png.mcmeta` files (28-199 KB, under 300 KB budget) and wiki embeds across 10 `topics.json` cards, generated `Guide-*.md` pages, and 6 hand-written wiki docs (`Bases-and-Home.md`, `FAQ.md`, `Getting-Started.md`, `Protected-Zones.md`, `Storage.md`, `Work-Loops.md`). Full details and rulings in `changelog.md` "1.1.314". Local main only (unpushed `1.1.313..1.1.314` ahead of `origin/main` `d573633e`; not pushed, not on Nirn, not on Modrinth; `salp` worktree and `wcfcarolina13/daily-work-loops-pilot` branch left untouched). Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4967 tests** (4958 -> 4967, +9 across 488 XML suites), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift with 13/13 SHA-256 parity between `assets/frens/textures/gui/guide/*.png` and `docs/wiki/img/*.png`. Final jar md5 `82fd938daef7ac8cb3d5dc3fc39b9e6b` (staged with Modrinth notes draft in `.superpowers/releases/`). Self-review pass of `84089068..HEAD` passed (0 Critical, 0 Important, 2 Minor notes; dispatched worker had no subagents).
+
+**Muted-sandbox smoke check (`mcp-sandbox`, `P4 Fresh`, jar md5 `82fd938daef7ac8cb3d5dc3fc39b9e6b`, hidden via `sb_up`/`sb_bg`):**
+- Opened all 9 Guide cards covering all 13 bundled PNG textures plus `settings_friend_bots` via `/frens guide <id>` (`9/9` opened `BotGuideScreen`).
+- Visually verified crisp bronze-framed image rendering and detail-pane scrolling on `basics_bot_controls` (`bot_controls_dialogue.png`, `bot_controls_spawning_behavior.png`) and preserved `1.1.313` Guest bots wording on `settings_friend_bots`.
+- `latest.log`: `0` `frens-guide` warnings, `0` texture/missing-resource errors, `0` `/ERROR]` lines. Sandbox shut down, Prism closed, `sb_lock` released.
+
+**Out of scope / still open (ready for implementation or verification):** Guide search chatbot, sunset walk-off (`U1`), `#54` diagnostic rerun, `H2` auto-cook next-kind queueing, per-mob attack filter build (with self-defense = never hit & flee), and Lane 1 HUMAN session (`FIELD_SESSION_1.1.308.md`). GitHub `#115` stays open until `1.1.314` is pushed and closed.
+
+**Needs Bradley:** OK to push local `main` (`1.1.313..1.1.314`; plus any unpublished Modrinth rollup `1.1.309..1.1.314`), Nirn deploy, Modrinth upload (notes + jar in `.superpowers/releases/`), and closing GitHub `#128` and `#115`.
+
+## Session Handoff 2026-12-15 (1.1.313) — superseded by 1.1.314 above
 
 **State:** 1.1.313 = 1.1.312 (`d573633e`) plus the per-world **Guest bots (LAN/non-op)** toggle (off by default, per Bradley's Dec 13 item 104 ruling), Jackster's permission-bug investigation + fixes, full `/bot` subcommand and C2S packet audit (`4ed2d8b2`, `3442d0a5`, `6aca662f`), and Guide/Multiplayer wiki docs (`a14eb044`). Full commit list, rulings, and access boundaries in `changelog.md` "1.1.313". Local main only: not pushed, not on Nirn, not on Modrinth. Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4958 tests** (4945 -> 4958, +13 across 488 XML suites), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift. Final jar md5 `a2d9779f9f7efb2d6bcd3dfc165cfcf7` (staged with Modrinth notes draft in `.superpowers/releases/`). Self-review + one fix wave (`3442d0a5`) + scoped re-review + `BotCommandTreeShapeTest` hardening (`6aca662f`) passed (dispatched worker had no subagents).
 
@@ -1239,8 +1252,7 @@ or been dropped (the 1.1.202 field session became the 1.1.308 one, consolidation
       (2026-11-08 item 2 in the 1.1.300 handoff). Five root causes fixed with pure policy tests (`GuardStuckPolicy`, `PatrolPointPolicy`, `BlindWalkGuardPolicy`, `DropGuardExemptionPolicy`) and proven in muted sandbox (`fix311.py`, shaft and open 2x2 pit, guard and patrol, item/mob lures). No default pit filling of terrain the bot didn't make (2026-11-08). Sunset walk-off side finding (`U1`) set aside separately below with root-cause note.
 
 ### Lane 3: issue #115
-- [ ] **Guide and wiki screenshots (#115).** Needs sandbox captures; the Guide topics are in
-      `src/main/resources/assets/frens/guide/topics.json` and the wiki pages are generated from them.
+- [x] **Guide and wiki screenshots (#115).** ✅ 1.1.314 (`7e59c0d2`, `13960a0d`, cherry-picked from `wcfcarolina13/daily-work-loops-pilot` `8828b923` + `0420b118`): Guide card screenshot renderer (`BotGuideScreen`, `GuideLayoutPolicy`, `GuideCatalog`, `GuideWikiExporter`), 13 single-source annotated PNGs + `.png.mcmeta` files across 6 card sets (Daily Work Loops, Home & Bases, Bot Controls, Quick Store/Fetch + Storage, Protected Zones, Getting Started), 13/13 SHA-256 parity with `docs/wiki/img/`, zero `wikiExport` drift, and muted sandbox smoke check verified (`9/9` cards, `0` log errors). Local `main` only; GitHub `#115` stays open until pushed and closed.
 
 ### Lane 4: Bradley rulings & GitHub housekeeping
 - [x] **LAN guest toggle** ✅ shipped in 1.1.313 (`4ed2d8b2`, `a14eb044`, `3442d0a5`, `6aca662f`) per Bradley's Dec 13 item 104 ruling (off by default, guests command only their own Survival frens, never host/other companions or admin controls).
