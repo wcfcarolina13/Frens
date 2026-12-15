@@ -4,7 +4,24 @@ The newest session handoff comes first, then "Recovered deferrals", then the bac
 Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded handoffs and old session notes are in
 `docs/handoffs/ARCHIVE_2026.md`. History is `changelog.md`.
 
-## Session Handoff 2026-12-15 (1.1.315) — next session starts here
+## Session Handoff 2026-12-15 (1.1.316) — next session starts here
+
+**State:** 1.1.316 = 1.1.315 (`dd38f79b`) plus Bradley's `#54` separate post-scene side-channel clerk fallback ruling (`item 192`: `815dec42`, review fix `23038ae1`). Full details and ruling cost-if-wrong in `changelog.md` "1.1.316". Local main only (not pushed, not on Nirn, not on Modrinth; `salp` and `wcfcarolina13/daily-work-loops-pilot` untouched). Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4989 tests** (4979 -> 4989, +10 across 490 XML suites), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift. Final jar md5 `346a1014c18c4f3adb9296f4b1b21f2b` / sha256 `c4326ebf1190f334b29e0721a2f9befe874ad33b311a0f4ed471f12fa55dc158` (staged with Modrinth notes draft in `.superpowers/releases/`). Self-review pass of `dd38f79b..HEAD` + fix wave (`23038ae1`) + scoped re-review passed (dispatched worker had no subagents).
+
+**Muted-sandbox verification (`mcp-sandbox`, `Sweep Souls3`, `ollama` / `llama3.1:8b`, `soulStructuredOutputEnabled=true`, jar md5 `346a1014c18c4f3adb9296f4b1b21f2b`, hidden via `sb_up`/`sb_bg`, Flashback replay `frens_1_1_316_souls54_57_clerk.zip`, `tools/sandbox/fix316.py` + `docs/testing/FIELD_SESSION_1.1.308.md` committed locally in `~/dev/frens-dev`, not pushed):**
+- **`#54` PASS:** `4/4` shared party scenes (`3 PLAYER`, `1 BANTER` on fresh `ClerkA` + `ClerkB` after `/bot soul reset party`) logged `[souls] side-channel outcome=absent`, completed playback with zero latency on spoken lines, and 3-5 s later logged `[frens-soul-clerk/INFO] [souls] side-channel clerk outcome=applied` (`4/4` applied). Privacy control on `Jake`/`Bob` (holding prior `PRIVATE` DM memories) logged `3/3` `[souls] side-channel outcome=private` with `0` clerk calls.
+- **`#55` PASS:** `0` `MALFORMED`, `0` failed scenes, `0` `/ERROR]` lines; Scenes 3 and 4 dropped invalid clerk entries individually (`stance=2/3 facts=1/2 dropped=2`, `facts=2/3 dropped=1`) without costing a scene; full malformed JSON/prose/timeout tolerance unit-tested in `SoulSideChannelClerkServiceTest` and `SoulGroupConversationServiceTest`.
+- **`#56` PASS:** `16/16` stored facts (`8` per bot across Days 5-6) landed with `source=INFERRED` and `confidence` in `0.4..0.6` (`max 0.6`), confirmed in `latest.log`, `mind.json`, and `/bot soul beliefs`.
+- **`#57` PASS:** `playerStance` remained unchanged across every soul bot; `ClerkB -> ClerkA` moved `curiosity=3 -> 4` on Day 5 (`stanceApplied=1`), repeat Day 5 scenes were blocked by the once-per-day guard (`stanceApplied=0 stanceDayGuarded=1` on Scene 2 and both bots on Scene 3), and Day 6 (`/time add 24000`) unlocked `ClerkA -> ClerkB` (`trust=4`, `lastTrustDay=6`, `stanceApplied=1`).
+- Checklist totals: **SANDBOX 153 = 123 PASS + 0 FAIL + 1 BLOCKED (`C-skin`) + 29 NOT RUN**; **HUMAN 44 items** (42 checkboxes). Cleanup complete: test bots despawned/forgotten and soul directories removed, `settings.json5` restored, Prism closed, `sb_lock` released.
+
+**Ruling recorded (`item 192`, Bradley 2026-12-15):** `#54` separate post-scene clerk fallback call when a completed shared party scene omits the inline `##FRENS` tail (`outcome=absent`). Shipped and verified in `1.1.316`.
+
+**Out of scope / still open:** Guide search chatbot, Lane 1 HUMAN session (`FIELD_SESSION_1.1.308.md`), closing GitHub `#128`, and remaining P3 items below.
+
+**Needs Bradley:** OK to push local `main` (`1.1.315..1.1.316`), Nirn deploy, Modrinth upload (jar + draft notes in `.superpowers/releases/`), and closing GitHub `#128`.
+
+## Session Handoff 2026-12-15 (1.1.315) — superseded by 1.1.316 above
 
 **State:** 1.1.315 = 1.1.314 (`3fb9619f`, shipped to GitHub/Nirn/Modrinth `5OfFbil3`, GitHub `#115` closed) plus per-mob attack filter (`484978d8`, `c8612baa`, `1996d96d`), `H2` sequential multi-raw auto-cook queueing (`43efd0d3`, `c8612baa`, `1996d96d`), `U1` fixed-goal waypoint preservation on long-range/narrow bridges (`5ce572d5`), and community feedback ledger docs update (`3d736ecc`). Also ran the `#54` side-channel diagnostic rerun (`5/5 outcome=absent`, no code change). Full commit list and rulings in `changelog.md` "1.1.315". Local main only (not pushed, not on Nirn, not on Modrinth; `salp` and `wcfcarolina13/daily-work-loops-pilot` untouched). Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4979 tests** (4967 -> 4979, +12 across 489 XML suites), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift. Final jar md5 `84d809a6e8c23d1599562cd9111438f9` / sha256 `b5005cd62d6f3fa7f36c780716b95a6ce536a04239a4eb6d1d4bbecc9bc815cb` (staged with Modrinth notes draft in `.superpowers/releases/`). Self-review pass of `3fb9619f..HEAD` + fix wave (`c8612baa`, `1996d96d`) + scoped re-review passed (dispatched worker had no subagents).
 
@@ -1251,11 +1268,11 @@ or been dropped (the 1.1.202 field session became the 1.1.308 one, consolidation
 ### Lane 1: Bradley's HUMAN session on 1.1.309 (field session 1.1.308 checklist)
 - [ ] **Guided field session on 1.1.308.** Checklist `docs/testing/FIELD_SESSION_1.1.308.md`
       (replaces the 1.1.202 file; protocol in `docs/testing/GUIDED_SESSION_PROTOCOL.md`). 204 source
-      items: 7 dropped, 197 kept. After 1.1.311 sandbox pass 2 (2026-12-14, `frens-dev` `cf6de0e`):
-      153 SANDBOX (**119 PASS, 1 FAIL [`#54` ruling], 1 BLOCKED [`C-skin`], 32 NOT RUN**), 44 HUMAN items (42 checkboxes). Still to do:
+      items: 7 dropped, 197 kept. After 1.1.316 `#54`-`#57` pass (2026-12-15, `frens-dev`):
+      153 SANDBOX (**123 PASS, 0 FAIL, 1 BLOCKED [`C-skin`], 29 NOT RUN**), 44 HUMAN items (42 checkboxes). Still to do:
   - [ ] HUMAN session: 44 items (42 checkboxes) in four blocks (sandbox voices and installers, screens at a small
         window, Bradley's main world, plus 13 items moved to Block D).
-  - [ ] Remaining SANDBOX items (32 NOT RUN, reason in each row): 3 blocked by `#54` (`#55`-`#57`), 2 out-of-date
+  - [ ] Remaining SANDBOX items (29 NOT RUN, reason in each row): 2 out-of-date
         criteria (`#19`-`#20`), 6 wrong-as-written/superseded (`#86`, `#102`-`#104`, `#111`, `#138`), 9 two-player rig
         rows (`#23`, `#26`, `#82`, `#96`, `#98`, `#100`, `#106`, `#137`, `#173`), 3 Fortify hillside/tower (`#47`, `#48`, `#50`),
         2 chunk-edge (`#140`, `#146`), and 7 specialized single-player/soul rows (`#36`, `#45`, `#53`, `#109`, `#115`, `#144`, `#170`).
@@ -1333,7 +1350,7 @@ Evidence is in the field checklist row named in brackets. Not fixed in this pass
       [U1 side finding]. Fixed in `FollowDoorPriorityPolicy` (`shouldDropWaypointsForLongRange` never drops A* waypoints for a stationary `fixedGoal`; `shouldDropFixedGoalWaypointsOnDirectClear` + `MovementService.isBlindLineSafeOnServerThread` require `distSq <= 256` and safe footing before dropping flat-terrain come-mode waypoints) and `BotEventHandler.java`. Unit-tested (`FollowDoorPriorityPolicyTest`) and verified live on a 3-wide elevated L-bridge in muted `mcp-sandbox` (`frens_1_1_315_u1_narrow_bridge.zip`, `min_y=128.00`, `0` waypoint drops).
 - [ ] **P3 (S)** Lead: a following bot can stop 3 blocks below the commander on a staircase,
       horizontally inside the follow radius, with `directBlocked=true` [U3].
-- [ ] **P2 (S)** The soul side channel never appeared on `llama3.1:8b` with structured output turned on (`#54`, blocking `#55`-`#57`). **1.1.315 diagnostic rerun (2026-12-15, `Sweep Souls3`, `frens_1_1_315_souls54_diag.zip`):** **5/5** scenes (`4 PLAYER`, `1 BANTER`, `rosterSize=2`, `accepted=true`, `dropped=0`, `rawChars=146..311`, `0` errors) logged `[souls] side-channel outcome=absent` (`absent=5, private=0, disabled=0, unparsed=0, empty=0, applied=0`). Rules out any parsing or wiring bug — `llama3.1:8b` never emits the optional `##FRENS` tail under the current prompt. **Needs Bradley ruling:** schedule a separate clerk call vs strengthen the scene prompt [#54].
+- [x] **P2 (S)** ✅ 1.1.316 (`815dec42`, `23038ae1`, Bradley `item 192` ruling): The soul side channel never appeared on `llama3.1:8b` with structured output turned on (`#54`, unblocking `#55`-`#57`). Added `SoulSideChannelClerkService`, a bounded asynchronous post-scene JSON-only clerk fallback (`frens-soul-clerk`, max 1 in flight, `DEFAULT_MAX_QUEUED = 4`, clean shutdown) triggered after scene playback finishes when a shared scene logs `side-channel outcome=absent` (skipping `applied`, `private`, `disabled`, `unparsed`, and zero-delivery scenes). Verified `#54`-`#57` live in muted `mcp-sandbox` (`Sweep Souls3`, `llama3.1:8b`, `soulStructuredOutputEnabled=true`, `frens_1_1_316_souls54_57_clerk.zip`): `4/4` clerk applied, `16/16` `INFERRED` facts `<= 0.6`, `playerStance` unchanged, once-per-day peer stance guard + Day 6 unlock proven, `0` errors [#54].
 - [x] **P3 (S)** ✅ 1.1.309 `60a19b34`: First sightings repeat when a herd grows: `SoulSceneDiff` stores `animal:<name>` with
       the herd count in the name (`animal:cow x2`, later `animal:cow x4`), so a bigger herd counts as a
       new first sighting and the cue says "the first cow x4 any of you have seen". Key the seen
@@ -1347,7 +1364,8 @@ Evidence is in the field checklist row named in brackets. Not fixed in this pass
       before `nearSavedBase`, so the bot says the generic "protected area" line. Trees stay protected and
       the nudge is said once. Sandbox pass 4 (2026-12-14) [#93].
 
-- [x] **Ruling (Bradley, 2026-12-15, item 166)** #54 side channel: **rerun the scene check with the `1.1.309` `[souls] side-channel outcome=...` diagnostic log line first** before deciding on a clerk call or prompt change. (Follow-up rerun stays tracked on the `#54` line above.)
+- [x] **Ruling (Bradley, 2026-12-15, item 166)** #54 side channel: **rerun the scene check with the `1.1.309` `[souls] side-channel outcome=...` diagnostic log line first** before deciding on a clerk call or prompt change.
+- [x] **Ruling (Bradley, 2026-12-15, item 192)** #54 side channel: **add a separate asynchronous post-scene clerk fallback call** when a completed shared party scene logs `outcome=absent` (zero latency on spoken lines, bounded background concurrency/queueing, clean shutdown, preserving `#55`-`#57`). Shipped and verified in `1.1.316`.
 - [x] **Ruling (Bradley, 2026-12-15, item 166)** H2 hungry auto-cook with multiple raw foods: **queue the next raw kind once it collects the finished batch.** (Tracked below as ready to build.)
 - [x] **P3 (S)** ✅ 1.1.315 (`43efd0d3`, `c8612baa`, `1996d96d`): H2 hungry auto-cook multi-raw queueing (per Bradley 2026-12-15 item 166 ruling): after collecting a finished hunger auto-cook batch, immediately queues the next raw food kind in the bot's inventory into the same furnace (`PendingCookLedger.autoCook`, `PendingCookCollectPolicy.shouldQueueNextAutoCookBatch`, `SmeltingService.tryQueueNextAutoCookBatchAt`, `BotAutoCookingService`) while preserving `#161` ledger ownership and `#163` player cooked-food protection. Unit-tested (`PendingCookCollectPolicyTest`, `PendingCookLedgerTest`, `PendingCookCollectWiringTest`) and verified live in muted `mcp-sandbox` (`frens_1_1_315_h2_multi_raw_cook.zip`).
 - [x] **Ruling (Bradley, 2026-12-15, item 166)** #113 single-line party scene naming an absent bot: **keep dropping it as malformed and never reassign to another bot** (preserves the validator's drop-not-repair rule; no code change needed).
