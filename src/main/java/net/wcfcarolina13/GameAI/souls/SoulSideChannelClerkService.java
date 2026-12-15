@@ -63,6 +63,7 @@ public final class SoulSideChannelClerkService implements AutoCloseable {
                               Set<UUID> rosterIds,
                               long ownerRevision,
                               AtomicBoolean cancelled,
+                              java.util.concurrent.atomic.AtomicReference<SoulModelProvider.Call> activeCall,
                               CompletableFuture<String> outcome) {
         UUID correlationId() {
             return turn.routingId();
@@ -183,7 +184,8 @@ public final class SoulSideChannelClerkService implements AutoCloseable {
                 job = null;
             } else {
                 long ownerRev = ownerRevisions.getOrDefault(turn.ownerId(), 0L);
-                job = new PendingJob(turn, linesCopy, gate, rosterIds, ownerRev, new AtomicBoolean(false), outcome);
+                job = new PendingJob(turn, linesCopy, gate, rosterIds, ownerRev,
+                        new AtomicBoolean(false), new java.util.concurrent.atomic.AtomicReference<>(), outcome);
                 if (activeJob == null) {
                     activeJob = job;
                     startNow = true;
@@ -226,12 +228,14 @@ public final class SoulSideChannelClerkService implements AutoCloseable {
 
     private int cancelMatching(java.util.function.Predicate<PendingJob> matches,
                                boolean bumpOwnerRev, UUID ownerId) {
+        SoulModelProvider.Call callToCancel = null;
         CompletableFuture<SoulTypes.ProviderResult> activeToCancel = null;
         PendingJob activeCancelled = null;
+        long invalidatedEpoch = -1L;
         List<PendingJob> queuedCancelled = new ArrayList<>();
         synchronized (lock) {
             if (bumpOwnerRev && ownerId != null) {
-                ownerRevisions.merge(ownerId, 1L, Long::sum);
+                invalidatedEpoch = ownerRevisions.merge(ownerId, 1L, Long::sum);
             }
             if (closed) {
                 return 0;
@@ -239,6 +243,7 @@ public final class SoulSideChannelClerkService implements AutoCloseable {
             if (activeJob != null && matches.test(activeJob)) {
                 activeJob.cancelled().set(true);
                 activeCancelled = activeJob;
+                callToCancel = activeJob.activeCall().get();
                 activeToCancel = activeFuture;
             }
             Iterator<PendingJob> it = pending.iterator();
@@ -251,7 +256,12 @@ public final class SoulSideChannelClerkService implements AutoCloseable {
                 }
             }
         }
-        if (activeToCancel != null) {
+        if (bumpOwnerRev && ownerId != null && invalidatedEpoch > 0L) {
+            scheduler.invalidate(clerkKey(ownerId), invalidatedEpoch);
+        }
+        if (callToCancel != null) {
+            callToCancel.cancelNow();
+        } else if (activeToCancel != null && !bumpOwnerRev) {
             activeToCancel.cancel(false);
         }
         for (PendingJob job : queuedCancelled) {
@@ -281,6 +291,7 @@ public final class SoulSideChannelClerkService implements AutoCloseable {
      */
     @Override
     public void close() {
+        SoulModelProvider.Call callToCancel;
         CompletableFuture<SoulTypes.ProviderResult> activeToCancel;
         PendingJob retiredActive;
         List<PendingJob> drained;
@@ -290,6 +301,7 @@ public final class SoulSideChannelClerkService implements AutoCloseable {
             }
             closed = true;
             retiredActive = activeJob;
+            callToCancel = retiredActive == null ? null : retiredActive.activeCall().get();
             activeToCancel = activeFuture;
             activeJob = null;
             activeFuture = null;
@@ -301,6 +313,9 @@ public final class SoulSideChannelClerkService implements AutoCloseable {
             for (PendingJob job : drained) {
                 job.cancelled().set(true);
             }
+        }
+        if (callToCancel != null) {
+            callToCancel.cancelNow();
         }
         if (activeToCancel != null) {
             activeToCancel.cancel(false);
@@ -336,18 +351,23 @@ public final class SoulSideChannelClerkService implements AutoCloseable {
             SoulTypes.ProviderRequest request = buildRequest(
                     job.correlationId(), model, job.turn(), job.deliveredLines(), timeout);
             CompletableFuture<SoulTypes.ProviderResult> future = scheduler.submit(
-                    clerkKey(job.turn().ownerId()), 0L, job.rosterIds(),
+                    clerkKey(job.turn().ownerId()), job.ownerRevision(), job.rosterIds(),
                     () -> guardedCall(job, request));
 
             boolean cancelImmediately = false;
+            SoulModelProvider.Call callToCancel = null;
             synchronized (lock) {
                 if (closed || activeJob != job || job.cancelled().get()) {
                     cancelImmediately = true;
+                    callToCancel = job.activeCall().get();
                 } else {
                     activeFuture = future;
                 }
             }
             if (cancelImmediately) {
+                if (callToCancel != null) {
+                    callToCancel.cancelNow();
+                }
                 future.cancel(false);
                 String reason = isClosed() ? "closed" : "cancelled";
                 logClerkOutcome(reason, job.correlationId(), "");
@@ -376,7 +396,12 @@ public final class SoulSideChannelClerkService implements AutoCloseable {
                     new SoulTypes.ProviderResult(false, "", SoulTypes.FailureCode.CANCELLED,
                             "", "", 0L, null, null, null)), () -> { });
         }
-        return provider.generate(request);
+        SoulModelProvider.Call call = provider.generate(request);
+        job.activeCall().set(call);
+        if (!isJobStillActiveAndValid(job)) {
+            call.cancelNow();
+        }
+        return call;
     }
 
     private void handleResult(PendingJob job, SoulTypes.ProviderResult result, Throwable error) {

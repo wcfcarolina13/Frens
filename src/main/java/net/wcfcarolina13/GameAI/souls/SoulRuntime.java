@@ -1175,8 +1175,13 @@ public final class SoulRuntime {
                 LOGGER.info("[souls] side-channel mind-updated bot={} day={} facts={} stanceApplied={} stanceDayGuarded={}",
                         selfName, day, facts.size(), stanceApplied.get(), stanceDayGuarded.get());
                 for (SoulTypes.RelationFact fact : facts) {
-                    LOGGER.info("[souls] side-channel belief bot={} subject={} relation={} confidence={} source={} day={}",
-                            selfName, fact.subject(), fact.relation(), fact.confidence(), fact.source(), fact.day());
+                    if (next != null && next.relations().stream().anyMatch(r ->
+                            r.subject().equalsIgnoreCase(fact.subject())
+                                    && r.relation() == fact.relation()
+                                    && r.object().equalsIgnoreCase(fact.object()))) {
+                        LOGGER.info("[souls] side-channel belief bot={} subject={} relation={} confidence={} source={} day={}",
+                                selfName, fact.subject(), fact.relation(), fact.confidence(), fact.source(), fact.day());
+                    }
                 }
             }).exceptionally(ex -> {
                 LOGGER.warn("[souls] side-channel mind update failed for {}", botId, ex);

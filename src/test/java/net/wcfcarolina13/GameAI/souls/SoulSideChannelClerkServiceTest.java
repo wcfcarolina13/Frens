@@ -284,6 +284,26 @@ class SoulSideChannelClerkServiceTest {
         clerk.cancelForPlayer(OWNER_ID);
         deferredServerHops.forEach(Runnable::run);
         assertTrue(applied.isEmpty(), "cancelForPlayer must revoke queued server-thread side-channel apply");
+
+        // Also verify cancelForBot and cancelForPlayer cancel the underlying provider call itself,
+        // freeing the scheduler slot immediately rather than stranding an in-flight Ollama request.
+        CompletableFuture<SoulTypes.ProviderResult> inFlightForBot = new CompletableFuture<>();
+        provider.enqueue(inFlightForBot);
+        CompletableFuture<String> botJob = clerk.submit(partyTurn("bot cancel", null), lines, () -> true);
+        assertTrue(provider.awaitCalls(2, 3, SECONDS));
+        assertEquals(1, clerk.cancelForBot(JAKE_ID));
+        assertTrue(inFlightForBot.isCancelled(), "cancelForBot must cancel the active provider Call");
+        assertEquals("cancelled", botJob.get(3, SECONDS));
+        assertEquals(0, scheduler.inFlightCount(), "cancelled active call must free the scheduler slot");
+
+        CompletableFuture<SoulTypes.ProviderResult> inFlightForPlayer = new CompletableFuture<>();
+        provider.enqueue(inFlightForPlayer);
+        CompletableFuture<String> playerJob = clerk.submit(partyTurn("player cancel", null), lines, () -> true);
+        assertTrue(provider.awaitCalls(3, 3, SECONDS));
+        assertEquals(1, clerk.cancelForPlayer(OWNER_ID));
+        assertTrue(inFlightForPlayer.isCancelled(), "cancelForPlayer must cancel the active provider Call");
+        assertEquals("cancelled", playerJob.get(3, SECONDS));
+        assertEquals(0, scheduler.inFlightCount(), "cancelled player clerk call must free the scheduler slot");
     }
 
     @Test
