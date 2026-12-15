@@ -114,13 +114,24 @@ class BotCommandTreeShapeTest {
     }
 
     @Test
-    void devHelpersAreGatedOnDebug() {
-        for (String name : new String[]{"testgear", "test_chat_message"}) {
+    void devHelpersAreGatedOnAdminAndDebug() {
+        for (String name : new String[]{"testgear", "test_chat_message", "mine_block"}) {
             int at = LITERALS.get(name)[0];
             String after = code.substring(at, Math.min(code.length(), at + 200));
-            assertTrue(after.contains(".requires(src -> DebugToggleService.verbose())"),
-                    "/bot " + name + " must carry .requires(src -> DebugToggleService.verbose())");
+            assertTrue(after.contains(".requires(src -> Frens.isServerAdmin(src) && DebugToggleService.verbose())"),
+                    "/bot " + name + " must carry .requires(src -> Frens.isServerAdmin(src) && DebugToggleService.verbose())");
         }
+    }
+
+    @Test
+    void adminSubcommandsAreGatedOnServerAdmin() {
+        for (String name : new String[]{"debug", "emote", "wizard_tome", "worldmode", "config", "forceplace", "forget", "recruit", "set"}) {
+            int at = LITERALS.get(name)[0];
+            String after = code.substring(at, Math.min(code.length(), at + 200));
+            assertTrue(after.contains(".requires(Frens::isServerAdmin)"),
+                    "/bot " + name + " must carry .requires(Frens::isServerAdmin)");
+        }
+        assertEquals(depthOf("config") + 1, depthOf("guest_bots"), "/bot config guest_bots must sit under config");
     }
 
     private static Path findSourceRoot() {
