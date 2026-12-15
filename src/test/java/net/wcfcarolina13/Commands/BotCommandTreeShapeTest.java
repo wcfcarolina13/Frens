@@ -98,6 +98,8 @@ class BotCommandTreeShapeTest {
         for (String name : new String[]{"debug", "emote", "wizard_tome", "config", "testgear", "test_chat_message", "recruit", "compass"}) {
             assertEquals(child, depthOf(name), "/bot " + name + " must be a direct child of literal(\"bot\"), a sibling of spawn");
         }
+        assertTrue(code.contains("BotHomeCommands.buildAttackFilter()"),
+                "/bot must register BotHomeCommands.buildAttackFilter()");
     }
 
     @Test

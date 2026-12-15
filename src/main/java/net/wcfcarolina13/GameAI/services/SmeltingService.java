@@ -1085,8 +1085,9 @@ public final class SmeltingService {
                     || candidateCooked.getComponents().get(net.minecraft.component.DataComponentTypes.FOOD) == null) {
                 continue;
             }
+            boolean outputHasRoom = output.isEmpty() || output.getCount() < output.getMaxCount();
             boolean matchesOutput = output.isEmpty()
-                    || ItemStack.areItemsAndComponentsEqual(candidateCooked, output);
+                    || (outputHasRoom && ItemStack.areItemsAndComponentsEqual(candidateCooked, output));
             if (PendingCookCollectPolicy.shouldQueueNextAutoCookBatch(
                     true, 1, true, true, true,
                     foreignOutputCount, matchesOutput, true, true)) {

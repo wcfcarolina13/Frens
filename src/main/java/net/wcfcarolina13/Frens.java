@@ -1158,9 +1158,11 @@ public class Frens implements ModInitializer {
                         net.wcfcarolina13.GameAI.services.BotCombatCalloutService.onDamageTaken(serverPlayer, attacker, amount);
                         net.wcfcarolina13.GameAI.services.BotCombatCalloutService.noteHostileDamage(
                                 serverPlayer, serverPlayer.getCommandSource().getServer().getTicks());
-                        // Hostile damage clears shelter — bot needs to fight back
+                        // Hostile damage clears shelter — bot needs to fight back or flee
                         net.wcfcarolina13.GameAI.services.BotFleeService.clearShelter(serverPlayer.getUuid());
-                        pauseTaskForRangedHit(serverPlayer, attacker, source);
+                        if (!net.wcfcarolina13.GameAI.services.BotCombatPolicyService.shouldFleeFromAttacker(attacker, serverPlayer)) {
+                            pauseTaskForRangedHit(serverPlayer, attacker, source);
+                        }
                     }
 
                     // Snowball-fight reactions: snowball-from-player escalates a probe to ACTIVE,
