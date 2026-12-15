@@ -62,6 +62,18 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
         }
     }
 
+    /**
+     * Post-scene side-channel clerk boundary (#54, item 192 ruling). Called after scene delivery
+     * completes when the scene logged {@code outcome=absent} (and was neither private nor disabled).
+     * Must be non-blocking: production schedules the clerk asynchronously on a bounded background
+     * executor so spoken lines see zero latency.
+     */
+    @FunctionalInterface
+    public interface SideChannelClerk {
+        void schedule(SoulGroupTypes.GroupSceneTurn turn, List<String> deliveredLines,
+                      BooleanSupplier current);
+    }
+
     /** Deterministic owner-notice boundary — production forwards to the DM delivery's status path. */
     public interface StatusSink {
         void deliverStatus(UUID playerId, String text);
@@ -91,6 +103,10 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
     private final BooleanSupplier structuredEnabled;
     /** Where accepted side-channel effects go; the default drops them. */
     private final SideChannelSink sideChannel;
+    /** Post-scene clerk fallback when a shared scene logs {@code outcome=absent}; default no-op. */
+    private final SideChannelClerk sideChannelClerk;
+    /** Scenes eligible for post-scene clerk fallback, keyed by correlationId until sceneFinished. */
+    private final Map<UUID, PendingClerkScene> pendingClerkScenes = new ConcurrentHashMap<>();
     private final Object sceneLock = new Object();
     private final Map<UUID, Long> botRevisions = new java.util.HashMap<>();
     /** Party records read per scene, before the assembler filters and caps them (#113). */
@@ -102,6 +118,11 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
 
     private record PendingScene(Map<UUID, Long> revisions,
                                 CompletableFuture<Submission> outcome, UUID ownerId) { }
+
+    private record PendingClerkScene(SoulGroupTypes.GroupSceneTurn turn,
+                                     PendingScene pending,
+                                     UUID privateSeedOwner,
+                                     List<String> deliveredLines) { }
 
     /** Revokes scenes even while their HEARD token or history read is still pending. */
     public void cancelForBot(UUID botId) {
@@ -125,6 +146,7 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
             cancelled = pendingScenes.values().stream().map(PendingScene::outcome).toList();
             pendingScenes.clear();
         }
+        pendingClerkScenes.clear();
         cancelled.forEach(future -> future.complete(Submission.FAILED));
     }
 
@@ -169,8 +191,24 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
                                          ScenePlayer player, StatusSink status,
                                          BooleanSupplier noveltyEnabled, BooleanSupplier structuredEnabled,
                                          SideChannelSink sideChannel) {
+        this(partyStore, prompts, scheduler, provider, validator, settings, player, status,
+                noveltyEnabled, structuredEnabled, sideChannel, (turn, deliveredLines, current) -> { });
+    }
+
+    /**
+     * @param structuredEnabled live read of the Phase 3c {@code ##FRENS} toggle
+     * @param sideChannel where accepted side-effects are applied (never on this thread)
+     * @param sideChannelClerk post-scene clerk fallback scheduled when a shared scene logs {@code outcome=absent}
+     */
+    public SoulGroupConversationService(SoulStore partyStore, SoulGroupPromptAssembler prompts,
+                                         SoulGenerationScheduler scheduler, SoulModelProvider provider,
+                                         SoulGroupResponseValidator validator, SoulSettings settings,
+                                         ScenePlayer player, StatusSink status,
+                                         BooleanSupplier noveltyEnabled, BooleanSupplier structuredEnabled,
+                                         SideChannelSink sideChannel, SideChannelClerk sideChannelClerk) {
         this.structuredEnabled = Objects.requireNonNull(structuredEnabled, "structuredEnabled");
         this.sideChannel = Objects.requireNonNull(sideChannel, "sideChannel");
+        this.sideChannelClerk = Objects.requireNonNull(sideChannelClerk, "sideChannelClerk");
         this.noveltyEnabled = Objects.requireNonNull(noveltyEnabled, "noveltyEnabled");
         this.partyStore = Objects.requireNonNull(partyStore, "partyStore");
         this.prompts = Objects.requireNonNull(prompts, "prompts");
@@ -651,6 +689,13 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
                 if (privateSeedOwner != null) {
                     scenePrivateOwners.put(correlationId, privateSeedOwner);
                 }
+                boolean maybeClerk = parse.sideChannelRaw().isEmpty()
+                        && SoulPrivacyPolicy.mayDeriveSharedArtifacts(privateSeedOwner)
+                        && structuredEnabled.getAsBoolean();
+                if (maybeClerk) {
+                    pendingClerkScenes.put(correlationId, new PendingClerkScene(
+                            turn, pending, privateSeedOwner, new java.util.concurrent.CopyOnWriteArrayList<>()));
+                }
                 if (!player.enqueue(new GroupScenePlayback.PlayableScene(turn, token, lines, privateSeedOwner))) {
                     // Playback refused the scene (another one is live for this owner, or no
                     // playback machine). It never plays, so sceneFinished never runs: release its
@@ -658,13 +703,17 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
                     // not applied: a scene nobody heard must not change anyone's mind.
                     sceneResults.remove(correlationId);
                     scenePrivateOwners.remove(correlationId);
+                    pendingClerkScenes.remove(correlationId);
                     handedOff = false;
                     dropped = true;
                     LOGGER.info("[souls] scene correlationId={} owner={} kind={} lines={} outcome=scene-dropped",
                             correlationId, turn.ownerId(), turn.kind(), lines.size());
                 } else {
-                    applySideChannel(turn, correlationId, privateSeedOwner, rosterNames, parse.sideChannelRaw(),
-                            () -> isCurrent(pending));
+                    boolean clerkEligible = applySideChannel(turn, correlationId, privateSeedOwner,
+                            rosterNames, parse.sideChannelRaw(), () -> isCurrent(pending));
+                    if (!clerkEligible) {
+                        pendingClerkScenes.remove(correlationId);
+                    }
                     LOGGER.info("[souls] scene correlationId={} owner={} kind={} rosterSize={} lines={} queueDepth={} "
                                 + "provider={} model={} providerMs={} totalMs={} privateSeed={} outcome=scene-started",
                         correlationId, turn.ownerId(), turn.kind(), turn.roster().size(), lines.size(),
@@ -706,35 +755,40 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
      *
      * <p>1.1.224 privacy: a privately seeded scene applies nothing — its facts and stance deltas
      * would land in minds every later shared prompt reads (BELIEFS, CURRENT STATE). Checked
-     * before the toggle so the rule holds whatever the toggle says.
+     * before the toggle and before {@code absent} so private and disabled scenes never schedule
+     * the post-scene clerk fallback (#54).
+     *
+     * @return true only when {@code outcome=absent} on a shared scene with structured output on,
+     *     marking the scene eligible for the post-scene clerk fallback after playback finishes
      */
-    private void applySideChannel(SoulGroupTypes.GroupSceneTurn turn, UUID correlationId,
-                                  UUID privateSeedOwner, List<String> rosterNames,
-                                  java.util.Optional<String> raw, BooleanSupplier current) {
-        // 1.1.309 (#54 diagnostic): exactly one INFO line per started scene, whatever the
-        // outcome, so a sandbox run can tell "the model wrote no tail" from every other case.
-        if (raw.isEmpty()) {
-            logSideChannelOutcome("absent", correlationId, "");
-            return;
-        }
+    private boolean applySideChannel(SoulGroupTypes.GroupSceneTurn turn, UUID correlationId,
+                                     UUID privateSeedOwner, List<String> rosterNames,
+                                     java.util.Optional<String> raw, BooleanSupplier current) {
+        // 1.1.309 (#54 diagnostic) + 1.1.316 (clerk fallback): exactly one INFO line per started
+        // scene. Privacy and toggle are checked before raw.isEmpty() so private/disabled scenes
+        // log their true reason and never schedule the post-scene clerk.
         if (!SoulPrivacyPolicy.mayDeriveSharedArtifacts(privateSeedOwner)) {
-            logSideChannelOutcome("private", correlationId, " chars=" + raw.get().length());
-            return;
+            logSideChannelOutcome("private", correlationId, raw.isEmpty() ? "" : " chars=" + raw.get().length());
+            return false;
         }
         if (!structuredEnabled.getAsBoolean()) {
             // The validator stripped the line regardless, so nothing was spoken either way.
-            logSideChannelOutcome("disabled", correlationId, " chars=" + raw.get().length());
-            return;
+            logSideChannelOutcome("disabled", correlationId, raw.isEmpty() ? "" : " chars=" + raw.get().length());
+            return false;
+        }
+        if (raw.isEmpty()) {
+            logSideChannelOutcome("absent", correlationId, "");
+            return true;
         }
         SoulSideChannelOps.SideEffects effects = SoulSideChannelOps.parse(
                 raw, new java.util.LinkedHashSet<>(rosterNames), turn.ownerDisplayName());
         if (effects.unparsed()) {
             logSideChannelOutcome("unparsed", correlationId, " chars=" + raw.get().length());
-            return;
+            return false;
         }
         if (effects.isEmpty()) {
             logSideChannelOutcome("empty", correlationId, " chars=" + raw.get().length());
-            return;
+            return false;
         }
         int stanceSeen = effects.stanceDeltas().size() + effects.droppedStance();
         int factsSeen = effects.facts().size() + effects.droppedFacts();
@@ -742,6 +796,7 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
         logSideChannelOutcome("applied", correlationId, " stance=" + effects.stanceDeltas().size() + "/" + stanceSeen
                 + " facts=" + effects.facts().size() + "/" + factsSeen
                 + " dropped=" + (effects.droppedStance() + effects.droppedFacts()));
+        return false;
     }
 
     private static void logSideChannelOutcome(String outcome, UUID correlationId, String detail) {
@@ -955,6 +1010,10 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
     @Override
     public void commitLine(SoulTypes.TurnToken token, int participantIndex, String taggedLine,
                            UUID privateTo) {
+        PendingClerkScene clerk = pendingClerkScenes.get(token.correlationId());
+        if (clerk != null && taggedLine != null && !taggedLine.isBlank()) {
+            clerk.deliveredLines().add(taggedLine);
+        }
         SoulTypes.ProviderResult metadata = sceneResults.getOrDefault(token.correlationId(),
                 new SoulTypes.ProviderResult(true, "", null, "", "", 0L, null, null, null));
         // 1.1.224: a privately seeded scene's line is marked private to its owner, so later
@@ -971,6 +1030,7 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
     public void sceneFinished(SoulTypes.TurnToken token, int deliveredLines, int totalLines) {
         SoulTypes.ProviderResult metadata = sceneResults.remove(token.correlationId());
         UUID privateOwner = scenePrivateOwners.remove(token.correlationId());
+        PendingClerkScene clerk = pendingClerkScenes.remove(token.correlationId());
         if (deliveredLines == 0 && privateOwner != null) {
             // A privately seeded scene that spoke nothing (privacy stop, every line muted) leaves no
             // marked SPOKEN line, so write a marked FAILURE: the owner's HEARD inherits it.
@@ -988,6 +1048,24 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
         }
         LOGGER.info("[souls] scene correlationId={} outcome=playback-finished delivered={}/{}",
                 token.correlationId(), deliveredLines, totalLines);
+        if (clerk != null) {
+            if (deliveredLines <= 0 || clerk.deliveredLines().isEmpty()) {
+                LOGGER.info("[souls] side-channel clerk outcome=skipped-empty correlationId={}",
+                        token.correlationId());
+            } else if (!SoulPrivacyPolicy.mayDeriveSharedArtifacts(clerk.privateSeedOwner())) {
+                LOGGER.info("[souls] side-channel clerk outcome=private correlationId={}",
+                        token.correlationId());
+            } else if (!structuredEnabled.getAsBoolean()) {
+                LOGGER.info("[souls] side-channel clerk outcome=disabled correlationId={}",
+                        token.correlationId());
+            } else if (!isCurrent(clerk.pending())) {
+                LOGGER.info("[souls] side-channel clerk outcome=cancelled correlationId={}",
+                        token.correlationId());
+            } else {
+                sideChannelClerk.schedule(clerk.turn(), List.copyOf(clerk.deliveredLines()),
+                        () -> isCurrent(clerk.pending()));
+            }
+        }
     }
 
     // === Deterministic, provider-detail-free plural status text ===

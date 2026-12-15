@@ -86,6 +86,7 @@ public final class SoulRuntime {
                              SoulConversationService conversationService,
                              SoulVoiceService voice,
                              SoulGroupConversationService groupService,
+                             SoulSideChannelClerkService sideChannelClerk,
                              SoulMemoryDigestService digest) {
     }
 
@@ -173,6 +174,7 @@ public final class SoulRuntime {
                 Objects.requireNonNull(scheduler, "scheduler"),
                 Objects.requireNonNull(conversationService, "conversationService"),
                 SoulVoiceService.disabled(),
+                null,
                 null,
                 null));
     }
@@ -633,7 +635,11 @@ public final class SoulRuntime {
         return partyStore.archiveAndReset(key).whenComplete((newEpoch, err) -> {
             if (err == null) {
                 synchronized (lifecycleLock) {
-                    SoulGroupConversationService groupService = pipelineRef.get().groupService();
+                    Pipeline pipeline = pipelineRef.get();
+                    if (pipeline.sideChannelClerk() != null) {
+                        pipeline.sideChannelClerk().cancelForPlayer(ownerId);
+                    }
+                    SoulGroupConversationService groupService = pipeline.groupService();
                     if (groupService != null) {
                         groupService.invalidate(key, newEpoch);
                     }
@@ -1133,16 +1139,48 @@ public final class SoulRuntime {
             if (facts.isEmpty() && deltas.isEmpty()) {
                 continue;
             }
-            updateMind(botId, m -> {
+            final String selfName = names.get(i);
+            java.util.concurrent.atomic.AtomicReference<SoulTypes.SoulMind> before =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger stanceApplied =
+                    new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicInteger stanceDayGuarded =
+                    new java.util.concurrent.atomic.AtomicInteger();
+            store.updateMind(botId, m -> {
+                before.set(m);
                 SoulTypes.SoulMind next = m;
                 for (SoulTypes.RelationFact fact : facts) {
                     next = SoulMindOps.withRelations(next, SoulRelationOps.merge(next.relations(), fact));
                 }
+                int applied = 0;
+                int guarded = 0;
                 for (int d = 0; d < deltas.size(); d++) {
-                    next = SoulMindOps.bumpPeerStance(next, targets.get(d), deltas.get(d).axis(),
-                            deltas.get(d).delta(), day);
+                    SoulTypes.SoulMind bumped = SoulMindOps.bumpPeerStance(next, targets.get(d),
+                            deltas.get(d).axis(), deltas.get(d).delta(), day);
+                    if (bumped != next) {
+                        applied++;
+                    } else {
+                        guarded++;
+                    }
+                    next = bumped;
                 }
+                stanceApplied.set(applied);
+                stanceDayGuarded.set(guarded);
                 return next;
+            }).thenAccept(next -> {
+                SoulTypes.SoulMind prev = before.get();
+                if (prev != null && prev != next) {
+                    logPeerStanceChanges(selfName, names, ids, prev, next);
+                }
+                LOGGER.info("[souls] side-channel mind-updated bot={} day={} facts={} stanceApplied={} stanceDayGuarded={}",
+                        selfName, day, facts.size(), stanceApplied.get(), stanceDayGuarded.get());
+                for (SoulTypes.RelationFact fact : facts) {
+                    LOGGER.info("[souls] side-channel belief bot={} subject={} relation={} confidence={} source={} day={}",
+                            selfName, fact.subject(), fact.relation(), fact.confidence(), fact.source(), fact.day());
+                }
+            }).exceptionally(ex -> {
+                LOGGER.warn("[souls] side-channel mind update failed for {}", botId, ex);
+                return null;
             });
         }
         if (factsSkipped > 0) {
@@ -1228,6 +1266,27 @@ public final class SoulRuntime {
         SoulGenerationScheduler scheduler = new SoulGenerationScheduler(1, settings.queueCapacity());
         SoulConversationService conversationService = new SoulConversationService(
                 store, promptAssembler, scheduler, provider, validator, delivery, settings, voice);
+        java.util.function.BooleanSupplier structuredSupplier = () -> {
+            ManualConfig cfg = net.wcfcarolina13.Frens.CONFIG;
+            return cfg != null && cfg.isSoulStructuredOutputEnabled();
+        };
+        SoulGroupConversationService.SideChannelSink sideChannelSink =
+                new SoulGroupConversationService.SideChannelSink() {
+                    @Override
+                    public void apply(SoulGroupTypes.GroupSceneTurn turn, SoulSideChannelOps.SideEffects effects) {
+                        applySideChannel(turn, effects);
+                    }
+
+                    @Override
+                    public void applyIfCurrent(SoulGroupTypes.GroupSceneTurn turn,
+                                               SoulSideChannelOps.SideEffects effects,
+                                               java.util.function.BooleanSupplier current) {
+                        applySideChannel(turn, effects, current);
+                    }
+                };
+        SoulSideChannelClerkService sideChannelClerk = new SoulSideChannelClerkService(
+                scheduler, provider, settings.model(), settings.timeout(),
+                structuredSupplier, sideChannelSink);
         SoulGroupConversationService groupService = new SoulGroupConversationService(
                 partyStore, groupPromptAssembler, scheduler, provider, groupValidator, settings,
                 new SoulGroupConversationService.ScenePlayer() {
@@ -1250,23 +1309,9 @@ public final class SoulRuntime {
                     return cfg != null && cfg.isSoulNoveltyRejectionEnabled();
                 },
                 // Phase 3c structured side channel: live read, OFF unless explicitly enabled.
-                () -> {
-                    ManualConfig cfg = net.wcfcarolina13.Frens.CONFIG;
-                    return cfg != null && cfg.isSoulStructuredOutputEnabled();
-                },
-                new SoulGroupConversationService.SideChannelSink() {
-                    @Override
-                    public void apply(SoulGroupTypes.GroupSceneTurn turn, SoulSideChannelOps.SideEffects effects) {
-                        applySideChannel(turn, effects);
-                    }
-
-                    @Override
-                    public void applyIfCurrent(SoulGroupTypes.GroupSceneTurn turn,
-                                               SoulSideChannelOps.SideEffects effects,
-                                               java.util.function.BooleanSupplier current) {
-                        applySideChannel(turn, effects, current);
-                    }
-                });
+                structuredSupplier,
+                sideChannelSink,
+                sideChannelClerk::schedule);
         // Live supplier like the banter switch above: /bot soul digest on|off takes effect on the
         // next day rollover with no pipeline reload. Absent config = on (the field default).
         SoulMemoryDigestService digest = new SoulMemoryDigestService(
@@ -1275,7 +1320,8 @@ public final class SoulRuntime {
                     ManualConfig cfg = net.wcfcarolina13.Frens.CONFIG;
                     return cfg == null || cfg.isSoulMemoryDigestEnabled();
                 });
-        return new Pipeline(settings, provider, scheduler, conversationService, voice, groupService, digest);
+        return new Pipeline(settings, provider, scheduler, conversationService, voice, groupService,
+                sideChannelClerk, digest);
     }
 
     /** Case-insensitive lookup of a non-empty voice assignment keyed by bot name or profile id. */
@@ -1385,6 +1431,13 @@ public final class SoulRuntime {
         }
         if (pipeline.groupService() != null) {
             pipeline.groupService().close();
+        }
+        if (pipeline.sideChannelClerk() != null) {
+            try {
+                pipeline.sideChannelClerk().close();
+            } catch (RuntimeException ex) {
+                LOGGER.warn("[souls] side-channel clerk close failed: {}", ex.toString());
+            }
         }
         try {
             pipeline.scheduler().close();
@@ -1765,6 +1818,9 @@ public final class SoulRuntime {
             if (pipeline.groupService() != null) {
                 pipeline.groupService().cancelForBot(botId);
             }
+            if (pipeline.sideChannelClerk() != null) {
+                pipeline.sideChannelClerk().cancelForBot(botId);
+            }
             cancelled = pipeline.scheduler().cancelForBot(botId);
         }
         GroupScenePlayback playback = scenePlayback;
@@ -1791,7 +1847,11 @@ public final class SoulRuntime {
      */
     public void cancelPlayer(UUID playerId) {
         Objects.requireNonNull(playerId, "playerId");
-        int cancelled = pipelineRef.get().scheduler().cancelForPlayer(playerId);
+        Pipeline pipeline = pipelineRef.get();
+        if (pipeline.sideChannelClerk() != null) {
+            pipeline.sideChannelClerk().cancelForPlayer(playerId);
+        }
+        int cancelled = pipeline.scheduler().cancelForPlayer(playerId);
         if (cancelled > 0) {
             LOGGER.info("[souls] cancelPlayer player={} cancelledGenerations={}", playerId, cancelled);
         }

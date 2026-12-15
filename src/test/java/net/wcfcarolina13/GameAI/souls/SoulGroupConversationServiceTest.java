@@ -961,6 +961,171 @@ class SoulGroupConversationServiceTest {
                 service.submit(sceneTurn("old pipeline")).get(2, SECONDS));
     }
 
+    @Test
+    void absentSideChannelSchedulesPostSceneClerkOnlyAfterPlaybackFinishes() throws Exception {
+        List<SoulSideChannelOps.SideEffects> applied = new CopyOnWriteArrayList<>();
+        List<List<String>> clerkDeliveries = new CopyOnWriteArrayList<>();
+        SoulSettings settings = new SoulSettings(true, true, "", "ollama", "test-model",
+                URI.create("http://127.0.0.1:11434"), Duration.ofSeconds(60), 8);
+        SoulGroupConversationService svc = new SoulGroupConversationService(
+                partyStore, new SoulGroupPromptAssembler(), scheduler, provider,
+                new SoulGroupResponseValidator(), settings, player, status,
+                () -> false, () -> true, (sceneTurn, fx) -> applied.add(fx),
+                (sceneTurn, lines, current) -> clerkDeliveries.add(lines));
+
+        provider.clear();
+        provider.enqueue(CompletableFuture.completedFuture(new SoulTypes.ProviderResult(
+                true, "Jake: Mining tonight.\nSara: Fishing is safer.", null,
+                "test", "test-model", 5L, null, null, null)));
+
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED, svc.submit(turn).get(2, SECONDS));
+        assertTrue(applied.isEmpty(), "absent inline tail applies nothing during handOff");
+        assertTrue(clerkDeliveries.isEmpty(), "clerk must not fire before playback finishes (zero latency on spoken lines)");
+
+        GroupScenePlayback.PlayableScene scene = player.enqueued.get(0);
+        svc.commitLine(scene.token(), 0, "Jake: Mining tonight.", null);
+        svc.commitLine(scene.token(), 1, "Sara: Fishing is safer.", null);
+        assertTrue(clerkDeliveries.isEmpty(), "clerk waits for sceneFinished, not commitLine");
+
+        svc.sceneFinished(scene.token(), 2, 2);
+        partyStore.state(OWNER_ID).get(2, SECONDS);
+        assertEquals(1, clerkDeliveries.size(), "clerk fires once on sceneFinished for absent outcome");
+        assertEquals(List.of("Jake: Mining tonight.", "Sara: Fishing is safer."), clerkDeliveries.get(0));
+    }
+
+    @Test
+    void appliedPrivateDisabledUnparsedAndZeroDeliverySkipClerkFallback() throws Exception {
+        SoulSettings settings = new SoulSettings(true, true, "", "ollama", "test-model",
+                URI.create("http://127.0.0.1:11434"), Duration.ofSeconds(60), 8);
+        List<List<String>> clerkDeliveries = new CopyOnWriteArrayList<>();
+        java.util.concurrent.atomic.AtomicBoolean structured = new java.util.concurrent.atomic.AtomicBoolean(true);
+
+        // 1. Inline ##FRENS applied -> skip clerk.
+        SoulGroupConversationService appliedSvc = new SoulGroupConversationService(
+                partyStore, new SoulGroupPromptAssembler(), scheduler, provider,
+                new SoulGroupResponseValidator(), settings, player, status,
+                () -> false, structured::get, (t, fx) -> { },
+                (t, lines, cur) -> clerkDeliveries.add(lines));
+        provider.clear();
+        provider.enqueue(CompletableFuture.completedFuture(sceneSuccess()));
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED, appliedSvc.submit(turn).get(2, SECONDS));
+        GroupScenePlayback.PlayableScene s1 = player.enqueued.remove(0);
+        appliedSvc.commitLine(s1.token(), 0, "Jake: Mining tonight.", null);
+        appliedSvc.sceneFinished(s1.token(), 1, 2);
+        assertTrue(clerkDeliveries.isEmpty(), "inline applied tail must skip clerk");
+
+        // 2. Privately seeded scene with absent tail -> skip clerk.
+        SoulTypes.SoulMind privateMind = SoulMindOps.withPlayerMemories(SoulTypes.SoulMind.empty(), List.of(
+                new SoulTypes.PlayerMemory(OWNER_ID, 3, "Bradley is scared of the dark", 9, -1, List.of(),
+                        SoulTypes.MemoryVisibility.PRIVATE)));
+        SoulGroupConversationService privateSvc = new SoulGroupConversationService(
+                partyStore, new SoulGroupPromptAssembler(id -> Optional.of(privateMind)), scheduler, provider,
+                new SoulGroupResponseValidator(), settings, player, status,
+                () -> false, () -> true, (t, fx) -> { },
+                (t, lines, cur) -> clerkDeliveries.add(lines));
+        SoulGroupTypes.GroupSceneTurn alone = new SoulGroupTypes.GroupSceneTurn(SoulGroupTypes.SceneKind.PLAYER,
+                OWNER_ID, "Bradley", turn.roster(), "what should we do tonight", Instant.EPOCH,
+                UUID.randomUUID(), false, java.util.Set.of(OWNER_ID));
+        provider.enqueue(CompletableFuture.completedFuture(new SoulTypes.ProviderResult(
+                true, "Jake: Stick to torches.\nSara: Good plan.", null, "test", "test-model", 5L, null, null, null)));
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED, privateSvc.submit(alone).get(2, SECONDS));
+        GroupScenePlayback.PlayableScene s2 = player.enqueued.remove(0);
+        privateSvc.commitLine(s2.token(), 0, "Jake: Stick to torches.", OWNER_ID);
+        privateSvc.sceneFinished(s2.token(), 1, 2);
+        assertTrue(clerkDeliveries.isEmpty(), "privately seeded scene must skip clerk");
+
+        // 3. Structured toggle disabled -> skip clerk.
+        structured.set(false);
+        provider.enqueue(CompletableFuture.completedFuture(new SoulTypes.ProviderResult(
+                true, "Jake: Hi.\nSara: Hey.", null, "test", "test-model", 5L, null, null, null)));
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED, appliedSvc.submit(sceneTurn("hi")).get(2, SECONDS));
+        GroupScenePlayback.PlayableScene s3 = player.enqueued.remove(0);
+        appliedSvc.commitLine(s3.token(), 0, "Jake: Hi.", null);
+        appliedSvc.sceneFinished(s3.token(), 1, 2);
+        assertTrue(clerkDeliveries.isEmpty(), "disabled toggle must skip clerk");
+
+        // 4. Inline malformed ##FRENS tail (unparsed) -> scene still succeeds (#55), skip clerk.
+        structured.set(true);
+        provider.enqueue(CompletableFuture.completedFuture(new SoulTypes.ProviderResult(
+                true, "Jake: Cave run.\nSara: Bring food.\n##FRENS {not json", null,
+                "test", "test-model", 5L, null, null, null)));
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED, appliedSvc.submit(sceneTurn("cave")).get(2, SECONDS));
+        GroupScenePlayback.PlayableScene s4 = player.enqueued.remove(0);
+        assertEquals(2, s4.lines().size(), "malformed ##FRENS tail must never cost a scene line");
+        appliedSvc.commitLine(s4.token(), 0, "Jake: Cave run.", null);
+        appliedSvc.sceneFinished(s4.token(), 1, 2);
+        assertTrue(clerkDeliveries.isEmpty(), "unparsed inline tail must not trigger clerk");
+
+        // 5. Absent tail but 0 delivered lines -> skip clerk.
+        provider.enqueue(CompletableFuture.completedFuture(new SoulTypes.ProviderResult(
+                true, "Jake: Quiet.\nSara: Agreed.", null, "test", "test-model", 5L, null, null, null)));
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED, appliedSvc.submit(sceneTurn("quiet")).get(2, SECONDS));
+        GroupScenePlayback.PlayableScene s5 = player.enqueued.remove(0);
+        appliedSvc.sceneFinished(s5.token(), 0, 2);
+        partyStore.state(OWNER_ID).get(2, SECONDS);
+        assertTrue(clerkDeliveries.isEmpty(), "zero-delivery scene must skip clerk");
+    }
+
+    @Test
+    void absentSideChannelWiredWithRealClerkAppliesValidAndToleratesMalformedResponses() throws Exception {
+        SoulSettings settings = new SoulSettings(true, true, "", "ollama", "test-model",
+                URI.create("http://127.0.0.1:11434"), Duration.ofSeconds(60), 8);
+        List<SoulSideChannelOps.SideEffects> applied = new CopyOnWriteArrayList<>();
+        java.util.concurrent.CountDownLatch appliedLatch = new java.util.concurrent.CountDownLatch(1);
+        SoulSideChannelClerkService clerk = new SoulSideChannelClerkService(
+                scheduler, provider, "test-model", Duration.ofSeconds(30), () -> true,
+                (sceneTurn, fx) -> {
+                    applied.add(fx);
+                    appliedLatch.countDown();
+                });
+        try {
+            SoulGroupConversationService svc = new SoulGroupConversationService(
+                    partyStore, new SoulGroupPromptAssembler(), scheduler, provider,
+                    new SoulGroupResponseValidator(), settings, player, status,
+                    () -> false, () -> true, (sceneTurn, fx) -> applied.add(fx), clerk::schedule);
+
+            // Scene 1: absent inline tail -> clerk returns malformed text (#55) -> scene still delivered intact.
+            provider.clear();
+            provider.enqueue(CompletableFuture.completedFuture(new SoulTypes.ProviderResult(
+                    true, "Jake: Let's mine.\nSara: Sounds good.", null, "test", "test-model", 5L, null, null, null)));
+            provider.enqueue(CompletableFuture.completedFuture(new SoulTypes.ProviderResult(
+                    true, "not valid json at all", null, "test", "test-model", 5L, null, null, null)));
+
+            assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED, svc.submit(sceneTurn("mine?")).get(2, SECONDS));
+            GroupScenePlayback.PlayableScene s1 = player.enqueued.remove(0);
+            assertEquals(2, s1.lines().size());
+            svc.commitLine(s1.token(), 0, "Jake: Let's mine.", null);
+            svc.commitLine(s1.token(), 1, "Sara: Sounds good.", null);
+            svc.sceneFinished(s1.token(), 2, 2);
+
+            // Scene 2: absent inline tail -> clerk returns valid JSON with over-cap confidence and owner stance (#54/#56/#57).
+            provider.enqueue(CompletableFuture.completedFuture(new SoulTypes.ProviderResult(
+                    true, "Jake: Bradley hates lava.\nSara: Good to remember.", null,
+                    "test", "test-model", 5L, null, null, null)));
+            provider.enqueue(CompletableFuture.completedFuture(new SoulTypes.ProviderResult(
+                    true, "{\"stance\":{\"Sara\":{\"curiosity\":1},\"Bradley\":{\"warmth\":1}},"
+                            + "\"facts\":[[\"Bradley\",\"DISLIKES\",\"lava\",0.95]]}",
+                    null, "test", "test-model", 5L, null, null, null)));
+
+            assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED, svc.submit(sceneTurn("I hate lava")).get(2, SECONDS));
+            GroupScenePlayback.PlayableScene s2 = player.enqueued.remove(0);
+            svc.commitLine(s2.token(), 0, "Jake: Bradley hates lava.", null);
+            svc.commitLine(s2.token(), 1, "Sara: Good to remember.", null);
+            svc.sceneFinished(s2.token(), 2, 2);
+            partyStore.state(OWNER_ID).get(2, SECONDS);
+
+            assertTrue(appliedLatch.await(3, SECONDS), "post-scene clerk should apply valid effects asynchronously");
+            assertEquals(1, applied.size());
+            assertEquals(1, applied.get(0).facts().size());
+            assertEquals(0.6d, applied.get(0).facts().get(0).confidence(), 1e-9);
+            assertEquals(1, applied.get(0).stanceDeltas().size());
+            assertEquals("Sara", applied.get(0).stanceDeltas().get(0).peerName());
+            assertEquals(1, applied.get(0).droppedStance(), "owner Bradley dropped from stance targets");
+        } finally {
+            clerk.close();
+        }
+    }
+
     private static final class FakeScenePlayer implements SoulGroupConversationService.ScenePlayer {
         final List<GroupScenePlayback.PlayableScene> enqueued = new CopyOnWriteArrayList<>();
         volatile boolean active;
