@@ -39,6 +39,8 @@ Multi-select screen for (re)spawning bots and creating new ones.
 
 **Where:** Bot Controls &gt; Spawn Bots…, also the [-] key when no bots exist
 
+![Bot Roster (Spawn Bots...): tick saved frens and click Spawn Selected to bring them back, or type a new name and click Create. The bottom link opens Bot Controls.](img/getting_started_bot_roster.png)
+
 ## Bulk Apply (All Bots)
 
 One-click reset buttons that set a spawning flag for every bot in this world.

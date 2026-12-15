@@ -16,6 +16,10 @@ A protected zone is a box. Two things make one:
 
 Zones are saved with the world. Anyone can see drawn zones with Show in the Base Manager. A base's zone shows only to its owner, allies, operators and the host.
 
+![Zone Wand selection: right-click Corner 1 and Corner 2 to preview the protected boundary in cyan particles, then press = to confirm and name the zone.](img/protected_zones_wand.png)
+
+![Base Manager > Protected Zones: click New Zone to get the Zone Wand, use Show or Hide to toggle cyan boundary particles, or Rename and Delete zones. Every saved base also appears here as an automatic zone.](img/protected_zones_manager.png)
+
 ### Who a zone stops
 
 A zone belongs to whoever made it (for a base, the base's owner). What it stops depends on the job:

@@ -19,6 +19,8 @@ Admin command to re-trigger the world mode selection (Questing vs Admin) welcome
 
 **Command:** `/bot worldmode reset`
 
+![Choose Frens World Mode screen shown on first load: pick Admin Mode (recommended) to create frens by name or Questing Mode for village recruitment. No AI model or Ollama is required.](img/getting_started_world_mode.png)
+
 ## Learning Mode (Admin)
 
 Operator-only demonstration capture used to record player examples for later bot-control tuning.

@@ -17,7 +17,11 @@ Typed `/bot` commands work for operators and for the host of a singleplayer or L
 
 The preferred home and the home compass are separate. A fren can have both, and they don't affect each other.
 
+![Base Manager rows: yellow rows are registered bases for sleep and sunset return, white rows are bound lodestone compasses in the fren's pack, and the Home marker shows the preferred home base or home compass.](img/work_loops_base_manager.png)
+
 ## Bases
+
+![Base Manager controls: type a name and click Set here to save a base (default radius 40), select a base and click Set Home to mark the preferred home, or enter a number and click Set Radius to resize protection.](img/bases_home_controls.png)
 
 - Bases only exist in the Overworld.
 - A new world gets a server-owned base called **Spawn** at the world spawn. If an operator deletes it, it stays deleted.

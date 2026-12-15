@@ -135,7 +135,17 @@
       ],
       "command": "UI-only action (Admin > Bot Controls >)",
       "shortcuts": "Actions overlay: Admin tab > Bot Controls >",
-      "tags": "bot controls settings spawn mode admin panel"
+      "tags": "bot controls settings spawn mode admin panel",
+      "images": [
+        {
+          "file": "bot_controls_dialogue.png",
+          "alt": "Bot Controls > Global Settings (expanded): Scripted Text and Scripted Voice control built-in lines with no AI. Soul Chat, Soul Voice and Setup... manage optional AI chat. Bulk Apply resets Auto Respawn or Auto Spawn on Load for every fren."
+        },
+        {
+          "file": "bot_controls_spawning_behavior.png",
+          "alt": "Bot Controls per-bot and default settings: Spawning holds Auto Respawn, Auto Spawn on Load and Spawn Mode. Behavior holds Follow Teleport, and Spawn Bots... in the footer opens the Bot Roster."
+        }
+      ]
     },
     {
       "id": "spawning_auto_spawn_on_load",
@@ -185,7 +195,13 @@
       ],
       "command": "",
       "shortcuts": "Bot Controls > Spawn Bots…, also the [-] key when no bots exist",
-      "tags": "roster restore multi select spawn multiple checkbox create new bot skin"
+      "tags": "roster restore multi select spawn multiple checkbox create new bot skin",
+      "images": [
+        {
+          "file": "getting_started_bot_roster.png",
+          "alt": "Bot Roster (Spawn Bots...): tick saved frens and click Spawn Selected to bring them back, or type a new name and click Create. The bottom link opens Bot Controls."
+        }
+      ]
     },
     {
       "id": "spawning_bulk_apply",
@@ -236,7 +252,13 @@
       "shortcuts": "",
       "tags": "worldmode world mode reset welcome questing admin reopen",
       "adminOnly": true,
-      "questingOnly": true
+      "questingOnly": true,
+      "images": [
+        {
+          "file": "getting_started_world_mode.png",
+          "alt": "Choose Frens World Mode screen shown on first load: pick Admin Mode (recommended) to create frens by name or Questing Mode for village recruitment. No AI model or Ollama is required."
+        }
+      ]
     },
     {
       "id": "move_follow",
@@ -672,7 +694,17 @@
       ],
       "command": "UI-only",
       "shortcuts": "Inventory > Bases button",
-      "tags": "home base lodestone compass preferred yellow white explained legend"
+      "tags": "home base lodestone compass preferred yellow white explained legend",
+      "images": [
+        {
+          "file": "work_loops_base_manager.png",
+          "alt": "Base Manager (Inventory > Bases): yellow rows are registered bases for sleep and sunset return, white rows are bound lodestone compasses in the fren's pack, and [Home] marks the preferred home base or home compass."
+        },
+        {
+          "file": "bases_home_controls.png",
+          "alt": "Base Manager controls: type a name and click Set here to save a base (default radius 40), select a base and click Set Home to mark the preferred home, or enter a number and click Set Radius to resize protection."
+        }
+      ]
     },
     {
       "id": "construction_map_village",
@@ -705,7 +737,13 @@
       "command": "UI-driven mode",
       "shortcuts": "Guide + Dialogue topics",
       "tags": "recruit unlock quest",
-      "questingOnly": true
+      "questingOnly": true,
+      "images": [
+        {
+          "file": "getting_started_world_mode.png",
+          "alt": "Choose Frens World Mode screen shown on first load: pick Admin Mode (recommended) to create frens by name or Questing Mode for village recruitment. No AI model or Ollama is required."
+        }
+      ]
     },
     {
       "id": "modes_delegate",
@@ -738,7 +776,13 @@
       "command": "bot spawn <alias>",
       "shortcuts": "No keybind by default",
       "tags": "direct admin",
-      "adminOnly": true
+      "adminOnly": true,
+      "images": [
+        {
+          "file": "getting_started_world_mode.png",
+          "alt": "Choose Frens World Mode screen shown on first load: pick Admin Mode (recommended) to create frens by name or Questing Mode for village recruitment. No AI model or Ollama is required."
+        }
+      ]
     },
     {
       "id": "admin_learning_mode",
@@ -943,7 +987,17 @@
       ],
       "command": "UI-only action (Actions → Core Actions)",
       "shortcuts": "Works with any container block within 6 blocks of your crosshair",
-      "tags": "quick store fetch deposit withdraw chest point click target container"
+      "tags": "quick store fetch deposit withdraw chest point click target container",
+      "images": [
+        {
+          "file": "quick_store_menu.png",
+          "alt": "Actions > Core Actions: pick Quick Store to deposit items into a nearby chest, or Quick Fetch to take items from one."
+        },
+        {
+          "file": "quick_store_targeting.png",
+          "alt": "Quick Store targeting mode: point at any chest, barrel or shulker within 6 blocks. Left-click deposits while keeping gear and food, shift+click dumps everything, and right-click cancels."
+        }
+      ]
     },
     {
       "id": "util_hunting",
@@ -983,7 +1037,13 @@
       ],
       "command": "UI-only action (Actions → Utilities → Storage)",
       "shortcuts": "Switch between bots with the dropdown in the header",
-      "tags": "storage chest supply collect go dismiss fast travel artifacts"
+      "tags": "storage chest supply collect go dismiss fast travel artifacts",
+      "images": [
+        {
+          "file": "storage_screen.png",
+          "alt": "Storage screen (Actions > Utilities > Storage): use the header dropdown to switch frens, hover a bot-placed supply chest row for its full contents, and use Go, Collect or Dismiss on any listed chest."
+        }
+      ]
     },
     {
       "id": "zones_protected",
@@ -1005,7 +1065,17 @@
       ],
       "command": "/bot zone wand, /bot zone list, /bot zone protect <radius> [label]",
       "shortcuts": "Confirm zone: = (Equals key)",
-      "tags": "zone protect wand area region boundary admin"
+      "tags": "zone protect wand area region boundary admin",
+      "images": [
+        {
+          "file": "protected_zones_wand.png",
+          "alt": "Zone Wand selection: right-click Corner 1 and Corner 2 to preview the protected boundary in cyan particles, then press = to confirm and name the zone."
+        },
+        {
+          "file": "protected_zones_manager.png",
+          "alt": "Base Manager > Protected Zones: click New Zone to get the Zone Wand, use Show or Hide to toggle cyan boundary particles, or Rename and Delete zones. Every saved base also appears here as an automatic zone."
+        }
+      ]
     },
     {
       "id": "enchanting_overview",

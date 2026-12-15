@@ -20,6 +20,10 @@ You can always open the fren's inventory and move items by hand, the same way yo
 
 Open the fren's inventory, then Actions, Core Actions, and pick **Quick Store** or **Quick Fetch**. Point at a container within 6 blocks of you and left-click. Right-click cancels.
 
+![Actions > Core Actions: pick Quick Store to deposit items into a nearby chest, or Quick Fetch to take items from one.](img/quick_store_menu.png)
+
+![Quick Store targeting mode: point at any chest, barrel or shulker within 6 blocks. Left-click deposits while keeping gear and food, shift+click dumps everything, and right-click cancels.](img/quick_store_targeting.png)
+
 - Any container block works: a chest, barrel or shulker box.
 - The fren walks there. It has to be within about 32 blocks of the container, not busy with a job and not in a fight. If a fight starts on the way, it waits up to 30 seconds and tries again.
 - **Quick Store, plain click** puts in everything except what it needs to keep working: tools, weapons and armour (anything that wears out), bundles, torches, arrows, leads, compasses, clocks, and cooked food, bread and stews.
@@ -34,6 +38,8 @@ The fren doesn't remember containers used this way. They don't show in Storage.
 ## The Storage screen
 
 Open the fren's inventory, then Actions, Utilities, **Storage**. It lists the chests **this fren placed** when its pack filled during a job, or for `/bot store deposit`, in the dimension the fren is in now. Chests it places while fishing, building a shelter or smelting are not listed. Each row shows where the chest is, whether it is still there, and, when you hover, what was in it when it was last checked. Use the dropdown in the header to switch frens. Refresh checks the chests again.
+
+![Storage screen (Actions > Utilities > Storage): use the header dropdown to switch frens, hover a bot-placed supply chest row for its full contents, and use Go, Collect or Dismiss on any listed chest.](img/storage_screen.png)
 
 Chests the fren only used, chests you placed, and Quick Store or Quick Fetch containers are not listed.
 

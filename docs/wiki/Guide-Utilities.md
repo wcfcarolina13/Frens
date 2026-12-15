@@ -38,6 +38,8 @@ View and manage supply chests your companions have placed in the world.
 
 **Where:** Switch between bots with the dropdown in the header
 
+![Storage screen (Actions &gt; Utilities &gt; Storage): use the header dropdown to switch frens, hover a bot-placed supply chest row for its full contents, and use Go, Collect or Dismiss on any listed chest.](img/storage_screen.png)
+
 ## Protected Zones
 
 Mark areas where bots cannot break blocks.
@@ -56,3 +58,7 @@ Mark areas where bots cannot break blocks.
 **Command:** `/bot zone wand, /bot zone list, /bot zone protect <radius> [label]`
 
 **Where:** Confirm zone: = (Equals key)
+
+![Zone Wand selection: right-click Corner 1 and Corner 2 to preview the protected boundary in cyan particles, then press = to confirm and name the zone.](img/protected_zones_wand.png)
+
+![Base Manager &gt; Protected Zones: click New Zone to get the Zone Wand, use Show or Hide to toggle cyan boundary particles, or Rename and Delete zones. Every saved base also appears here as an automatic zone.](img/protected_zones_manager.png)

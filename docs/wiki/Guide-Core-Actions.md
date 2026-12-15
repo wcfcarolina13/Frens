@@ -22,3 +22,7 @@ Point at a nearby chest and click to deposit or take items.
 **Command:** UI-only action (Actions → Core Actions)
 
 **Where:** Works with any container block within 6 blocks of your crosshair
+
+![Actions &gt; Core Actions: pick Quick Store to deposit items into a nearby chest, or Quick Fetch to take items from one.](img/quick_store_menu.png)
+
+![Quick Store targeting mode: point at any chest, barrel or shulker within 6 blocks. Left-click deposits while keeping gear and food, shift+click dumps everything, and right-click cancels.](img/quick_store_targeting.png)

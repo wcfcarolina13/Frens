@@ -68,6 +68,10 @@ With Auto Respawn on, it comes back right away. Its dropped items, or yours, can
 
 In Bot Controls: open a fren's inventory and go to Admin, then Bot Controls, or run `/configMan`. See [Bot Controls Panel](Guide-Basics.md#bot-controls-panel).
 
+![Bot Controls > Global Settings (expanded): Scripted Text and Scripted Voice control built-in lines with no AI. Soul Chat, Soul Voice and Setup... manage optional AI chat. Bulk Apply resets Auto Respawn or Auto Spawn on Load for every fren.](img/bot_controls_dialogue.png)
+
+![Bot Controls per-bot and default settings: Spawning holds Auto Respawn, Auto Spawn on Load and Spawn Mode. Behavior holds Follow Teleport, and Spawn Bots... in the footer opens the Bot Roster.](img/bot_controls_spawning_behavior.png)
+
 ## Something went wrong. Where do I report it?
 
 Open an issue on [GitHub](https://github.com/wcfcarolina13/Frens/issues) with your Frens version and what the fren was doing. The game log (`logs/latest.log`) helps a lot.

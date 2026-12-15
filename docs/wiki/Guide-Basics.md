@@ -116,6 +116,10 @@ Configure spawn behavior and per-bot preferences in one place.
 
 **Where:** Actions overlay: Admin tab &gt; Bot Controls &gt;
 
+![Bot Controls &gt; Global Settings (expanded): Scripted Text and Scripted Voice control built-in lines with no AI. Soul Chat, Soul Voice and Setup... manage optional AI chat. Bulk Apply resets Auto Respawn or Auto Spawn on Load for every fren.](img/bot_controls_dialogue.png)
+
+![Bot Controls per-bot and default settings: Spawning holds Auto Respawn, Auto Spawn on Load and Spawn Mode. Behavior holds Follow Teleport, and Spawn Bots... in the footer opens the Bot Roster.](img/bot_controls_spawning_behavior.png)
+
 ## Fast-Travel Gates
 
 Which items/conditions let the bot fast-travel, and at what speed.
@@ -159,3 +163,7 @@ Two kinds of rows in the Base Manager, and two meanings of [Home].
 **Command:** UI-only
 
 **Where:** Inventory &gt; Bases button
+
+![Base Manager (Inventory &gt; Bases): yellow rows are registered bases for sleep and sunset return, white rows are bound lodestone compasses in the fren's pack, and \[Home\] marks the preferred home base or home compass.](img/work_loops_base_manager.png)
+
+![Base Manager controls: type a name and click Set here to save a base (default radius 40), select a base and click Set Home to mark the preferred home, or enter a number and click Set Radius to resize protection.](img/bases_home_controls.png)

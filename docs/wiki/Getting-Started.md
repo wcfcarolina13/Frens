@@ -57,6 +57,8 @@ The first time you open a world with Frens, a **Choose Frens World Mode** screen
 
 Only an operator or the host can choose. If you need the screen again later, run `/bot worldmode reset` ([World Mode Reset](Guide-Admin.md#world-mode-reset)).
 
+![Choose Frens World Mode screen shown on first load: pick Admin Mode (recommended) to create frens by name or Questing Mode for village recruitment. No AI model or Ollama is required.](img/getting_started_world_mode.png)
+
 ## 3. Spawn a fren
 
 In Admin Mode, the **Bot Roster** opens after you choose. Type a name and spawn. You can also use a command:
@@ -66,6 +68,8 @@ In Admin Mode, the **Bot Roster** opens after you choose. Type a name and spawn.
 ```
 
 Each fren needs a unique name that follows Minecraft username rules. You can reopen the roster at any time from Bot Controls. Once you have saved frens, pressing `-` while none are out also opens it ([Bot Roster](Guide-Spawning.md#bot-roster-spawn-bots)).
+
+![Bot Roster (Spawn Bots...): tick saved frens and click Spawn Selected to bring them back, or type a new name and click Create. The bottom link opens Bot Controls.](img/getting_started_bot_roster.png)
 
 Frens are saved with the world. When you come back, they return with their inventory, unless you turned off [Auto Spawn on Load](Guide-Spawning.md#auto-spawn-on-load).
 

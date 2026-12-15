@@ -18,6 +18,8 @@ Layman progression path: recruit first, then unlock more capabilities.
 
 **Where:** Guide + Dialogue topics
 
+![Choose Frens World Mode screen shown on first load: pick Admin Mode (recommended) to create frens by name or Questing Mode for village recruitment. No AI model or Ollama is required.](img/getting_started_world_mode.png)
+
 ## Delegate Mode Setup
 
 Admins can permit specific non-operator players to choose world mode.
@@ -47,3 +49,5 @@ Spawn/use bots with broad capabilities immediately.
 **Command:** `/bot spawn <alias>`
 
 **Where:** No keybind by default
+
+![Choose Frens World Mode screen shown on first load: pick Admin Mode (recommended) to create frens by name or Questing Mode for village recruitment. No AI model or Ollama is required.](img/getting_started_world_mode.png)
