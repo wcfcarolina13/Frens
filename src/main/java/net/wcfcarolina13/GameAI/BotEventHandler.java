@@ -2576,7 +2576,9 @@ public class BotEventHandler {
         }
 	        // If the commander is far away, do not let stale local waypoints keep us orbiting a doorway.
 	        // Once we're out of a tight enclosure, prioritise direct pursuit / long-range catch-up.
-	        if (usingWaypoints && distanceSq >= 900.0D) { // ~30 blocks
+	        // Never drop planned A* waypoints for a stationary fixedGoal (U1: sunset return / narrow raised bridge).
+	        if (net.wcfcarolina13.GameAI.services.follow.FollowDoorPriorityPolicy
+	                .shouldDropWaypointsForLongRange(usingWaypoints, fixedGoal != null, distanceSq)) {
 	            BotStuckService.EnvironmentSnapshot env = BotStuckService.analyzeEnvironment(bot);
 	            if (env != null && (!env.enclosed() || env.hasEscapeRoute())) {
 		                FollowStateService.FOLLOW_WAYPOINTS.remove(botId);
@@ -2585,17 +2587,24 @@ public class BotEventHandler {
 	                FollowStateService.FOLLOW_DOOR_STUCK_TICKS.remove(botId);
 	                FollowStateService.FOLLOW_DOOR_RECOVERY.remove(botId);
 	                usingWaypoints = false;
-	                navGoalBlock = fixedGoal != null ? fixedGoal : target.getBlockPos();
+	                navGoalBlock = target.getBlockPos();
 	                navGoalPos = targetPos;
 	                maybeLogFollowDecision(bot, "drop-waypoints: long-range target dist="
 	                        + String.format(Locale.ROOT, "%.2f", Math.sqrt(distanceSq)));
 	            }
 	        }
-        // In come mode on flat terrain with an unobstructed path to the goal, drop waypoints so
-        // the bot moves in a smooth straight line rather than hopping block-by-block.
-        if (usingWaypoints && fixedGoal != null && absDeltaY <= 2.0D) {
+        // In come mode on flat terrain within blind-line sampling range, drop waypoints ONLY when
+        // both the obstacle raycast and the blind-line floor check confirm safe footing to the goal
+        // (U1: prevents dropping bridge waypoints across open air on a raised corridor).
+        if (usingWaypoints && fixedGoal != null && absDeltaY <= 2.0D
+                && distanceSq <= net.wcfcarolina13.GameAI.services.follow.FollowDoorPriorityPolicy.FIXED_GOAL_DIRECT_CLEAR_MAX_DIST_SQ) {
             boolean directToGoalClear = !isDirectRouteBlocked(bot, targetPos, fixedGoal);
-            if (directToGoalClear) {
+            boolean blindLineSafe = directToGoalClear
+                    && bot.getEntityWorld() instanceof ServerWorld sw
+                    && MovementService.isBlindLineSafeOnServerThread(sw, bot, fixedGoal);
+            if (net.wcfcarolina13.GameAI.services.follow.FollowDoorPriorityPolicy
+                    .shouldDropFixedGoalWaypointsOnDirectClear(
+                            usingWaypoints, true, absDeltaY, distanceSq, directToGoalClear, blindLineSafe)) {
                 FollowStateService.FOLLOW_WAYPOINTS.remove(botId);
                 FollowStateService.FOLLOW_DOOR_PLAN.remove(botId);
                 FollowStateService.FOLLOW_DOOR_LAST_BLOCK.remove(botId);

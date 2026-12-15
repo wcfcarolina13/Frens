@@ -37,6 +37,13 @@ public final class FollowDoorPriorityPolicy {
     /** Squared commander displacement from the last planned target at which active waypoints are stale. */
     public static final double COMMANDER_MOVED_REPLAN_DIST_SQ = 256.0D;
 
+    /**
+     * Maximum squared distance from a stationary fixed goal at which flat-terrain direct-clear may
+     * drop planned A* waypoints (matches {@code MovementService.BLIND_WALK_SAMPLE_CELLS} = 16 so
+     * the entire straight chord is floor-checked for dropoffs before dropping waypoints; U1).
+     */
+    public static final double FIXED_GOAL_DIRECT_CLEAR_MAX_DIST_SQ = 256.0D;
+
     private FollowDoorPriorityPolicy() {
     }
 
@@ -200,5 +207,47 @@ public final class FollowDoorPriorityPolicy {
         }
         return stagnantTicks >= STAGNANT_KEEP_DOORS_TICKS
                 || absDeltaY >= VERTICAL_GAP_PLAN_THRESHOLD;
+    }
+
+    /**
+     * Whether the long-range catch-up shortcut ({@code distanceSq >= 900.0D}) may drop active A*
+     * waypoints.
+     *
+     * <p>Applies only when following a moving commander ({@code !fixedGoalActive}). A stationary
+     * {@code fixedGoal} (sunset return, return-to-base, {@code /bot come}) never drifts, so its
+     * planned route across narrow raised corridors or bridges must be kept (U1).</p>
+     */
+    public static boolean shouldDropWaypointsForLongRange(boolean usingWaypoints,
+                                                          boolean fixedGoalActive,
+                                                          double distanceSq) {
+        return usingWaypoints
+                && !fixedGoalActive
+                && !Double.isNaN(distanceSq)
+                && distanceSq >= LONG_RANGE_DIST_SQ;
+    }
+
+    /**
+     * Whether a stationary fixed goal on flat terrain ({@code absDeltaY <= 2.0}) may drop planned
+     * A* waypoints for direct straight-line walking.
+     *
+     * <p>Requires the goal to lie within {@link #FIXED_GOAL_DIRECT_CLEAR_MAX_DIST_SQ} (so the full
+     * straight chord fits inside the blind-line floor sampler), the obstacle raycast to be clear,
+     * and the blind-line floor check to report no dropoff or hazard along the chord (U1).</p>
+     */
+    public static boolean shouldDropFixedGoalWaypointsOnDirectClear(boolean usingWaypoints,
+                                                                    boolean fixedGoalActive,
+                                                                    double absDeltaY,
+                                                                    double distanceSq,
+                                                                    boolean directToGoalClear,
+                                                                    boolean blindLineSafe) {
+        return usingWaypoints
+                && fixedGoalActive
+                && !Double.isNaN(absDeltaY)
+                && absDeltaY <= 2.0D
+                && !Double.isNaN(distanceSq)
+                && distanceSq >= 0.0D
+                && distanceSq <= FIXED_GOAL_DIRECT_CLEAR_MAX_DIST_SQ
+                && directToGoalClear
+                && blindLineSafe;
     }
 }

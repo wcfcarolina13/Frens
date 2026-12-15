@@ -3235,6 +3235,18 @@ public final class MovementService {
     }
 
     /**
+     * Server thread only. True when {@link #blindLineDecisionOnServerThread} sampled the straight
+     * line from {@code player} to {@code destination} and did not refuse it for a dropoff, lava,
+     * fire, deep water, or hurting wall (used by follow's fixed-goal direct-clear check, U1).
+     */
+    public static boolean isBlindLineSafeOnServerThread(ServerWorld world,
+                                                        ServerPlayerEntity player,
+                                                        BlockPos destination) {
+        BlindWalkGuardPolicy.Decision decision = blindLineDecisionOnServerThread(world, player, destination);
+        return decision != null && decision.verdict() != BlindWalkGuardPolicy.Verdict.REFUSE;
+    }
+
+    /**
      * Server thread only. Walks the XZ cells {@link BlindLineSampler} picks on the line from the
      * bot's exact position to {@code destination} (up to {@link #BLIND_WALK_SAMPLE_CELLS} cells,
      * ending at the destination cell, never past it), following the terrain: a full-height rise

@@ -251,4 +251,46 @@ class FollowDoorPriorityPolicyTest {
         assertTrue(FollowDoorPriorityPolicy.shouldPlanWhenVisible(25.0D, 4, 0.0D));
         assertTrue(FollowDoorPriorityPolicy.shouldPlanWhenVisible(100.0D, 4, 0.0D));
     }
+
+    // --- U1 sunset walk-off: stationary fixedGoal keeps planned A* waypoints across bridges ---
+
+    @Test
+    void longRangeWaypointDropNeverFiresForStationaryFixedGoal() {
+        // U1 exact failure: fixedGoal sunset return at dist=48.23 (distSq ~= 2326 >= 900).
+        assertFalse(FollowDoorPriorityPolicy.shouldDropWaypointsForLongRange(true, true, 2326.0D));
+        assertFalse(FollowDoorPriorityPolicy.shouldDropWaypointsForLongRange(true, true, 900.0D));
+
+        // Moving commander catch-up keeps existing >= 900 behavior.
+        assertTrue(FollowDoorPriorityPolicy.shouldDropWaypointsForLongRange(true, false, 900.0D));
+        assertTrue(FollowDoorPriorityPolicy.shouldDropWaypointsForLongRange(true, false, 2326.0D));
+        assertFalse(FollowDoorPriorityPolicy.shouldDropWaypointsForLongRange(true, false, 899.9D));
+        assertFalse(FollowDoorPriorityPolicy.shouldDropWaypointsForLongRange(false, false, 2326.0D));
+    }
+
+    @Test
+    void fixedGoalDirectClearDropsWaypointsOnlyWithinSafeFloorHorizon() {
+        // Short flat ground with clear ray and safe floor: allowed.
+        assertTrue(FollowDoorPriorityPolicy.shouldDropFixedGoalWaypointsOnDirectClear(
+                true, true, 0.0D, 100.0D, true, true));
+        assertTrue(FollowDoorPriorityPolicy.shouldDropFixedGoalWaypointsOnDirectClear(
+                true, true, 2.0D, 256.0D, true, true));
+
+        // Raised bridge / dropoff along chord (blindLineSafe=false): MUST keep waypoints!
+        assertFalse(FollowDoorPriorityPolicy.shouldDropFixedGoalWaypointsOnDirectClear(
+                true, true, 0.0D, 100.0D, true, false));
+
+        // Beyond 16-block blind-line horizon (distSq > 256): MUST keep waypoints!
+        assertFalse(FollowDoorPriorityPolicy.shouldDropFixedGoalWaypointsOnDirectClear(
+                true, true, 0.0D, 256.1D, true, true));
+        assertFalse(FollowDoorPriorityPolicy.shouldDropFixedGoalWaypointsOnDirectClear(
+                true, true, 0.0D, 2326.0D, true, true));
+
+        // Ray blocked or steep dy > 2: keep waypoints.
+        assertFalse(FollowDoorPriorityPolicy.shouldDropFixedGoalWaypointsOnDirectClear(
+                true, true, 0.0D, 100.0D, false, true));
+        assertFalse(FollowDoorPriorityPolicy.shouldDropFixedGoalWaypointsOnDirectClear(
+                true, true, 2.5D, 100.0D, true, true));
+        assertFalse(FollowDoorPriorityPolicy.shouldDropFixedGoalWaypointsOnDirectClear(
+                true, false, 0.0D, 100.0D, true, true));
+    }
 }
