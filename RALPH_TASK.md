@@ -4,7 +4,29 @@ The newest session handoff comes first, then "Recovered deferrals", then the bac
 Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded handoffs and old session notes are in
 `docs/handoffs/ARCHIVE_2026.md`. History is `changelog.md`.
 
-## Session Handoff 2026-12-14 (1.1.312) — next session starts here
+## Session Handoff 2026-12-15 (1.1.313) — next session starts here
+
+**State:** 1.1.313 = 1.1.312 (`d573633e`) plus the per-world **Guest bots (LAN/non-op)** toggle (off by default, per Bradley's Dec 13 item 104 ruling), Jackster's permission-bug investigation + fixes, full `/bot` subcommand and C2S packet audit (`4ed2d8b2`, `3442d0a5`, `6aca662f`), and Guide/Multiplayer wiki docs (`a14eb044`). Full commit list, rulings, and access boundaries in `changelog.md` "1.1.313". Local main only: not pushed, not on Nirn, not on Modrinth. Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4958 tests** (4945 -> 4958, +13 across 488 XML suites), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift. Final jar md5 `a2d9779f9f7efb2d6bcd3dfc165cfcf7` (staged with Modrinth notes draft in `.superpowers/releases/`). Self-review + one fix wave (`3442d0a5`) + scoped re-review + `BotCommandTreeShapeTest` hardening (`6aca662f`) passed (dispatched worker had no subagents).
+
+**Two-player rig verification (muted `mcp-sandbox` `RotiWokeman` op + `mcp-sandbox-2` `Tester2` non-op on offline dedicated server `127.0.0.1:25565`, jar md5 `a2d9779f9f7efb2d6bcd3dfc165cfcf7`):**
+- **Toggle OFF:** `Tester2`'s `/bot list`, `/bot spawn GuestOff313 admin`, and `/bot stay HostLia313` all rejected (`Unknown or incomplete command`).
+- **Toggle ON (`/bot config guest_bots on`):** `Tester2` immediately spawned `GuestBot313` (no reconnect needed), `/bot list` listed only `Tester2`'s active bots (`Gizmo, GuestBot313, Tess`, hiding `HostLia313`), and `/bot stay|follow|stop` succeeded on `GuestBot313`.
+- **Toggle ON isolation:** `Tester2`'s `/bot stay|follow|stop|inventory|despawn HostLia313` refused (`DENY_NOT_OWNER`), `/bot spawn GuestCre313 admin creative` refused (`DENY_CREATIVE_FOR_GUEST`), and `/bot config`, `/bot debug`, `/bot equip`, `/bot wizard_tome`, `/bot recruit`, `/bot forget`, `/configMan` all rejected at tree level.
+- **Shelved restore & toggle back OFF:** `Tester2` despawned and restored own `GuestBot313` cleanly, while spawning shelved `HostLia313` was refused (`DENY_OWNED_BY_OTHER`); toggling back OFF immediately re-blocked `Tester2`'s `/bot`. Test bots forgotten, `allowLanGuestBots: false` saved, `mp_down` run, Prism closed, `sb_lock` released.
+- **Rig limitations (cannot prove about real Open-to-LAN):** `IntegratedServer` cheats-off host path (`isHost() == true`, `isDedicated() == false`), real Open-to-LAN `"Allow Commands"` (`setCheatsAllowed`) command-tree refresh, Mojang online UUIDs / async profile fetches (`SpawnOutcome.PENDING`), and integrated-server host pause/disconnect lifecycle.
+
+**Rulings recorded this session (Bradley 2026-12-15, item 166; plus LAN guest toggle shipped per Dec 13 item 104):**
+- LAN guest toggle: **shipped in 1.1.313** (off by default, owner-scoped to guest's own frens only).
+- `#54` party scene hidden memory tail: **ruled** rerun the scene check with the `1.1.309` diagnostic log line first.
+- `H2` hungry auto-cook with multiple raw foods: **ruled** queue the next raw kind once it collects the finished batch.
+- `#113` single-line party scene naming an absent bot: **ruled** keep dropping as malformed and never reassign to another bot.
+- Mob attack filter vs self-defense: **ruled** never hit filtered mobs and flee if attacked.
+
+**Out of scope / still open (ready for implementation or verification):** Guide search chatbot, sunset walk-off (`U1`), `#54` diagnostic rerun, `H2` auto-cook next-kind queueing, per-mob attack filter build (with self-defense = never hit & flee), `#115` screenshots, and Lane 1 HUMAN session (`FIELD_SESSION_1.1.308.md`).
+
+**Needs Bradley:** OK to push 1.1.309-1.1.313, Nirn deploy, Modrinth upload (notes + jar in `.superpowers/releases/`), and closing `#128`.
+
+## Session Handoff 2026-12-14 (1.1.312) — superseded by 1.1.313 above
 
 **State:** 1.1.312 = 1.1.311 (`53380613`) plus Listening Key (`ad79b53a`, `bc9d9abf`, `d57473fd`, `e31816cb`), First-Time How-To Tip (`a360ad3f`, `bc9d9abf`), and Guide/roadmap docs (`c2f11a9a`, `bc9d9abf`). Full commit list and rulings in `changelog.md` "1.1.312". Local main only: not pushed, not on Nirn, not on Modrinth. Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4945 tests** (4933 -> 4945, +12 across 487 XML suites), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift. Final jar md5 `f5e76e08e066f198b5ef3d1018c00685` (copied with Modrinth notes draft to `.superpowers/releases/`). Code review + fix wave + scoped re-review **Merge-ready** (caught Critical `/frens` client/server command root collision, multiplayer ownership preference, and async save recovery before release).
 
@@ -1177,11 +1199,11 @@ open. "Needs Bradley" items are decisions, not code. The source handoffs are in 
 
 From the first read of the Frens Discord and the solace #diy-and-tech thread. Reports and causes are hypotheses until a sandbox run. Record: `docs/community/feedback-ledger.md`.
 
-- [ ] **Add a LAN guest toggle (Bradley, 2026-11-04):** an admin setting, off by default, that lets LAN guests spawn and command bots. Jackster asked as host, which meets the 2026-10-23 "only if an admin asks" condition. Jackster's friend reportedly had "all permissions" and still failed; if that meant op, `hasBotCommandPermission` should have passed, so ask and check for a bug first.
+- [x] **Add a LAN guest toggle (Bradley, 2026-11-04; ruled Dec 13 item 104):** ✅ 1.1.313 (`4ed2d8b2`, `a14eb044`, `3442d0a5`, `6aca662f`): per-world **Admin -> World Settings -> Guest bots (LAN/non-op)** toggle and `/bot config guest_bots [on|off]`, off by default (`LanGuestAccessPolicy`). Lets non-op guests spawn and command only their own Survival frens while keeping host/other players' companions, legacy unowned saved bots, creative spawns, foreign Fortify walls, and all 36 `ADMIN_ONLY` `/bot` subcommands + `/configMan` blocked. Investigated Jackster's "all permissions" report (Open to LAN with Allow Commands OFF keeps guests non-op even when every Player Permissions toggle is ON) and fixed real permission bugs (`Frens.isOperator` server lookup, Questing cheats-off host check, `canChooseWorldMode`/`/configMan`/`/bot recruit`/`/bot equip` admin gating). Unit-tested (`LanGuestAccessPolicyTest`, `BotCommandTreeShapeTest`) and verified live on the muted two-player rig.
 - [x] **Reword the AI-chat-off notice:** `AiChatOffHintPolicy.NOTICE` sends a player who names a bot to AI setup only. Name `/bot` and the Guide first, AI setup second. Core bots work without a model (Dev). — ✅ 1.1.299 (PR #58 `bb1e9c0c` / `7a84e731`)
 - [x] **Test the Guide against real player questions:** how to confirm a job, let a friend use bots, stop bots talking, change bot speed. The Stripmine card covers length but not the `-` confirm key (Jackster, Kegg). — ✅ 1.1.299–1.1.301 (PR #60 `547704fc`, PR #62 `2f4c1123`, Stripmine `-` confirm key in `topics.json`)
 - [x] **Hide `/bot mine_block` behind `/bot debug`:** it sits under the normal admin gate (`modCommandRegistry`), ignores `block_type`, and mines one set of coordinates. Check for similar leftover commands. `tools/` and `docs/testing` did not use it on 2026-11-04 (Dev). — ✅ 1.1.299 (PR #59 `aa207b0d` / `78d13766`)
-- [ ] **Choose which mobs a bot attacks (guy):** per-type setting, separate from the global Attack Named Mobs toggle. Needs a ruling first: does a filtered mob still get hit in self-defense?
+- [ ] **Choose which mobs a bot attacks (guy):** per-type setting, separate from the global Attack Named Mobs toggle. **Ruled 2026-12-15 (Bradley, item 166):** never hit filtered mobs and flee if attacked. Ready to implement.
 - [ ] **Sandbox test, custom skin URLs (Dev):** the check accepts any http or https host, but `BotSkinService` says the client trusts `textures.minecraft.net`. Hypothesis: other hosts fail with no message. Waiting on Dev's URL.
 - [x] **Sandbox test, mining a cobblestone generator (Dev):** "No stone block detected within radius 8. Collected 7 out of 1000 requested." (`DirtShovelSkill`). Hypothesis: one empty scan ends the job. Any wait needs a time limit. — ✅ 1.1.299 (PR #61 `2815a261` / `ad6a2c19`, `LavaGeneratorPolicy`)
 - [ ] **Sandbox test, modded recipes (Vance, 2026-04):** bots reportedly ignored a changed stone tool recipe. Retest on the current build, the report may be stale. Where ingredient lists come from is unverified. Retested 2026-12-13 on 1.1.308: reproduces, see the field-pass line below. (The Polymer half of this report was confirmed and fixed on 2026-11-18, see the changelog: spawn NPE from a null packet listener on the fake connection.)
@@ -1220,11 +1242,9 @@ or been dropped (the 1.1.202 field session became the 1.1.308 one, consolidation
 - [ ] **Guide and wiki screenshots (#115).** Needs sandbox captures; the Guide topics are in
       `src/main/resources/assets/frens/guide/topics.json` and the wiki pages are generated from them.
 
-### Lane 4: waiting on Bradley's ruling
-- [ ] **LAN guest toggle** (Community feedback 2026-11-04 line above): approve the admin setting,
-      off by default, after checking the reporter's "all permissions" case for a bug.
-- [ ] **Mob attack filter vs self-defense** (Community feedback line above): does a mob the player
-      filtered out still get hit when it attacks the bot?
+### Lane 4: Bradley rulings & GitHub housekeeping
+- [x] **LAN guest toggle** ✅ shipped in 1.1.313 (`4ed2d8b2`, `a14eb044`, `3442d0a5`, `6aca662f`) per Bradley's Dec 13 item 104 ruling (off by default, guests command only their own Survival frens, never host/other companions or admin controls).
+- [x] **Mob attack filter vs self-defense** ✅ Ruled 2026-12-15 (Bradley, item 166): never hit filtered mobs and flee if attacked. (Feature implementation stays open under Community feedback above.)
 - [ ] Close GitHub issue #128 (all six items shipped by 1.1.308).
 
 ### Unscheduled ideas (Bradley 2026-12-14, not in a build yet)
@@ -1309,15 +1329,10 @@ Evidence is in the field checklist row named in brackets. Not fixed in this pass
       before `nearSavedBase`, so the bot says the generic "protected area" line. Trees stay protected and
       the nudge is said once. Sandbox pass 4 (2026-12-14) [#93].
 
-- [ ] **Ruling (Bradley)** #54 side channel: llama3.1:8b sends no `##FRENS` tail. 1.1.309 logs one
-      `[souls] side-channel outcome=...` line per scene. Options: rerun #54 with that line first (cheap), build the
-      optional 1.1.214 clerk call (doubles model calls per scene), or make the tail non-optional in the prompt (more
-      MALFORMED risk on small models). Recommended: rerun first.
-- [ ] **Ruling (Bradley)** H2: the hunger auto-cook loads one raw kind per furnace batch (one input slot) and the bot
-      eats the other kinds raw while it cooks. Options: queue the next kind after collecting, load several furnaces,
-      run the blocking cook cycle, or hold off eating raw food while a batch cooks (trades against starvation safety).
-- [ ] **Ruling (Bradley)** #113: a party scene whose only line names an absent bot still fails as MALFORMED. Reassign
-      that line to a present bot? Breaks the validator's drop-not-repair rule (deferred in 1.1.272 too).
+- [x] **Ruling (Bradley, 2026-12-15, item 166)** #54 side channel: **rerun the scene check with the `1.1.309` `[souls] side-channel outcome=...` diagnostic log line first** before deciding on a clerk call or prompt change. (Follow-up rerun stays tracked on the `#54` line above.)
+- [x] **Ruling (Bradley, 2026-12-15, item 166)** H2 hungry auto-cook with multiple raw foods: **queue the next raw kind once it collects the finished batch.** (Tracked below as ready to build.)
+- [ ] **P3 (S)** H2 hungry auto-cook multi-raw queueing (per Bradley 2026-12-15 item 166 ruling): after collecting a finished hunger auto-cook batch, queue the next raw food kind in the bot's inventory into the furnace.
+- [x] **Ruling (Bradley, 2026-12-15, item 166)** #113 single-line party scene naming an absent bot: **keep dropping it as malformed and never reassign to another bot** (preserves the validator's drop-not-repair rule; no code change needed).
 - [ ] **P3 (S)** #163 limits: hungry collect path resolved in 1.1.311 (`aa2105dd`, `#161`: now collects only owed food from `PendingCookLedger` with retry backoff); still open: `/bot cook <ore>` still sweeps non-food output (a player's ingots), and the pending-batch ledger is in memory, so after a restart a bot leaves its own old output. Owner rules for those paths may need a ruling.
 - [ ] **P3 (S)** T7 golem flee does not stop a running skill: a mining or fortifying bot's skill movement fights the
       flee steering (review of 1.1.309).
