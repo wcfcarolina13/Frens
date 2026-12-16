@@ -8,8 +8,9 @@ Builds the Frens jar, starts it on a headless Fabric server in a temporary folde
 world, and prints `SERVER SMOKE: PASS` or the first failure. It checks that:
 
 1. the server starts with no error in the log, and operator permissions resolve as `leveled-mapped`;
-2. `/bot spawn` puts a live bot in the world, and the bot's connection returns its packet listener,
-   and a bot named like a known player does not take that player's UUID;
+2. `/bot spawn` puts a live bot in the world, the bot's connection returns its packet listener,
+   a bot named like a known player does not take that player's UUID, and a bot gets the UUID the
+   settings hold for it;
 3. every direct child of `/bot` is listed in `src/serverSmoke/resources/smoke-commands.txt`, every
    listed command is registered there and parses, and the `RUN` lines run without throwing;
 4. the bot despawns and the server stops by itself;
@@ -18,9 +19,28 @@ world, and prints `SERVER SMOKE: PASS` or the first failure. It checks that:
 The server listens on 127.0.0.1 on a free port and is stopped after 120 seconds. The log of the last
 run is in `build/server-smoke/last/`. The task is not part of `./gradlew build`.
 
-The server is cut off from Mojang's services (a local stand-in answers 404), so a run does not depend on the internet. One vanilla
+The server is cut off from Mojang's services (a local stand-in answers 404, https goes to it as a
+proxy and no other host name resolves), so a run does not depend on the internet. One vanilla
 error that this causes (`Failed to request yggdrasil public key`) is ignored. Any other logged error
 fails the check.
+
+## Bot IDs on an online-mode server
+
+```bash
+JAVA_HOME=<your JDK 21> ./gradlew serverSmokeOnline
+```
+
+A second server, in online mode, for changes to how a bot gets its UUID. It is a separate task
+because it takes about as long as `serverSmoke` again. The stand-in has a made-up account for every
+name and takes 1.5 seconds to answer. The run checks that:
+
+1. a new bot never gets the account's UUID, nor that of a player in the name cache;
+2. no spawn holds the server thread for a second, and nothing asks Mojang for a name or profile;
+3. a bot gets the UUID in the settings, unless its saves in this world are stored under another one:
+   then it keeps that one and its inventory, also when the settings have none and after it has died.
+
+Its log is in `build/server-smoke/last-online/`. Use made-up names with a full stop in them, which no
+account can have.
 
 **When you add or rename a `/bot` command**, add or change its line in `smoke-commands.txt`.
 

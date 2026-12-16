@@ -14,6 +14,7 @@ import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerCommonNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.wcfcarolina13.Entity.createFakePlayer;
+import net.wcfcarolina13.Frens;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,6 +41,7 @@ public final class ServerSmoke implements ModInitializer {
     /** A bot named like a player the server already knows. */
     private static final String NAMESAKE = "Namesake";
     private static final UUID PLAYER_ID = UUID.fromString("11111111-1111-4111-8111-111111111111");
+    private static final UUID SETTINGS_ID = UUID.fromString("aaaaaaaa-0000-3000-8000-00000000000a");
 
     private static final int SPAWN_AT = 20;
     private static final int CHECK_AT = 60;
@@ -58,6 +60,7 @@ public final class ServerSmoke implements ModInitializer {
     private int next;
     private int despawnAt = -1;
     private boolean finished;
+    private final OnlineSmoke online = Boolean.getBoolean("frens.smoke.online") ? new OnlineSmoke(report) : null;
 
     @Override
     public void onInitialize() {
@@ -78,6 +81,12 @@ public final class ServerSmoke implements ModInitializer {
     }
 
     private void step(MinecraftServer server, int now) throws Exception {
+        if (online != null) {
+            if (now >= SPAWN_AT && online.step(server)) {
+                finish(server, online.verdict());
+            }
+            return;
+        }
         if (now == SPAWN_AT) {
             execute(server, "bot spawn " + BOT + " admin");
             server.getApiServices().nameToIdCache().add(new PlayerConfigEntry(PLAYER_ID, NAMESAKE));
@@ -103,9 +112,16 @@ public final class ServerSmoke implements ModInitializer {
         } else if (despawnAt > 0 && now == despawnAt) {
             checkBotPresent(server);
             execute(server, "bot despawn " + BOT);
+            // Its inventory was saved under another ID; off an online-mode server the settings win.
+            Frens.CONFIG.setBotProfile(NAMESAKE, SETTINGS_ID.toString());
+            execute(server, "bot spawn " + NAMESAKE + " admin");
         } else if (despawnAt > 0 && now == despawnAt + SETTLE_TICKS) {
             if (server.getPlayerManager().getPlayer(BOT) != null) {
                 throw new Failure("the bot is still on the server after /bot despawn " + BOT);
+            }
+            ServerPlayerEntity namesake = server.getPlayerManager().getPlayer(NAMESAKE);
+            if (namesake == null || !namesake.getUuid().equals(SETTINGS_ID)) {
+                throw new Failure("a bot did not get the UUID the settings hold for it");
             }
             report.add("ran " + lines.stream().filter(Line::run).count() + " command lines, parsed "
                     + lines.size() + ", covering all " + lines.stream().map(Line::child).distinct().count()
@@ -226,7 +242,7 @@ public final class ServerSmoke implements ModInitializer {
         return dispatcher.parse(command, server.getCommandSource());
     }
 
-    private static void execute(MinecraftServer server, String command) {
+    static void execute(MinecraftServer server, String command) {
         LOGGER.info("run /{}", command);
         try {
             int result = server.getCommandManager().getDispatcher().execute(parse(server, command));

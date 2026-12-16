@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Start the built Frens jar on a throwaway headless Fabric server and report PASS or the first failure.
 
-Normally run through Gradle: ./gradlew serverSmoke
+Normally run through Gradle: ./gradlew serverSmoke, or ./gradlew serverSmokeOnline for --online
 Exit codes: 0 pass, 1 a check failed, 2 time limit reached, 3 setup is missing.
 Setup (server files and the EULA) is described in README.md next to this file.
 """
 import argparse
+import hashlib
 import http.server
+import json
 import os
 import re
 import shutil
@@ -17,17 +19,19 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 from pathlib import Path
 
 # Only these are copied from the base folder. Never a world, config, ops list or server.properties.
 BASE_PARTS = ["libraries", "versions", ".fabric/server", ".fabric/remappedJars"]
 LAUNCHER = "fabric-server-launch.jar"
 EXPECTED_MODE = "leveled-mapped"
+SLOW_ANSWER_SECONDS = 1.5
 
 PROPERTIES = """\
 server-ip=127.0.0.1
 server-port={port}
-online-mode=false
+online-mode={online}
 enable-rcon=false
 enable-query=false
 management-server-enabled=false
@@ -68,7 +72,8 @@ def verdict(log, result, exit_code):
     """(passed, reason). The log comes first: an early error explains a later symptom."""
     problem = check_log(log)
     if problem:
-        return False, problem
+        failed = result and result[0] != "PASS"
+        return False, f"{problem}; {result[0].removeprefix('FAIL ')}" if failed else problem
     if not result:
         return False, f"the server exited (code {exit_code}) before the check finished"
     if result[0] != "PASS":
@@ -79,21 +84,55 @@ def verdict(log, result, exit_code):
 
 
 class FakeMojang(http.server.BaseHTTPRequestHandler):
-    """Stands in for Mojang's services: knows nothing, and notes every name or profile lookup."""
+    """Stands in for Mojang's services and notes every name or profile lookup. It knows nobody, or
+    with --online has a made-up account for every name, and then answers slowly."""
     lookups = []
+    online = False
+    names = {"bbbbbbbb00003000800000000000000b": "Known.Player"}  # PLAYER_ID in OnlineSmoke.java
 
     def do_GET(self):
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        if "/profile" in self.path:
+        path = self.path.split("?")[0]
+        body = None
+        if "/profile" in path:
             self.lookups.append(self.path)
-        self.send_response(404)
-        self.send_header("Content-Length", "0")
+            if self.online:
+                time.sleep(SLOW_ANSWER_SECONDS)
+                body = self.account(path)
+        data = json.dumps(body).encode() if body else b""
+        self.send_response(200 if body else 404)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
         self.end_headers()
+        self.wfile.write(data)
 
     do_POST = do_GET
 
+    def account(self, path):
+        last = path.rsplit("/", 1)[1]
+        if "/lookup/name/" in path:
+            # The server asks in lower case; the answer has the account's own spelling.
+            made_up, name = account_id(last).hex, last.title()
+            self.names[made_up] = name
+            return {"id": made_up, "name": name}
+        # A profile by ID. "No.Session" has an account but no profile: a half-answered lookup.
+        name = self.names.get(last)
+        return None if name in (None, "No.Session") else {"id": last, "name": name, "properties": []}
+
+    def do_CONNECT(self):
+        """The server's https proxy: an address that is written into the code ends here too."""
+        self.lookups.append(self.path)
+        self.send_response(403)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def log_message(self, *args):
         pass
+
+
+def account_id(name):
+    """The made-up account of a name; OnlineSmoke.java works out the same one. Real ones are version 4."""
+    return uuid.UUID(bytes=hashlib.md5(b"made-up account:" + name.lower().encode()).digest(), version=3)
 
 
 def free_port():
@@ -116,7 +155,7 @@ def setup_problem(base):
     return None
 
 
-def prepare(base, run, mods, port):
+def prepare(base, run, mods, port, online):
     for part in BASE_PARTS:
         if (base / part).is_dir():
             shutil.copytree(base / part, run / part)
@@ -126,7 +165,7 @@ def prepare(base, run, mods, port):
     (run / "home").mkdir()
     for jar in [*base.glob("fabric-api-*.jar"), *mods]:
         shutil.copy2(jar, run / "mods")
-    (run / "server.properties").write_text(PROPERTIES.format(port=port))
+    (run / "server.properties").write_text(PROPERTIES.format(port=port, online=str(online).lower()))
 
 
 def stop(proc):
@@ -146,6 +185,8 @@ def main():
         os.environ.get("FRENS_SMOKE_BASE", Path.home() / ".cache/frens-server-smoke")))
     ap.add_argument("--out", type=Path, required=True, help="folder for the log of the last run")
     ap.add_argument("--limit", type=int, default=120, help="seconds before the server is stopped")
+    ap.add_argument("--online", action="store_true",
+                    help="run the bot ID checks on an online-mode server instead of the usual ones")
     ap.add_argument("mods", type=Path, nargs="+")
     args = ap.parse_args()
 
@@ -160,16 +201,22 @@ def main():
     run = Path(tempfile.mkdtemp(prefix="frens-smoke-"))
     log, result = run / "console.log", run / "smoke-result.txt"
     proc, timed_out = None, False
+    FakeMojang.online = args.online
+    (run / "hosts").touch()
     mojang = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeMojang)
     threading.Thread(target=mojang.serve_forever, daemon=True).start()
     try:
         port = free_port()
-        prepare(args.base, run, args.mods, port)
+        prepare(args.base, run, args.mods, port, args.online)
         command = [args.java, "-Xmx2G", "-Djava.awt.headless=true", f"-Duser.home={run / 'home'}",
                    # No run depends on the internet or a local model: nothing listens on port 9.
                    "-Dfrens.ollamaHost=http://127.0.0.1:9",
                    *(f"-Dminecraft.api.{host}.host=http://127.0.0.1:{mojang.server_port}"
                      for host in ("auth", "account", "session", "services", "profiles")),
+                   # Addresses that are not settings: https goes to the stand-in, no other name resolves.
+                   "-Dhttps.proxyHost=127.0.0.1", f"-Dhttps.proxyPort={mojang.server_port}",
+                   f"-Djdk.net.hosts.file={run / 'hosts'}",
+                   f"-Dfrens.smoke.online={str(args.online).lower()}",
                    f"-Dfrens.smoke.result={result}", f"-Dfrens.smoke.limitSeconds={args.limit + 15}",
                    "-jar", LAUNCHER, "nogui"]
         with log.open("wb") as out:

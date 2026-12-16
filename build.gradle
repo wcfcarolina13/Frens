@@ -178,14 +178,20 @@ if (gradle.startParameter.taskNames.any { it.toLowerCase().contains('serversmoke
 		addNestedDependencies = false
 	}
 
-	tasks.register('serverSmoke', Exec) {
-		group = 'verification'
-		description = 'Starts a throwaway headless server with the built jar, spawns a bot and checks every /bot command.'
-		dependsOn 'remapJar', 'remapServerSmokeJar'
-		commandLine 'python3', file('tools/server-smoke/server_smoke.py'),
-				'--java', "${System.getProperty('java.home')}/bin/java",
-				'--out', layout.buildDirectory.dir('server-smoke/last').get().asFile,
-				tasks.named('remapJar').get().archiveFile.get().asFile,
-				tasks.named('remapServerSmokeJar').get().archiveFile.get().asFile
+	def smokeRun = { String name, String what, String out, List<String> options ->
+		tasks.register(name, Exec) {
+			group = 'verification'
+			description = what
+			dependsOn 'remapJar', 'remapServerSmokeJar'
+			commandLine(['python3', file('tools/server-smoke/server_smoke.py'),
+					'--java', "${System.getProperty('java.home')}/bin/java",
+					'--out', layout.buildDirectory.dir("server-smoke/${out}").get().asFile,
+					*options,
+					tasks.named('remapJar').get().archiveFile.get().asFile,
+					tasks.named('remapServerSmokeJar').get().archiveFile.get().asFile])
+		}
 	}
+	smokeRun('serverSmoke', 'Starts a throwaway headless server with the built jar, spawns a bot and checks every /bot command.',
+			'last', [])
+	smokeRun('serverSmokeOnline', 'The same server in online mode: checks which ID each bot gets.', 'last-online', ['--online'])
 }
