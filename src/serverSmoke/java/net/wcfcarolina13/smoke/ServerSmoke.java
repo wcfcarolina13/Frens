@@ -9,6 +9,7 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.PlayerConfigEntry;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerCommonNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -26,6 +27,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
+import java.util.UUID;
 
 /**
  * Runs inside a throwaway dedicated server started by tools/server-smoke/server_smoke.py. Spawns one
@@ -35,6 +37,9 @@ import java.util.TreeSet;
 public final class ServerSmoke implements ModInitializer {
     private static final Logger LOGGER = LoggerFactory.getLogger("frens.smoke");
     private static final String BOT = "Smokey";
+    /** A bot named like a player the server already knows. */
+    private static final String NAMESAKE = "Namesake";
+    private static final UUID PLAYER_ID = UUID.fromString("11111111-1111-4111-8111-111111111111");
 
     private static final int SPAWN_AT = 20;
     private static final int CHECK_AT = 60;
@@ -75,9 +80,13 @@ public final class ServerSmoke implements ModInitializer {
     private void step(MinecraftServer server, int now) throws Exception {
         if (now == SPAWN_AT) {
             execute(server, "bot spawn " + BOT + " admin");
+            server.getApiServices().nameToIdCache().add(new PlayerConfigEntry(PLAYER_ID, NAMESAKE));
+            execute(server, "bot spawn " + NAMESAKE + " admin");
         } else if (now == CHECK_AT) {
             checkBotPresent(server);
             checkPacketListener(bot(server));
+            checkNamesake(server);
+            execute(server, "bot despawn " + NAMESAKE);
         } else if (now == COMMANDS_AT) {
             lines = readLines();
             checkTree(server);
@@ -120,6 +129,17 @@ public final class ServerSmoke implements ModInitializer {
         }
         if (bot.isRemoved() || !bot.isAlive() || bot.getEntityWorld().getEntity(bot.getUuid()) != bot) {
             throw new Failure("the bot is on the player list but not alive in the world");
+        }
+    }
+
+    /** A new bot must not become a player the server already knows. */
+    private static void checkNamesake(MinecraftServer server) {
+        ServerPlayerEntity namesake = server.getPlayerManager().getPlayer(NAMESAKE);
+        if (namesake == null) {
+            throw new Failure("the bot named like a known player is not on the player list");
+        }
+        if (namesake.getUuid().equals(PLAYER_ID)) {
+            throw new Failure("a new bot took the UUID of a known player with the same name");
         }
     }
 

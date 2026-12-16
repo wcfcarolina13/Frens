@@ -6,6 +6,7 @@ Exit codes: 0 pass, 1 a check failed, 2 time limit reached, 3 setup is missing.
 Setup (server files and the EULA) is described in README.md next to this file.
 """
 import argparse
+import http.server
 import os
 import re
 import shutil
@@ -14,6 +15,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -74,6 +76,24 @@ def verdict(log, result, exit_code):
     if exit_code != 0:
         return False, f"the checks passed but the server exited with code {exit_code}"
     return True, ""
+
+
+class FakeMojang(http.server.BaseHTTPRequestHandler):
+    """Stands in for Mojang's services: knows nothing, and notes every name or profile lookup."""
+    lookups = []
+
+    def do_GET(self):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        if "/profile" in self.path:
+            self.lookups.append(self.path)
+        self.send_response(404)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    do_POST = do_GET
+
+    def log_message(self, *args):
+        pass
 
 
 def free_port():
@@ -140,13 +160,15 @@ def main():
     run = Path(tempfile.mkdtemp(prefix="frens-smoke-"))
     log, result = run / "console.log", run / "smoke-result.txt"
     proc, timed_out = None, False
+    mojang = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeMojang)
+    threading.Thread(target=mojang.serve_forever, daemon=True).start()
     try:
         port = free_port()
         prepare(args.base, run, args.mods, port)
         command = [args.java, "-Xmx2G", "-Djava.awt.headless=true", f"-Duser.home={run / 'home'}",
-                   # Nothing listens on port 9, so no run depends on the internet or a local model.
+                   # No run depends on the internet or a local model: nothing listens on port 9.
                    "-Dfrens.ollamaHost=http://127.0.0.1:9",
-                   *(f"-Dminecraft.api.{host}.host=http://127.0.0.1:9"
+                   *(f"-Dminecraft.api.{host}.host=http://127.0.0.1:{mojang.server_port}"
                      for host in ("auth", "account", "session", "services", "profiles")),
                    f"-Dfrens.smoke.result={result}", f"-Dfrens.smoke.limitSeconds={args.limit + 15}",
                    "-jar", LAUNCHER, "nogui"]
@@ -163,6 +185,7 @@ def main():
     finally:
         if proc:
             stop(proc)
+        mojang.shutdown()
         for f in (log, result):
             if f.is_file():
                 shutil.copy2(f, args.out / f.name)
@@ -175,6 +198,9 @@ def main():
         print(f"SERVER SMOKE: FAIL, {args.limit} s limit reached: {stage} (log: {args.out / log.name})")
         return 2
     passed, reason = verdict(text, lines, proc.returncode)
+    if FakeMojang.lookups:
+        asked = f"the server asked Mojang for {', '.join(FakeMojang.lookups)}"
+        passed, reason = False, f"{reason}; {asked}" if reason else asked
     for line in lines[1:]:
         print("  " + line)
     print(f"SERVER SMOKE: PASS in {took}" if passed
