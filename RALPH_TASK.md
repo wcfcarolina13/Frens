@@ -1211,7 +1211,7 @@ open. "Needs Bradley" items are decisions, not code. The source handoffs are in 
 - [x] "Audio for \"Hey, incoming!\"." (also listed in untracked `AUDIO_NEEDED.md`; 1.1.261 handoff, 2026-10-17) → covered by "Ruled 2026-10-23 (Bradley): text only" (placeholder voice lines) below (triage 2026-10-23)
 - [x] "Extend the punctuation guard to the JSON resources." (1.1.261 handoff, 2026-10-17) — ✅ 1.1.283 003fd626
 - [x] ✅ 1.1.295 **P1 (S)** Ruled 2026-10-23 (Bradley): text only. Lines with only silent placeholder sounds show as chat text, voice skips them, placeholders removed (going into 1.1.295). Was: (uncertain) "#10 audio regeneration (needs Bradley's triage)" = "The missing `snow_golem_ammo` and other voice clips." (1.1.239 `ef4ea499` added empty-sound stubs only; 1.1.239 handoff, 2026-10-14; 1.1.223 handoff, 2026-09-25) (with the 1.1.295 session)
-- [ ] **P3 (M)** "Later: scene smoothing step 2 (scene boundaries in history)" (1.1.223 handoff, 2026-09-25)
+- [x] **P3 (M)** "Later: scene smoothing step 2 (scene boundaries in history)" (1.1.223 handoff, 2026-09-25) (closed 2026-12-16 per Bradley item 222: superseded by step 1, branch claude/scene-smoothing-step2 deleted)
 - [ ] **P3 (L)** "self-directed goals (proposer-only)." (1.1.223 handoff, 2026-09-25)
 - [x] "The Pocket installer's pre-wait EOF read, which can hang." (1.1.223 handoff, 2026-09-25) — ✅ 1.1.279 911b1243 (unit-tested; not run in the sandbox)
 - [x] **P2 (S)** "HEARD records (the owner's own replies) are never marked private." (1.1.224 changelog deferral, 2026-09-25) ✅ 1.1.296
@@ -1708,7 +1708,7 @@ and `3c548bd`) plus the motion-studio skill make a pipeline for showcase content
 - [ ] **A video that catches frens talking** (Bradley, 2026-11-13, "later on the roadmap"): baked-in scripted lines and
   soul chatter heard in play. The sandbox records muted, so this needs its sound turned on for that one recording.
   Destination for finished videos: Bradley's personal YouTube channel, embedded on the Modrinth page.
-- [ ] **Demo recording mode** (Bradley, 2026-11-19, big feature, scoping only, not started): while Bradley records,
+- [ ] **Demo recording mode** (Bradley, 2026-11-19, big feature, scoping only, not started) (ruling 2026-12-16, Bradley item 222: build as Bradley's own external recording tool outside the public mod, keeping creator tooling out of player UI): while Bradley records,
   a soul talks him through which Frens abilities to show next, and he talks back by mic. Related: "Showcase videos from
   replays" above and "Bot livestream" further up.
   - **What exists (read 2026-11-19):** souls take input only as typed chat and `/msg` whispers (`SoulChatRouter`). The
