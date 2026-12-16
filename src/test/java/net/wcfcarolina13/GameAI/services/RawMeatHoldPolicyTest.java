@@ -43,9 +43,8 @@ class RawMeatHoldPolicyTest {
     }
 
     @Test
-    void theCookLevelMatchesAutoCook() throws IOException {
-        String cook = Files.readString(Path.of("src/main/java/net/wcfcarolina13/GameAI/services/BotAutoCookingService.java"));
-        assertTrue(cook.contains("COOK_HUNGER_THRESHOLD = " + RawMeatHoldPolicy.COOK_FOOD_LEVEL + ";"));
+    void theCookLevelMatchesAutoCook() {
+        assertEquals(BotAutoCookingService.COOK_HUNGER_THRESHOLD, RawMeatHoldPolicy.COOK_FOOD_LEVEL);
     }
 
     @Test

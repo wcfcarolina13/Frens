@@ -28,7 +28,7 @@ public final class BotAutoCookingService {
     private static final Logger LOGGER = LoggerFactory.getLogger("bot-auto-cooking");
     private static final Random RNG = new Random();
 
-    private static final int COOK_HUNGER_THRESHOLD = 10;
+    static final int COOK_HUNGER_THRESHOLD = 10;
     private static final long START_COOLDOWN_TICKS = 20L * 14L;
     private static final long COLLECT_COOLDOWN_TICKS = 20L * 8L;
     private static final Map<UUID, Long> NEXT_DECISION_TICK = new ConcurrentHashMap<>();

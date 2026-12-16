@@ -1,10 +1,14 @@
 package net.wcfcarolina13.GameAI.skills.support;
 
+import net.wcfcarolina13.PathFinding.unified.NoPathReason;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,8 +36,8 @@ class WoodcutUnstandableStandsTest {
                 "MovementService no-walkable-path detail changed; update WoodcutUnstandableStands");
         assertTrue(movement.contains("\"partial plan stopped after \" + legs + \" legs reason=\" + plan.reason()"),
                 "MovementService partial-stop detail changed; update WoodcutUnstandableStands");
-        String reasons = source("src/main/java/net/wcfcarolina13/PathFinding/unified/NoPathReason.java");
-        assertTrue(reasons.contains("GOAL_NOT_STANDABLE"));
+        assertEquals(List.of("GOAL_NOT_STANDABLE"), Arrays.stream(NoPathReason.values()).map(NoPathReason::name)
+                .filter(name -> WoodcutUnstandableStands.isGoalNotStandable("reason=" + name)).toList());
     }
 
     private static String source(String relative) throws java.io.IOException {

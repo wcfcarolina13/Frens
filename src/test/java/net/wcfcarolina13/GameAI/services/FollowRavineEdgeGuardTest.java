@@ -132,10 +132,7 @@ class FollowRavineEdgeGuardTest {
     void dropGuardScanReachesWaterBelowATallDrop() throws IOException {
         String movement = Files.readString(Path.of(
                 "src/main/java/net/wcfcarolina13/GameAI/services/MovementService.java"));
-        java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("static final int FOLLOW_DROP_GUARD_SCAN = (\\d+);").matcher(movement);
-        assertTrue(m.find(), "deep scan constant");
-        assertTrue(Integer.parseInt(m.group(1)) >= 24, "scan reaches a pool well below a ravine rim");
+        assertTrue(MovementService.FOLLOW_DROP_GUARD_SCAN >= 24, "scan reaches a pool well below a ravine rim");
         assertTrue(movement.contains("while (drop < dropScan)") && movement.contains("if (drop > 0 && drop < dropScan)"),
                 "the sampler uses the caller's scan depth");
         assertTrue(movement.contains("sampleBlindLine(world, player, destination, startInWater, cells, facts, BLIND_WALK_DROP_SCAN);"),
