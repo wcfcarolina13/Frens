@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -70,7 +71,7 @@ class TreeStuckDropPolicyTest {
                 "the leaf under the bot goes only over a safe fall, or after 10 s stuck");
         assertTrue(src.contains("findLeafTowardTrunk(world, bot.getBlockPos(), trunk, belowIsSafe)"),
                 "the trunk strategy obeys the same rule for the leaf below");
-        assertTrue(src.indexOf("dropCanopyWaypoints(bot);") < src.indexOf("Strategy 1: Find a safe drop edge"),
+        assertTrue(at(src, "dropCanopyWaypoints(bot);") < at(src, "Strategy 1: Find a safe drop edge"),
                 "the canopy path is dropped when the bot gets down");
     }
 
@@ -136,8 +137,8 @@ class TreeStuckDropPolicyTest {
         int sideStep = src.indexOf("Strategy 3a: step onto a leaf beside it");
         int lastResortBreak = src.indexOf("boolean lastResortBreak =");
         assertTrue(sideStep > 0 && sideStep < lastResortBreak, "side step is weighed before the deep break");
-        assertTrue(src.indexOf("BlockPos sideStep = SIDE_STEP_TARGET.get(botId);")
-                        < src.indexOf("// If not on ground and no active target, just wait to land."),
+        assertTrue(at(src, "BlockPos sideStep = SIDE_STEP_TARGET.get(botId);")
+                        < at(src, "// If not on ground and no active target, just wait to land."),
                 "the step is steered before the airborne wait and the off-leaf handling");
     }
 
@@ -184,7 +185,7 @@ class TreeStuckDropPolicyTest {
                 "each commit checks the canopy drop count before it puts the waypoints back");
         String escape = Files.readString(Paths.get("src/main/java/net/wcfcarolina13/GameAI/services/TreeStuckEscapeService.java"));
         int drop = escape.indexOf("private static void dropCanopyWaypoints(");
-        assertTrue(escape.indexOf("CANOPY_DROP_EPOCH.merge(", drop) < escape.indexOf("FOLLOW_WAYPOINTS.remove(", drop),
+        assertTrue(at(escape, "CANOPY_DROP_EPOCH.merge(", drop) < at(escape, "FOLLOW_WAYPOINTS.remove(", drop),
                 "the count moves on every drop, waypoints or none");
     }
 
@@ -206,11 +207,11 @@ class TreeStuckDropPolicyTest {
         assertTrue(src.contains("if (arrived || leftCanopy || outOfTime ||"), "a step under way is given up when time runs out");
         assertTrue(src.contains("if (sideStepTimeLeft && !TreeStuckDropPolicy.isSafeDrop(columnWorst)"),
                 "no new step, and no hold on the trunk strategy, past the cap");
-        int strategy3a = src.indexOf("Strategy 3a: step onto a leaf beside it");
+        int strategy3a = at(src, "Strategy 3a: step onto a leaf beside it");
         int start = src.indexOf("SIDE_STEP_FIRST_TICK.putIfAbsent(botId, now);");
         assertTrue(start > strategy3a && start < src.indexOf("startLeafMine(bot, inTheWay, target);"),
                 "the clock starts at the first step or leaf cleared for one");
-        int clearState = src.indexOf("public static void clearState(");
+        int clearState = at(src, "public static void clearState(");
         assertTrue(src.indexOf("SIDE_STEP_FIRST_TICK.remove(botId);", clearState) > clearState,
                 "and resets once the bot is off the canopy");
     }
@@ -229,21 +230,21 @@ class TreeStuckDropPolicyTest {
 
         String src = Files.readString(Paths.get("src/main/java/net/wcfcarolina13/GameAI/services/TreeStuckEscapeService.java"));
         assertFalse(src.contains("betterColumnBeside ? null : findNearbyTrunk"), "a kept column no longer stops the whole trunk strategy");
-        assertTrue(src.indexOf("breakSpoilsHeldColumn(heldColumn,") > src.indexOf("findLeafTowardTrunk(world, bot.getBlockPos(), trunk, belowIsSafe)"));
+        assertTrue(at(src, "breakSpoilsHeldColumn(heldColumn,") > at(src, "findLeafTowardTrunk(world, bot.getBlockPos(), trunk, belowIsSafe)"));
     }
 
     @Test
     void theCanopyDropCountIsDroppedWhenTheBotLeavesOrTheWorldStops() throws Exception {
         String frens = Files.readString(Paths.get("src/main/java/net/wcfcarolina13/Frens.java"));
-        int stopped = frens.indexOf("ServerLifecycleEvents.SERVER_STOPPED.register(");
+        int stopped = at(frens, "ServerLifecycleEvents.SERVER_STOPPED.register(");
         int disconnect = frens.indexOf("ServerPlayConnectionEvents.DISCONNECT.register(");
         int reset = frens.indexOf("TreeStuckEscapeService.resetSession();");
         int forget = frens.indexOf("TreeStuckEscapeService.forgetBot(player.getUuid());");
         assertTrue(reset > stopped && reset < disconnect, "world stop");
         assertTrue(forget > disconnect, "bot leaves");
         String escape = Files.readString(Paths.get("src/main/java/net/wcfcarolina13/GameAI/services/TreeStuckEscapeService.java"));
-        int forgetBody = escape.indexOf("public static void forgetBot(");
-        int resetBody = escape.indexOf("public static void resetSession(");
+        int forgetBody = at(escape, "public static void forgetBot(");
+        int resetBody = at(escape, "public static void resetSession(");
         assertTrue(escape.indexOf("CANOPY_DROP_EPOCH.remove(botId);", forgetBody) > forgetBody);
         assertTrue(escape.indexOf("CANOPY_DROP_EPOCH.clear();", resetBody) > resetBody);
         int clearState = escape.indexOf("public static void clearState(");
@@ -312,7 +313,7 @@ class TreeStuckDropPolicyTest {
         int setMode = handler.indexOf("private static void setMode(ServerPlayerEntity bot, Mode mode) {");
         int next = handler.indexOf("private static Mode getMode(", setMode);
         String body = handler.substring(setMode, next);
-        assertTrue(body.indexOf("Mode previous = state != null ? state.mode : null;") < body.indexOf("state.mode = mode;"),
+        assertTrue(at(body, "Mode previous = state != null ? state.mode : null;") < at(body, "state.mode = mode;"),
                 "the old mode is read before it is overwritten");
         assertTrue(body.contains("followChangeResetsSideStepCap(previous == Mode.FOLLOW, mode == Mode.FOLLOW)")
                 && body.contains("TreeStuckEscapeService.resetSideStepCap(bot.getUuid())"));

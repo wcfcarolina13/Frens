@@ -16,8 +16,17 @@ final class HotbarLockTable {
     record Lock(int slot, long untilTick, String reason) {
     }
 
-    private final Map<UUID, Lock> locks = new ConcurrentHashMap<>();
+    private final Map<UUID, Lock> locks;
     private final Map<UUID, Long> lastLogTick = new ConcurrentHashMap<>();
+
+    HotbarLockTable() {
+        this(new ConcurrentHashMap<>());
+    }
+
+    /** For tests that write a lock between the read and the remove in {@link #active}. */
+    HotbarLockTable(ConcurrentHashMap<UUID, Lock> locks) {
+        this.locks = locks;
+    }
 
     void lock(UUID id, int slot, long nowTick, long ttlTicks, String reason) {
         if (id == null) {

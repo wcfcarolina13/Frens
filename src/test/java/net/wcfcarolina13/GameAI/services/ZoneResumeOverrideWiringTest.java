@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -60,7 +61,7 @@ class ZoneResumeOverrideWiringTest {
         String src = Files.readString(Paths.get("src/main/java/net/wcfcarolina13/GameAI/services/SkillResumeService.java"));
         int helper = src.indexOf("public static void flagManualResumeForHazard(");
         String body = src.substring(helper, src.indexOf("\n    }\n", helper));
-        assertTrue(body.indexOf("flagManualResume(bot);") < body.indexOf("if (protectedZoneHazard)"),
+        assertTrue(at(body, "flagManualResume(bot);") < at(body, "if (protectedZoneHazard)"),
                 "Resume is flagged first, then the override for a zone");
         assertTrue(body.contains("flagZoneOverridePending(bot);"));
     }

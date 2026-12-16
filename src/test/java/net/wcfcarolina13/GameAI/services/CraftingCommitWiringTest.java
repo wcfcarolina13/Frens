@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -130,14 +131,14 @@ class CraftingCommitWiringTest {
         for (String hop : hops) {
             assertNoWaits(hop, "commitCraft hop");
             assertEquals(2, count(hop, "restoreInventory(inventory, before)"), "short and throwing consumes both roll back");
-            assertTrue(hop.indexOf("snapshotInventory(") < hop.indexOf("consumes.getAsBoolean()"));
-            assertTrue(hop.indexOf("consumes.getAsBoolean()") < hop.indexOf("insertStack("));
+            assertTrue(at(hop, "snapshotInventory(") < at(hop, "consumes.getAsBoolean()"));
+            assertTrue(at(hop, "consumes.getAsBoolean()") < at(hop, "insertStack("));
         }
         assertFalse(commit.substring(0, commit.indexOf("SupplyServerHop.hop(")).contains("makeRoomForOutput("),
                 "no make-room before the consume");
         // Leftover output: room is made on the caller's thread, then one insert hop each.
         String leftover = block(source, "private static int placeLeftoverOutput(");
-        assertTrue(leftover.indexOf("makeRoomForOutput(") < leftover.indexOf("SupplyServerHop.hop("));
+        assertTrue(at(leftover, "makeRoomForOutput(") < at(leftover, "SupplyServerHop.hop("));
         for (String hop : callArguments(leftover, "SupplyServerHop.hop(")) {
             assertNoWaits(hop, "leftover hop");
         }

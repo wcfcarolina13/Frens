@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PlayerPreferenceReceiverWiringTest {
@@ -65,7 +66,7 @@ class PlayerPreferenceReceiverWiringTest {
             assertTrue(limited.contains("ServerPlayNetworking.send(sender,new" + state + "(current))"));
             assertTrue(limited.endsWith("return;"));
             assertFalse(limited.contains("Frens.CONFIG.set"));
-            assertTrue(body.indexOf("PlayerPreferenceGate.Decision.RATE_LIMITED") < body.indexOf("Frens.CONFIG.set"));
+            assertTrue(at(body, "PlayerPreferenceGate.Decision.RATE_LIMITED") < at(body, "Frens.CONFIG.set"));
         }
     }
 

@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.regex.Pattern;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -26,12 +27,12 @@ class ClientPacketGateWiringTest {
     void everyStoringLabelPathCapsThroughThePolicy() throws IOException {
         String bases = flatten(BASES);
         String set = method(bases, "applyBaseSet");
-        assertTrue(set.indexOf("label = BaseScreenLimitPolicy.capLabel(label);") < set.indexOf("labelInUse("));
+        assertTrue(at(set, "label = BaseScreenLimitPolicy.capLabel(label);") < at(set, "labelInUse("));
         String rename = method(bases, "applyBaseRename");
-        assertTrue(rename.indexOf("newLabel = BaseScreenLimitPolicy.capLabel(newLabel);") < rename.indexOf("labelInUse("));
+        assertTrue(at(rename, "newLabel = BaseScreenLimitPolicy.capLabel(newLabel);") < at(rename, "labelInUse("));
         String village = receiver(bases, "BaseMapVillagePayload");
-        assertTrue(village.indexOf("BaseScreenLimitPolicy.capLabel(") < village.indexOf("labelInUse("));
-        assertTrue(village.indexOf("labelInUse(") < village.indexOf("MappedVillageService.save("));
+        assertTrue(at(village, "BaseScreenLimitPolicy.capLabel(") < at(village, "labelInUse("));
+        assertTrue(at(village, "labelInUse(") < at(village, "MappedVillageService.save("));
     }
 
     @Test
@@ -62,7 +63,7 @@ class ClientPacketGateWiringTest {
         assertTrue(send.contains("resolveControlledBot(player.getCommandSource().getServer(), botAliasContext, player, \"bases_list\")"));
         assertFalse(bases.contains(", null, null)"), "no ungated resolveControlledBot call remains");
         // Home mark and lodestone destinations come only from the gated bot.
-        assertTrue(send.indexOf("ServerPlayerEntity selectedBot = resolveControlledBot(") < send.indexOf("getPreferredHomeBaseLabel(selectedBot)"));
+        assertTrue(at(send, "ServerPlayerEntity selectedBot = resolveControlledBot(") < at(send, "getPreferredHomeBaseLabel(selectedBot)"));
         assertTrue(block(send, "if (selectedBot != null) { for (").contains("findLodestoneCompasses(selectedBot)"));
     }
 
@@ -158,7 +159,7 @@ class ClientPacketGateWiringTest {
         String denied = block(send, "if (bot == null || bot.isRemoved() || !BotAccessGate.permits(player, bot, \"cookables_list\"))");
         assertTrue(denied.contains("new CookablesPayload(\"[]\")"));
         assertTrue(denied.contains("return;"));
-        assertTrue(send.indexOf("\"cookables_list\"") < send.indexOf("SmeltingService.listCookableIds("));
+        assertTrue(at(send, "\"cookables_list\"") < at(send, "SmeltingService.listCookableIds("));
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────

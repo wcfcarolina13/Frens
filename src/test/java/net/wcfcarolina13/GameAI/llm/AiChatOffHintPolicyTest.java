@@ -2,6 +2,7 @@ package net.wcfcarolina13.GameAI.llm;
 
 import org.junit.jupiter.api.Test;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -41,7 +42,7 @@ class AiChatOffHintPolicyTest {
         assertFalse(n.contains("–"));
         assertFalse(n.contains(";"));
         assertTrue(n.contains("Guide"));
-        assertTrue(n.indexOf("/bot") < n.indexOf("AI setup"), "commands first, AI setup second");
+        assertTrue(at(n, "/bot") < at(n, "AI setup"), "commands first, AI setup second");
         assertTrue(n.contains("AI setup"));
     }
 }

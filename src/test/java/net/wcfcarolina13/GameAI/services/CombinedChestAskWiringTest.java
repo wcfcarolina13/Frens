@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.regex.Pattern;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -67,7 +68,7 @@ class CombinedChestAskWiringTest {
         String ladders = block(src, "private static int craftLadders(");
         assertOrder(ladders, "askChestForKnownCraft(bot, source, Items.LADDER, amountRequested, s -> false, true)",
                 "ensureCraftingStation(bot, source)", "ensureSticks(bot, source, neededSticks)");
-        assertTrue(ladders.indexOf("hasRecipePermission(") < ladders.indexOf("askChestForKnownCraft("),
+        assertTrue(at(ladders, "hasRecipePermission(") < at(ladders, "askChestForKnownCraft("),
                 "a recipe the bot may not craft is never asked for");
         String torches = block(src, "private static int craftTorches(");
         assertOrder(torches, "askChestForKnownCraft(bot, source, Items.TORCH, targetTorches, CraftingHelper::isTorchFuel, false)",
@@ -77,7 +78,7 @@ class CombinedChestAskWiringTest {
                 "ensureItemAvailable(bot, source, Items.CHARCOAL, charcoal + fuelShort);");
         assertFalse(torches.contains("ensureItemAvailable(bot, source, Items.COAL, craftsNeeded)"),
                 "charcoal the bundle granted must not open a second prompt for coal");
-        assertTrue(torches.indexOf("hasRecipePermission(") < torches.indexOf("askChestForKnownCraft("),
+        assertTrue(at(torches, "hasRecipePermission(") < at(torches, "askChestForKnownCraft("),
                 "a recipe the bot may not craft is never asked for");
         assertFalse(torches.contains("ensureCraftingStation("), "a torch is a 2x2 recipe: no table in its ask");
         String shield = block(src, "private static int craftShield(");

@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -34,7 +35,7 @@ class SurfaceRecoveryFollowWiringTest {
         assertTrue(busy >= 0 && busy < suspend, "a refused start never touches follow");
         assertTrue(gate >= 0 && gate < suspend, "only a plain player follow is suspended");
         assertTrue(suspend < work, "follow suspended before the ascent");
-        assertTrue(body.lastIndexOf("try {", suspend) > body.indexOf("followResume = null"),
+        assertTrue(body.lastIndexOf("try {", suspend) > at(body, "followResume = null"),
                 "suspend sits inside the try, so the finally always runs after it");
         assertTrue(abortRead > work && abortRead < complete, "abort read before complete drops the ticket");
         assertTrue(complete < resume, "ticket completed before follow resumes");

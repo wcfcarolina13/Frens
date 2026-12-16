@@ -744,7 +744,7 @@ public final class SoulEventObserver {
      * sentences) into a small, coarse category safe to store as an event fact. Never stores the
      * raw reason text itself.
      */
-    private static String sanitizeReasonCategory(String rawReason) {
+    static String sanitizeReasonCategory(String rawReason) {
         if (rawReason == null || rawReason.isBlank()) {
             return "";
         }

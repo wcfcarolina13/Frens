@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BotAnvilAccessTest {
@@ -18,7 +19,7 @@ class BotAnvilAccessTest {
         assertTrue(denial.contains("ChatUtils.sendSystemMessage("));
         assertTrue(denial.contains("permission"));
         assertTrue(denial.contains("return;"));
-        int gate = source.indexOf("BotAccessGate.permits(");
+        int gate = at(source, "BotAccessGate.permits(");
         assertTrue(gate < source.indexOf("findNearestAnvil("));
         assertTrue(gate < source.indexOf("bot.getInventory()"));
     }
@@ -45,7 +46,7 @@ class BotAnvilAccessTest {
         assertTrue(guard < click.indexOf("super.onSlotClick("));
         String output = method(source, "protected boolean canTakeOutput(");
         int outputGuard = output.indexOf("if (!canUse(player)) return false;");
-        assertTrue(outputGuard > output.indexOf("if (bot == null)"));
+        assertTrue(outputGuard > at(output, "if (bot == null)"));
         assertTrue(outputGuard < output.indexOf("bot.experienceLevel"));
     }
 

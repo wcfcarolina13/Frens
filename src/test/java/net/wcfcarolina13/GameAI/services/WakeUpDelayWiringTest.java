@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WakeUpDelayWiringTest {
@@ -33,7 +34,7 @@ class WakeUpDelayWiringTest {
     @Test
     void retryRechecksCurrentRegistrationAndControllerBeforeConsumingCooldown() throws IOException {
         String retry = retry();
-        int stamp = retry.indexOf("CO_SLEEP_QUEUED_TICK.put(botId, retryTick)");
+        int stamp = at(retry, "CO_SLEEP_QUEUED_TICK.put(botId, retryTick)");
         assertBefore(retry, "!BotEventHandler.isRegisteredBot(bot)", stamp);
         assertBefore(retry, "CompanionCommunicationPolicy.resolveController(server, bot)", stamp);
         assertBefore(retry, "!commander.getUuid().equals(retryPlayer.getUuid())", stamp);

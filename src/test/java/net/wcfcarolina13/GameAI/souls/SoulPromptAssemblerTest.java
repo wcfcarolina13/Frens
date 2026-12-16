@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -229,8 +230,8 @@ class SoulPromptAssemblerTest {
                 List.of(), List.of(), "How are we doing?", Duration.ofSeconds(60));
         String state = authoritativeStateMessage(request); // helper: find the system msg containing "SITUATION"
         assertTrue(state.contains("SITUATION"));
-        assertTrue(state.indexOf("zombie") < state.indexOf("GUARD"));           // hazards before mode
-        assertTrue(state.indexOf("GUARD") < state.indexOf("companion for"));    // mode before relationship
+        assertTrue(at(state, "zombie") < at(state, "GUARD"));           // hazards before mode
+        assertTrue(at(state, "GUARD") < at(state, "companion for"));    // mode before relationship
         assertTrue(state.contains("northeast"));
     }
 
@@ -314,7 +315,7 @@ class SoulPromptAssemblerTest {
                 List.of(), List.of(), "What's around?", Duration.ofSeconds(60));
         String state = authoritativeStateMessage(request);
         assertTrue(state.contains("Animals nearby: horse x2, wolf."));
-        assertTrue(state.indexOf("Mode: IDLE") < state.indexOf("Animals nearby"),
+        assertTrue(at(state, "Mode: IDLE") < at(state, "Animals nearby"),
                 "nearby-animals line renders with logistics, after mode");
     }
 
@@ -333,7 +334,7 @@ class SoulPromptAssemblerTest {
         String state = authoritativeStateMessage(request);
         assertTrue(state.contains("Standing on Grass Block; nearby blocks: Oak Log, Stone, Dirt, Water."),
                 state);
-        assertTrue(state.indexOf("Mode: IDLE") < state.indexOf("Standing on"),
+        assertTrue(at(state, "Mode: IDLE") < at(state, "Standing on"),
                 "standing-on/nearby-blocks line renders with logistics, after mode");
     }
 

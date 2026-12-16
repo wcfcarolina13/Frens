@@ -15,6 +15,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -57,7 +58,7 @@ class PlayerTextPunctuationGuardTest {
 
     private static final Pattern LITERAL = Pattern.compile("\"(?:[^\"\\\\\\n]|\\\\.)*\"");
     private static final Pattern LOG_CALL = Pattern.compile(
-            "LOGGER\\.|logger\\.|LOG\\.|\\.(?:info|warn|debug|error|trace)\\(|debugChest\\(|logStageWarn\\(|System\\.(?:out|err)");
+            "LOGGER\\.|logger\\.|LOG\\.|\\.(?:info|warn|debug|error|trace)\\(|debugChest\\(|logStageWarn\\(|(?<!void )logDiagnostic\\(|System\\.(?:out|err)");
 
     @Test
     void playerTextHasNoEmDashOrSemicolon() throws IOException {
@@ -108,6 +109,20 @@ class PlayerTextPunctuationGuardTest {
         scanJson("soul", JsonParser.parseString("{\"identity\":[\"prompt; allowed\"],"
                 + "\"displayName\":\"bad; name\",\"examples\":[{\"content\":\"bad\\u2014line\"}]}"), false, hits);
         assertTrue(hits.size() == 2, hits.toString());
+    }
+
+    @Test
+    void diagnosticLogTextIsSkippedButPlayerTextStillCounts() {
+        List<String> hits = new ArrayList<>();
+        scan("Cook", List.of(
+                "logDiagnostic(bot, nowTick, \"no fuel; waiting\");",
+                "logDiagnostic(bot, nowTick,",
+                "        \"no furnace; waiting\");",
+                "say(bot, \"No fuel; waiting.\");",
+                "private static void logDiagnostic(Bot bot, long nowTick, String why) {",
+                "    say(bot, \"No furnace; waiting.\");"), hits);
+        assertEquals(List.of("Cook:4: say(bot, \"No fuel; waiting.\");",
+                "Cook:6: say(bot, \"No furnace; waiting.\");"), hits);
     }
 
     private static void scanJson(String location, JsonElement value, boolean playerText, List<String> hits) {

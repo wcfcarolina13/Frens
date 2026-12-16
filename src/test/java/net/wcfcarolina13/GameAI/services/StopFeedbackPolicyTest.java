@@ -2,23 +2,12 @@ package net.wcfcarolina13.GameAI.services;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
 import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StopFeedbackPolicyTest {
-
-    @Test
-    void reasonStaysInTheManualStopSoulBucket() {
-        // Mirrors SoulEventObserver.sanitizeReasonCategory: these substrings are checked before "stop".
-        String lower = StopFeedbackPolicy.MANUAL_STOP_REASON.toLowerCase(Locale.ROOT);
-        assertTrue(lower.contains("stop"));
-        for (String earlier : List.of("respawn", "stopping", "preempt", "interrupted by new command", "threat", "danger")) {
-            assertFalse(lower.contains(earlier), "reason must not contain '" + earlier + "'");
-        }
-    }
 
     @Test
     void reasonNamesNoCommandAndNoDashOrSemicolon() {
@@ -53,16 +42,6 @@ class StopFeedbackPolicyTest {
         assertFalse(reason.contains(";"));
         assertFalse(reason.matches("^[a-z]+(-[a-z]+)+$"));
         assertFalse(StopFeedbackPolicy.isManualStop(reason));
-    }
-
-    @Test
-    void creeperAbortReasonStaysOutOfTheSoulBuckets() {
-        // Mirrors SoulEventObserver.sanitizeReasonCategory: the old "creeper-fuse" key bucketed as "other".
-        String lower = CreeperEvasionPolicy.ABORT_REASON.toLowerCase(Locale.ROOT);
-        for (String word : List.of("respawn", "stopping", "preempt", "interrupted by new command",
-                "threat", "danger", "halt", "stop")) {
-            assertFalse(lower.contains(word), "reason must not contain '" + word + "'");
-        }
     }
 
     @Test

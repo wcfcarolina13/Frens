@@ -7,6 +7,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A new push to a pull request cancels its older run. Every other run gets its own group, because
+# runs that share a group also replace each other while they wait, and main must never lose one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -41,6 +47,9 @@ jobs:
           path: build/reports/tests/test
           if-no-files-found: ignore
           retention-days: 3
+
+      - name: Test the log tools
+        run: python3 -m unittest discover -s tools/logs -p 'test_*.py'
 
       - name: Locate distributable jar
         id: jar

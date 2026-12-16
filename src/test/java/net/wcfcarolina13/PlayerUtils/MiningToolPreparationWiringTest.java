@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MiningToolPreparationWiringTest {
@@ -44,8 +45,8 @@ class MiningToolPreparationWiringTest {
         assertTrue(body.contains("}, HarmlessFallbackPolicy.Outcome.TIMED_OUT)"));
         String caught = body.substring(body.indexOf("catch (Throwable t)"));
         assertTrue(caught.contains("return HarmlessFallbackPolicy.Outcome.NO_SAFE_ITEM;"));
-        assertTrue(body.indexOf("switchToHarmlessFallbackOnThread(bot, target)")
-                < body.indexOf("ItemStack held = bot.getMainHandStack()"));
+        assertTrue(at(body, "switchToHarmlessFallbackOnThread(bot, target)")
+                < at(body, "ItemStack held = bot.getMainHandStack()"));
         assertTrue(body.contains("return held.isEmpty() || (isNonWeaponMiningFallback(held) && !wastesDrop(held, target))\n"
                 + "                        ? HarmlessFallbackPolicy.Outcome.EQUIPPED\n"
                 + "                        : HarmlessFallbackPolicy.Outcome.NO_SAFE_ITEM;"));
@@ -74,8 +75,8 @@ class MiningToolPreparationWiringTest {
         assertTrue(first >= 0 && second > first);
         assertRefuses(preserve.substring(first, second), "return miningResult;");
         assertRefuses(preserve.substring(second), "return miningResult;");
-        assertTrue(source.indexOf(normalGuard) < source.indexOf("bot.swingHand(Hand.MAIN_HAND)"));
-        assertTrue(source.indexOf(normalGuard) < source.indexOf("MINING_EXECUTOR.scheduleAtFixedRate"));
+        assertTrue(at(source, normalGuard) < at(source, "bot.swingHand(Hand.MAIN_HAND)"));
+        assertTrue(at(source, normalGuard) < at(source, "MINING_EXECUTOR.scheduleAtFixedRate"));
     }
 
     @Test
@@ -83,7 +84,7 @@ class MiningToolPreparationWiringTest {
         String source = source("MiningTool.java");
         String guard = "if (!swapped)";
         assertRefuses(block(source, guard), "return;");
-        int refusalAt = source.indexOf(guard);
+        int refusalAt = at(source, guard);
         assertTrue(refusalAt < source.indexOf("lastRepollSwap.set(bot.getMainHandStack().copy())"));
         assertTrue(refusalAt < source.indexOf("bot.interactionManager.tryBreakBlock(targetBlockPos)"));
     }

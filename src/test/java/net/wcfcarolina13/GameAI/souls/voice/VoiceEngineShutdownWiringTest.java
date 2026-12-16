@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -85,7 +86,7 @@ class VoiceEngineShutdownWiringTest {
                 "private static void extract(Path archive, Path destDir)");
         String tar = extract.substring(extract.indexOf("new ProcessBuilder(\"tar\""));
         assertTrue(tar.contains(".redirectOutput(ProcessBuilder.Redirect.DISCARD)"));
-        assertTrue(tar.indexOf(".redirectErrorStream(true)") < tar.indexOf(".redirectOutput("));
+        assertTrue(at(tar, ".redirectErrorStream(true)") < at(tar, ".redirectOutput("));
     }
 
     @Test
@@ -100,17 +101,6 @@ class VoiceEngineShutdownWiringTest {
         assertFalse(source.contains("baseUrl() + \"/api/"), "no string concatenation of the base URL");
         assertTrue(block(source, "public static void pull(String tag, Progress progress)")
                 .contains("OllamaEndpointPolicy.endpoint(baseUrl(), \"/api/pull\")"));
-    }
-
-    @Test
-    void soulProviderAndSettingsShareTheEndpointPolicy() throws IOException {
-        String provider = flatten(SOULS.resolve("OllamaSoulProvider.java"));
-        assertFalse(provider.contains("baseUri.resolve("), "resolve drops a reverse-proxy path prefix");
-        assertTrue(provider.contains("OllamaEndpointPolicy.endpoint(baseUri, \"/api/chat\")"));
-        assertTrue(provider.contains("OllamaEndpointPolicy.endpoint(baseUri, \"/api/tags\")"));
-        String settings = flatten(SOULS.resolve("SoulSettings.java"));
-        assertTrue(settings.contains("OllamaEndpointPolicy.isSupportedScheme(baseUri.getScheme())"));
-        assertTrue(settings.contains("OllamaEndpointPolicy.SCHEME_ERROR"));
     }
 
     private static String flatten(Path path) throws IOException {
