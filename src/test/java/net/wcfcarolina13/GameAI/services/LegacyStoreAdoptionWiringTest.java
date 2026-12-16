@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Source-text checks that the seven fingerprinted stores adopt at start and recover from unreadable files. */
@@ -68,7 +69,7 @@ class LegacyStoreAdoptionWiringTest {
         assertTrue(src.contains(".requires(Frens::isServerAdmin)"));
         assertTrue(src.contains("CommandManager.literal(\"from\")"));
         assertTrue(src.contains("case INVALID_SOURCE ->"));
-        int registry = src.indexOf("private static int registry(");
+        int registry = at(src, "private static int registry(");
         assertTrue(src.indexOf("if (!Frens.isServerAdmin(source)) return refuse(source);", registry) > registry);
     }
 
@@ -80,8 +81,8 @@ class LegacyStoreAdoptionWiringTest {
         String listener = src.substring(join, end);
         int notices = listener.indexOf("UnreadableStoreFile.adminNotices()");
         assertTrue(notices > 0);
-        assertTrue(listener.indexOf("BotWorldStateService.pendingLegacyAliases(server)") < notices);
-        assertTrue(listener.indexOf("registryPreview(store, world)") < notices);
+        assertTrue(at(listener, "BotWorldStateService.pendingLegacyAliases(server)") < notices);
+        assertTrue(at(listener, "registryPreview(store, world)") < notices);
         assertEquals(-1, listener.indexOf("registryPreview(", notices), "no store load after the notice");
     }
 }

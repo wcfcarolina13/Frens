@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -85,7 +86,7 @@ class VoiceEngineShutdownWiringTest {
                 "private static void extract(Path archive, Path destDir)");
         String tar = extract.substring(extract.indexOf("new ProcessBuilder(\"tar\""));
         assertTrue(tar.contains(".redirectOutput(ProcessBuilder.Redirect.DISCARD)"));
-        assertTrue(tar.indexOf(".redirectErrorStream(true)") < tar.indexOf(".redirectOutput("));
+        assertTrue(at(tar, ".redirectErrorStream(true)") < at(tar, ".redirectOutput("));
     }
 
     @Test

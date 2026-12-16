@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -105,14 +106,14 @@ class CraftingStationPolicyTest {
                 && quietReturn < line.indexOf("CRAFT_FULL_PACK_LINE.put("), "a quiet refusal neither chats nor eats the throttle");
         // ensureSticks clears the flag before anything else.
         String sticks = bodyOf(source, "private static boolean ensureSticks(ServerPlayerEntity bot, ServerCommandSource source, int needed, boolean quiet)");
-        assertTrue(sticks.indexOf("LAST_CRAFT_REFUSED_FULL_PACK.set(Boolean.FALSE);") < sticks.indexOf("craftSticks("));
+        assertTrue(at(sticks, "LAST_CRAFT_REFUSED_FULL_PACK.set(Boolean.FALSE);") < at(sticks, "craftSticks("));
         // Every stick shortfall line asks first: ladder, torch, fence, tool, fishing rod.
         assertEquals(5, count(source, "CraftingStationPolicy.reportStickShortfall("));
         String tool = bodyOf(source, "private static int craftToolWithMaterial(");
-        assertTrue(tool.indexOf("CraftingStationPolicy.reportStickShortfall(packFull)") < tool.indexOf("\"Missing sticks. Need \""));
+        assertTrue(at(tool, "CraftingStationPolicy.reportStickShortfall(packFull)") < at(tool, "\"Missing sticks. Need \""));
         assertTrue(tool.contains("shortfall.message = fullPackCraftLine(Items.STICK);"), "a strict craft names the full pack");
         String fence = source.substring(source.indexOf("boolean stickCraftRefused = takeFullPackRefusal();"));
-        assertTrue(fence.indexOf("reportStickShortfall(stickCraftRefused)") < fence.indexOf("reportMissing(source, \"fence\""));
+        assertTrue(at(fence, "reportStickShortfall(stickCraftRefused)") < at(fence, "reportMissing(source, \"fence\""));
         // The stick and table sub-crafts pass quiet through.
         assertTrue(bodyOf(source, "private static int craftWithPlanks(").contains("Map.of(), quiet)"));
     }
@@ -718,7 +719,7 @@ class CraftingStationPolicyTest {
         String fullPack = bodyOf(helper, "private static void sendFullPackCraftLine(");
         assertTrue(fullPack.contains("sayEvenIfQuiet(source, fullPackCraftLine(output));"),
                 "the full-pack line is silenced by a quiet craft");
-        assertTrue(fullPack.indexOf("CRAFT_FULL_PACK_LINE.put(") < fullPack.indexOf("sayEvenIfQuiet("),
+        assertTrue(at(fullPack, "CRAFT_FULL_PACK_LINE.put(") < at(fullPack, "sayEvenIfQuiet("),
                 "the full-pack line bypasses quiet without its throttle");
         assertEquals(2, count(helper, "sayEvenIfQuiet("), "another line bypasses quiet");
         assertTrue(bodyOf(mainSource("src/main/java/net/wcfcarolina13/GameAI/services/ToolProvisionService.java"),

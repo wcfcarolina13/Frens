@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -42,7 +43,7 @@ class FarmHotbarHelperHopWiringTest {
         }
         String farm = Files.readString(Path.of(DIR + "FarmSkill.java"));
         int access = farm.indexOf("private static int ensureHotbarAccess(ServerPlayerEntity bot, int slot) {");
-        assertTrue(farm.indexOf("if (slot >= 0 && slot < 9)", access) < farm.indexOf("callOnServerThreadRetrying", access),
+        assertTrue(at(farm, "if (slot >= 0 && slot < 9)", access) < at(farm, "callOnServerThreadRetrying", access),
                 "a hotbar slot returns before any hop");
     }
 }

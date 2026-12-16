@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -101,7 +102,7 @@ class AtomicStoreWiringTest {
         assertTrue(block(src, "private static void flush()").contains("synchronized (LOCK) {"));
         // A half-parsed file is never kept and then written back.
         String load = block(src, "private static void loadLocked()");
-        assertTrue(load.indexOf("STATE.clear();") < load.indexOf("UnreadableStoreFile.quarantineIfCorrupt("));
+        assertTrue(at(load, "STATE.clear();") < at(load, "UnreadableStoreFile.quarantineIfCorrupt("));
     }
 
     @Test
@@ -150,14 +151,14 @@ class AtomicStoreWiringTest {
             String src = java.nio.file.Files.readString(java.nio.file.Path.of(
                     "src/main/java/net/wcfcarolina13/GameAI/services/" + f + ".java"));
             int set = src.indexOf("parsedOk = true; // a later failure is not a corrupt file");
-            org.junit.jupiter.api.Assertions.assertTrue(set > src.indexOf("GSON.fromJson("), f + " sets the flag after the parse");
+            org.junit.jupiter.api.Assertions.assertTrue(set > at(src, "GSON.fromJson("), f + " sets the flag after the parse");
             int gate = src.indexOf("if (parsedOk", set);
             org.junit.jupiter.api.Assertions.assertTrue(gate > set
                     && src.indexOf("quarantineIfCorrupt(", gate) > gate, f + " quarantines only on the parse path");
         }
         String config = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/net/wcfcarolina13/FilingSystem/ManualConfig.java"));
-        int quarantine = config.indexOf("quarantineIfCorrupt(");
+        int quarantine = at(config, "quarantineIfCorrupt(");
         int migrate = config.indexOf("loadedConfig.migrateLegacyToPerWorld();");
         org.junit.jupiter.api.Assertions.assertTrue(migrate > quarantine, "migrations run after, outside the quarantine catch");
         org.junit.jupiter.api.Assertions.assertTrue(config.contains("A settings post-load step failed"));

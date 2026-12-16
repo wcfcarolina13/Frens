@@ -48,7 +48,7 @@ class SealOrderPolicyTest {
         int tuff = out.indexOf("minecraft:tuff");
         int basalt = out.indexOf("minecraft:basalt");
         int cobble = out.indexOf("minecraft:cobblestone");
-        assertTrue(basalt < stone && stone < tuff && tuff < cobble);
+        assertTrue(basalt >= 0 && basalt < stone && stone < tuff && tuff < cobble);
     }
 
     @Test

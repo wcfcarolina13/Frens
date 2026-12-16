@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -47,7 +48,7 @@ class SessionResetWiringTest {
         assertTrue(src.contains("public static synchronized void restartExecutors()"));
         String frens = Files.readString(Path.of("src/main/java/net/wcfcarolina13/Frens.java"));
         String started = frens.substring(frens.indexOf("ServerLifecycleEvents.SERVER_STARTED.register(server -> {"));
-        assertTrue(started.indexOf("DurabilityFallbackService.restartExecutors();") < started.indexOf("serverInstance = server;"));
+        assertTrue(at(started, "DurabilityFallbackService.restartExecutors();") < at(started, "serverInstance = server;"));
     }
 
     @Test

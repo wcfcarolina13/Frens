@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The pending-batch collect runs before the hunger gate, and the ledger is cleared with the session. */
@@ -18,7 +19,7 @@ class PendingCookCollectWiringTest {
     @Test
     void pendingCollectRunsBeforeTheHungerGate() throws IOException {
         String src = read("GameAI/services/BotAutoCookingService.java");
-        int tick = src.indexOf("public static void onServerTick(");
+        int tick = at(src, "public static void onServerTick(");
         int pending = src.indexOf("tryCollectPendingBatch(server, bot, world, source, nowTick, hunger)", tick);
         int gate = src.indexOf("if (hunger > COOK_HUNGER_THRESHOLD) {", tick);
         assertTrue(pending > tick && gate > pending, "pending collect sits before the hunger rules");
@@ -51,7 +52,7 @@ class PendingCookCollectWiringTest {
         int tickEnd = src.indexOf("private static boolean startFuelGatherThenCook(", tick);
         assertTrue(!src.substring(tick, tickEnd).contains("SmeltingService.startCollect"),
                 "the tick starts no collect of its own");
-        int pending = src.indexOf("private static boolean tryCollectPendingBatch(");
+        int pending = at(src, "private static boolean tryCollectPendingBatch(");
         int backoff = src.indexOf("if (nowTick < NEXT_PENDING_TICK.getOrDefault(id, 0L)) {", pending);
         int hungry = src.indexOf("pendingDecisionForHunger(waitOrNot, hunger, view.outputCooked())", pending);
         int trip = src.indexOf("SmeltingService.startCollectPendingFood(", pending);
@@ -62,11 +63,11 @@ class PendingCookCollectWiringTest {
     @Test
     void ownerTakesAreObservedForEveryBotBeforeTheEligibilityGate() throws IOException {
         String src = read("GameAI/services/BotAutoCookingService.java");
-        int tick = src.indexOf("public static void onServerTick(");
+        int tick = at(src, "public static void onServerTick(");
         int observe = src.indexOf("observePendingFurnaces(server, bot, nowTick);", tick);
         int eligible = src.indexOf("ineligibleReason(bot)", tick);
         assertTrue(observe > tick && eligible > observe, "the observation runs before the eligibility gate");
-        int reset = src.indexOf("public static void resetSession()");
+        int reset = at(src, "public static void resetSession()");
         assertTrue(src.indexOf("NEXT_PENDING_OBSERVE_TICK.clear();", reset) > reset, "resetSession clears the throttle");
     }
 

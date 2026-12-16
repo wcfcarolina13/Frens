@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -77,8 +78,8 @@ class RecipeGateWiringTest {
     void aLockedToolMaterialTriesTheNextMaterial() throws IOException {
         String src = Files.readString(CRAFTING);
         String one = block(src, "private static int craftToolWithMaterial(");
-        assertTrue(one.indexOf("if (!hasRecipePermission(commander, serverOf(bot), toolOutput(kind, mat))) {")
-                < one.indexOf("askChestForToolMaterials("), "a locked material asks no chest");
+        assertTrue(at(one, "if (!hasRecipePermission(commander, serverOf(bot), toolOutput(kind, mat))) {")
+                < at(one, "askChestForToolMaterials("), "a locked material asks no chest");
         assertTrue(one.contains("return RECIPE_LOCKED;"));
         String loop = block(src, "private static int craftToolMaterialAware(");
         int locked = loop.indexOf("if (crafts == RECIPE_LOCKED) {");
@@ -93,11 +94,11 @@ class RecipeGateWiringTest {
     void thePlankSubStepIsGatedOnTheCraftsCommander() throws IOException {
         String src = Files.readString(CRAFTING);
         String generic = block(src, "public static int craftGeneric(");
-        assertTrue(generic.indexOf("CRAFT_COMMANDER.set(commander);") < generic.indexOf("craftGenericInternal("));
+        assertTrue(at(generic, "CRAFT_COMMANDER.set(commander);") < at(generic, "craftGenericInternal("));
         assertTrue(generic.contains("} finally {"));
         String sub = block(src, "private static void ensurePlanksFromLogs(");
-        assertTrue(sub.indexOf("hasRecipePermission(CRAFT_COMMANDER.get(), serverOf(bot), plankItem)")
-                < sub.indexOf("commitLogsToPlanks(bot"));
+        assertTrue(at(sub, "hasRecipePermission(CRAFT_COMMANDER.get(), serverOf(bot), plankItem)")
+                < at(sub, "commitLogsToPlanks(bot"));
     }
 
     @Test

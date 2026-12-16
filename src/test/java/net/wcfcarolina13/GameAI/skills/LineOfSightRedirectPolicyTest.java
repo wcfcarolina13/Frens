@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LineOfSightRedirectPolicyTest {
@@ -64,7 +65,7 @@ class LineOfSightRedirectPolicyTest {
     @Test
     void hiddenTargetExclusionUsesTheJobCounter() throws IOException {
         String shovel = source("GameAI/skills/impl/DirtShovelSkill.java");
-        int stillPresent = shovel.indexOf("getBlockState(minedPos).getBlock() != Blocks.AIR");
+        int stillPresent = at(shovel, "getBlockState(minedPos).getBlock() != Blocks.AIR");
         int rule = shovel.indexOf("LineOfSightRedirectPolicy.excludeHidden(noteHidden(context, minedPos))", stillPresent);
         assertTrue(rule > stillPresent);
     }

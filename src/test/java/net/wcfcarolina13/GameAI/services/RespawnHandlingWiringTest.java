@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.regex.Pattern;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RespawnHandlingWiringTest {
@@ -59,7 +60,7 @@ class RespawnHandlingWiringTest {
     void respawnResetStepsAreGatedByThePolicy() throws IOException {
         String reset = method("onBotRespawn");
         assertTrue(reset.contains("RespawnResetPolicy.plan(alive)"));
-        assertTrue(reset.indexOf("registerBot(bot)") < reset.indexOf("if (plan.clearLeash()"));
+        assertTrue(at(reset, "registerBot(bot)") < at(reset, "if (plan.clearLeash()"));
         assertTrue(reset.contains("RideSyncService.clearBotState(bot.getUuid())"));
         String targets = block(reset, "if (plan.clearTargets())");
         assertTrue(targets.contains("setBaseTarget(bot, null)") && targets.contains("setFollowTarget(bot, null)"));
@@ -88,7 +89,7 @@ class RespawnHandlingWiringTest {
         String restart = block(autoFace, "public static void handleBotRespawn(ServerPlayerEntity bot, boolean alive)");
         assertTrue(restart.contains("TaskService.onBotRespawn(bot, plan.taskAbortMessage())"));
         assertFalse(restart.contains("Thread.sleep"), "AFTER_RESPAWN runs on the server thread: no sleep");
-        assertTrue(restart.indexOf("stopAutoFace(bot)") < restart.indexOf("startAutoFace(bot)"));
+        assertTrue(at(restart, "stopAutoFace(bot)") < at(restart, "startAutoFace(bot)"));
     }
 
     @Test
@@ -100,7 +101,7 @@ class RespawnHandlingWiringTest {
         assertTrue(resume.contains("resumeFollowMode(liveBot != null ? liveBot : botPlayer, server, followResume)"));
         assertFalse(skills.contains("if (!abortRequested) { resumeFollowMode("));
         // The ticket completes before the resume, so setFollowMode does not see the skill as busy.
-        assertTrue(skills.indexOf("TaskService.complete(ticket, success);") < skills.indexOf(gate));
+        assertTrue(at(skills, "TaskService.complete(ticket, success);") < at(skills, gate));
         // The drop sweep stays gated on any abort.
         assertTrue(skills.contains("&& !abortRequested && !isInventoryFull(botPlayer)"));
     }

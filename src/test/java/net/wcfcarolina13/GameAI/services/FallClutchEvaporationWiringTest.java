@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -35,7 +36,7 @@ class FallClutchEvaporationWiringTest {
         int skip = src.indexOf("waterEvaporatesAt(world, bot.getBlockPos())", clutch);
         int bucket = src.indexOf("BotActions.ensureHotbarItem(bot, Items.WATER_BUCKET)", clutch);
         assertTrue(clutch >= 0 && skip > clutch && bucket > skip, "evaporation skip comes before the bucket swap");
-        int place = src.indexOf("private static boolean canPlaceWaterAt(");
+        int place = at(src, "private static boolean canPlaceWaterAt(");
         assertTrue(src.indexOf("waterEvaporatesAt(world, placePos)", place) > place, "landing cell is checked too");
     }
 }

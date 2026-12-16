@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** 1.1.292: the idle resource woodcut arms its in-flight guard before submitting the job. */
@@ -25,6 +26,6 @@ class IdleResourceWoodcutInFlightWiringTest {
         assertTrue(decision > 0 && decision < submit, "decision cooldown must be set before the submit");
         assertTrue(fallback > 0 && fallback < submit, "fallback cooldown must be set before the submit");
         // The gate this guard feeds is still checked first.
-        assertTrue(body.indexOf("nowTick < NEXT_DECISION_TICK.getOrDefault(bot.getUuid(), 0L)") < decision);
+        assertTrue(at(body, "nowTick < NEXT_DECISION_TICK.getOrDefault(bot.getUuid(), 0L)") < decision);
     }
 }

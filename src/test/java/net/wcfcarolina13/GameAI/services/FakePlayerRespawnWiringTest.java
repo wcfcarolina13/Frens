@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FakePlayerRespawnWiringTest {
@@ -54,7 +55,7 @@ class FakePlayerRespawnWiringTest {
     @Test
     void mixinIsRegisteredForTheServer() throws Exception {
         String config = Files.readString(Path.of("src/main/resources/frens.mixins.json"));
-        int mixins = config.indexOf("\"mixins\"");
+        int mixins = at(config, "\"mixins\"");
         int client = config.indexOf("\"client\"");
         int entry = config.indexOf("\"PlayerManagerRespawnMixin\"");
         assertTrue(entry > mixins && entry < client);
