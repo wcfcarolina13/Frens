@@ -2,6 +2,27 @@
 
 Historical record and reasoning. `RALPH_TASK.md` is the source of truth for what’s next (active lineup at the top, backlog at the bottom).
 
+## Unreleased (2026-12-15): frens on online-mode servers no longer get a real player's ID
+
+Commits `192db889`, `47566aab`. This replaces the "Not changed" line about online-mode servers in the entry below.
+
+- Fixed: on a dedicated server with Mojang sign-in, a new fren no longer gets the ID of the real account with its name. Spawning a fren no longer asks Mojang for anything, so it appears straight away and can't hold up the server.
+- Existing frens on those servers keep the ID their saves in that world are stored under: the newest saved inventory, then the death record, then the newest conversation memory, then the settings. The death record now also stores the fren's ID. Singleplayer, LAN and offline servers keep their order.
+- **Still open:** a fren that already lives under a real account's ID keeps it, so it still shares one player data file with that player if they join, and the fren's death deletes that file.
+- **Before updating an online-mode server,** bring back any dead fren first. One that died before this update and has no conversation memory may return with a different ID.
+- New check: `./gradlew serverSmokeOnline` starts an online-mode server with a local stand-in for Mojang. It fails on the old code. No real player joining was tested.
+- Tests 4,992 to 4,978: 20 removed, 6 added.
+
+### Removed tests
+
+| Test | Reason | What covers it now |
+|---|---|---|
+| DeferredSpawnPolicyTest (all 16) | `DeferredSpawnPolicy` only made a spawn wait for the Mojang lookup, and both are gone | Nothing to cover: spawning no longer waits. `serverSmokeOnline` fails if a spawn sends a lookup or holds up the server |
+| RitualAttemptPolicyTest.stopCancelsPendingLookupAndReleasesReservationWithoutPayment | Tested stopping the server during that wait | Same: there is no wait to cancel |
+| BotIdentityRecoveryPolicyTest.aNewBotIsNeverLookedUpByNameNorGivenAKnownPlayersUuid (replaced) | The lookup it counted is gone | `aNewBotHasNoIdentityToReuse`, and both server checks |
+| BotIdentityRecoveryPolicyTest.anOnlineModeServerStillLooksTheNameUpForTheExactSpelling (removed) | The rule was reversed | `serverSmokeOnline` |
+| BotIdentityRecoveryPolicyTest.aSnapshotWinsWithoutALookup (replaced) | No lookup left to skip | `onlineABotKeepsTheUuidItLastLivedUnder` |
+
 ## Unreleased (2026-12-15): new frens no longer get a player's ID from Mojang
 
 Commits `927ed612`, `17bb3095`. Fixes a fallback added in `5568f912` (#86).
