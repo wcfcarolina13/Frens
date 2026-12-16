@@ -80,8 +80,8 @@ public final class ServerSmoke implements ModInitializer {
             checkPacketListener(bot(server));
         } else if (now == COMMANDS_AT) {
             lines = readLines();
-            execute(server, "bot debug on"); // registers the debug-only commands
             checkTree(server);
+            execute(server, "bot debug on"); // lets the debug-only commands parse
         } else if (now > COMMANDS_AT && next < lines.size()) {
             Line line = lines.get(next++);
             checkParses(server, line);
