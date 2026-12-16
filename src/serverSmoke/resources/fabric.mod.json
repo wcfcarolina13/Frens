@@ -1,0 +1,10 @@
+{
+	"schemaVersion": 1,
+	"id": "frens_server_smoke",
+	"version": "1.0.0",
+	"name": "Frens server smoke check",
+	"description": "Test code only, never shipped. Drives one bot on a throwaway server and reports PASS or the first failure.",
+	"environment": "server",
+	"entrypoints": { "main": ["net.wcfcarolina13.smoke.ServerSmoke"] },
+	"depends": { "frens": "*" }
+}

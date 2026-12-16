@@ -1,0 +1,119 @@
+# Every direct child of /bot, one or more example lines each. Format: MODE | command | why
+#   RUN    parse it, then run it from the console
+#   PARSE  parse it only, because running it needs something this server does not have
+# "Smokey" is the bot the check spawns. A /bot command with no line here fails the check, and so
+# does a line whose command is not a direct child of /bot.
+RUN   | bot debug on |
+RUN   | bot debug status |
+RUN   | bot debug nav-hazard |
+RUN   | bot list |
+RUN   | bot inventory Smokey |
+RUN   | bot inventory count dirt Smokey |
+RUN   | bot inventory save Smokey |
+RUN   | bot identity_check Smokey |
+RUN   | bot follow_check Smokey |
+RUN   | bot build list |
+RUN   | bot emote list |
+RUN   | bot zone list |
+RUN   | bot base list |
+RUN   | bot learn status |
+RUN   | bot learn list |
+RUN   | bot recruit status |
+RUN   | bot legacy-state registry preview furnaces |
+RUN   | bot compass list Smokey |
+RUN   | bot chat_check inspect hello Smokey |
+RUN   | bot attack_filter list Smokey |
+RUN   | bot attack_filter ignore zombie Smokey |
+RUN   | bot attack_filter clear Smokey |
+RUN   | bot attack_named_mobs off Smokey |
+RUN   | bot auto_return_sunset off Smokey |
+RUN   | bot auto_return_sunset_guard_patrol off Smokey |
+RUN   | bot auto_return_self_sufficient off Smokey |
+RUN   | bot auto_return_sunset_prefer_last_bed off Smokey |
+RUN   | bot auto_return_skip_permission off Smokey |
+RUN   | bot tactical_shelter off Smokey |
+RUN   | bot auto_hunt_starving off Smokey |
+RUN   | bot hobby fishing off Smokey |
+RUN   | bot idle_hobbies off Smokey |
+RUN   | bot unleash_tethered off Smokey |
+RUN   | bot leash_on_dismount off Smokey |
+RUN   | bot leash release Smokey |
+RUN   | bot config pathcompare off |
+RUN   | bot config pathfinder unified |
+RUN   | bot config teleportDuringSkills off Smokey |
+RUN   | bot config base_radius Spawn 16 |
+RUN   | bot forceplace off |
+RUN   | bot direction reset Smokey |
+RUN   | bot follow-distance reset Smokey |
+RUN   | bot follow stop Smokey |
+RUN   | bot look_player stop Smokey |
+RUN   | bot stance passive Smokey |
+RUN   | bot fight_with_me Smokey off |
+RUN   | bot defend nearby off Smokey |
+RUN   | bot set hunger 15 Smokey |
+RUN   | bot heal Smokey |
+RUN   | bot give Smokey dirt 4 |
+RUN   | bot getHotbarItems Smokey |
+RUN   | bot getSelectedItem Smokey |
+RUN   | bot equipArmor Smokey |
+RUN   | bot removeArmor Smokey |
+RUN   | bot equip Smokey |
+RUN   | bot testgear Smokey |
+RUN   | bot jump Smokey |
+RUN   | bot reset_autoface Smokey |
+RUN   | bot release-all-keys Smokey Smokey |
+RUN   | bot look Smokey Smokey north |
+RUN   | bot get_block_map Smokey 2 2 |
+RUN   | bot stay Smokey |
+RUN   | bot stay_here Smokey |
+RUN   | bot guard Smokey 6 |
+RUN   | bot patrol Smokey 6 |
+RUN   | bot standdown Smokey |
+RUN   | bot resume Smokey |
+RUN   | bot r Smokey |
+RUN   | bot stop Smokey |
+RUN   | bot inventory load Smokey |
+PARSE | bot spawn Smokey admin | already run by the spawn step
+PARSE | bot despawn Smokey | run by the last step
+PARSE | bot soul status Smokey | contacts a language model
+PARSE | bot soul voice install bryce | downloads a voice
+PARSE | bot testchatter Smokey | dialogue is sent to nearby people
+PARSE | bot dialogue_test Smokey greeting | dialogue is sent to nearby people
+PARSE | bot sound_test Smokey | plays sound to nearby people
+PARSE | bot test_chat_message Smokey | chat is sent to nearby people
+PARSE | bot come Smokey | needs a person to come to
+PARSE | bot companion come Smokey | needs a person to come to
+PARSE | bot regroup Smokey | needs a person to regroup on
+PARSE | bot go_to_look Smokey | needs a person's crosshair
+PARSE | bot shelter_look hovel Smokey | needs a person's crosshair
+PARSE | bot build_look hut Smokey | needs a person's crosshair
+PARSE | bot follow Smokey | needs a person to follow
+PARSE | bot look_player Smokey | needs a person to look at
+PARSE | bot hitch Smokey | needs a person's lead
+PARSE | bot ally list | needs a person as the owner
+PARSE | bot open Smokey | opens a screen for a person
+PARSE | bot wizard_tome | gives an item to a person
+PARSE | bot retrieve Smokey | needs a death record
+PARSE | bot feedconfirm 00000000-0000-0000-0000-000000000000 | answers a prompt shown to a person
+PARSE | bot feedcancel 00000000-0000-0000-0000-000000000000 | answers a prompt shown to a person
+PARSE | bot store deposit Smokey all | needs a chest
+PARSE | bot cook beef Smokey | needs a furnace
+PARSE | bot craft stick 1 Smokey | needs materials
+PARSE | bot place chest 1 Smokey | needs materials
+PARSE | bot sleep Smokey | needs a bed and night
+PARSE | bot return Smokey | long walk
+PARSE | bot return_to_base Smokey | long walk
+PARSE | bot skill woodcut | long task
+PARSE | bot fish Smokey | long task
+PARSE | bot flare | needs fireworks
+PARSE | bot shelter hovel Smokey | long task
+PARSE | bot fortify | long task
+PARSE | bot idle_now Smokey | starts a long task
+PARSE | bot walk Smokey 1 | movement, not part of this check
+PARSE | bot teleport_forward Smokey | movement, not part of this check
+PARSE | bot go_to Smokey 0 -60 0 false | movement, not part of this check
+PARSE | bot chart_path_to_block Smokey dirt 0 -61 0 | movement, not part of this check
+PARSE | bot mine_block Smokey dirt 0 -61 0 | long task
+PARSE | bot use-key Smokey jump | presses a held key
+PARSE | bot worldmode reset | resets the world's mode
+PARSE | bot forget Smokey | erases the bot's saved record

@@ -154,3 +154,38 @@ tasks.named('test') {
 	inputs.dir('docs/wiki').withPathSensitivity(PathSensitivity.RELATIVE)
 	inputs.file('mkdocs.yml').withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// Server smoke check (tools/server-smoke/README.md): runs the remapped jar, as shipped, on a throwaway
+// headless Fabric server. Only runs when asked for; not part of `build`, `check` or the shipped jar.
+// Defined only when requested, because Loom's remapJar compiles every source set it can see.
+if (gradle.startParameter.taskNames.any { it.toLowerCase().contains('serversmoke') }) {
+	sourceSets {
+		serverSmoke {
+			compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+		}
+	}
+
+	tasks.register('serverSmokeJar', Jar) {
+		from sourceSets.serverSmoke.output
+		archiveClassifier = 'server-smoke-dev'
+		destinationDirectory = layout.buildDirectory.dir('server-smoke')
+	}
+
+	tasks.register('remapServerSmokeJar', net.fabricmc.loom.task.RemapJarTask) {
+		inputFile = tasks.named('serverSmokeJar').flatMap { it.archiveFile }
+		archiveClassifier = 'server-smoke'
+		destinationDirectory = layout.buildDirectory.dir('server-smoke')
+		addNestedDependencies = false
+	}
+
+	tasks.register('serverSmoke', Exec) {
+		group = 'verification'
+		description = 'Starts a throwaway headless server with the built jar, spawns a bot and checks every /bot command.'
+		dependsOn 'remapJar', 'remapServerSmokeJar'
+		commandLine 'python3', file('tools/server-smoke/server_smoke.py'),
+				'--java', "${System.getProperty('java.home')}/bin/java",
+				'--out', layout.buildDirectory.dir('server-smoke/last').get().asFile,
+				tasks.named('remapJar').get().archiveFile.get().asFile,
+				tasks.named('remapServerSmokeJar').get().archiveFile.get().asFile
+	}
+}
