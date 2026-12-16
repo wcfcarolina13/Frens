@@ -2,6 +2,14 @@
 
 Historical record and reasoning. `RALPH_TASK.md` is the source of truth for what’s next (active lineup at the top, backlog at the bottom).
 
+## Unreleased (2026-12-15): a check that starts a real server
+
+Commits `9e2c414e`, `5edec82e`, `f0415622`. `./gradlew serverSmoke` starts a throwaway headless Fabric server with the built jar, spawns a bot, checks the place and spelling of every top-level `/bot` command (114 examples, 69 of them run), removes the bot and stops. It is not part of `./gradlew build` or the shipped jar, and runs before each release. Setup and limits: `tools/server-smoke/README.md`.
+
+- Three clean runs passed at 19 s each. Putting back the permission class-loading fault (`7dba5ee4`), the misplaced commands (`4163d6a4`, `508d6823`) and the Polymer spawn crash (`aec91d7f`) each made it fail with the right reason.
+- It does not cover terrain, combat, long tasks, the client or chat. A new or renamed `/bot` command needs a line in `smoke-commands.txt`.
+- No behaviour change. Tests stay at 4,990.
+
 ## Unreleased (2026-12-15): weak tests repaired, release jars tested first
 
 Commits `263ff79d` to `b6d69ac6`. **Tests and CI.** Four tests could not fail when the thing they name broke, and now do: the newer hotbar lock, silence after a voice engine failure, skill changes staying on the server thread, and the stop reason category. About 50 ordering checks passed when the first text was missing, and now fail and name it. The punctuation guard no longer flags `logDiagnostic(` lines. Release jars are tested first, built once per release, and refused when the tag does not match `mod_version`. Pull request checks also run the 31 log-tool tests, and a newer push cancels the older run. No behaviour change. Tests 4,989 to 4,990.
