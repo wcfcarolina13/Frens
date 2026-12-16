@@ -4,7 +4,19 @@ The newest session handoff comes first, then "Recovered deferrals", then the bac
 Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded handoffs and old session notes are in
 `docs/handoffs/ARCHIVE_2026.md`. History is `changelog.md`.
 
-## Session Handoff 2026-12-15 (1.1.316) — next session starts here
+## Session Handoff 2026-12-16 (1.1.317) — next session starts here
+
+**State:** 1.1.317 = 1.1.316 (`7e290a6f`) plus offline and online-mode bot ID fixes (`927ed612`, `17bb3095`, `192db889`, `47566aab`), headless real-server smoke checks (`9e2c414e`, `5edec82e`, `f0415622`), weak-test and release/PR CI repairs (`263ff79d..b6d69ac6`), and the follow-up backlog item for moving an existing fren off a real player's ID (`64d46eda`). Full commit list, upgrade warning, and removed-tests accounting in `changelog.md` "1.1.317". Pushed `1.1.315..1.1.317` to `origin/main` with GitHub Actions CI green; not deployed to Nirn, not uploaded to Modrinth, and not posted to Discord (`~/dev/frens-dev`, `salp`, and `wcfcarolina13/daily-work-loops-pilot` untouched).
+
+**Verification:** Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4,978 Java tests** across 490 XML suites (4,989 -> 4,978; every removed/replaced test accounted for in `changelog.md`), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift; Python log-tool tests (`python3 -m unittest discover -s tools/logs -p 'test_*.py'`): **31 tests** passed; `./gradlew serverSmoke`: **PASS in 20 s** (69 ran, 114 parsed, all 100 `/bot` direct children covered); `./gradlew serverSmokeOnline`: **PASS in 26 s**. Final jar `frens-1.1.317-release+1.21.11.jar` (`35,607,021` bytes, md5 `ea2584b10f81ba2af249b72509c30da3`, sha256 `6092654eb5ab0f6bd89d306cf55aa2182a1d0ba91bf2d8cb80c176a69f5740c2`) staged in `.superpowers/releases/` with combined `Frens 1.1.315-1.1.317 Modrinth notes DRAFT.md`.
+
+**Upgrade & open notes:** Before updating an online-mode server to `1.1.317`, bring back any dead fren first (one that died before updating and has no conversation memory may return with a different ID). An existing fren already living under a real player's ID keeps it for now (migration command tracked in backlog below).
+
+**Out of scope / still open:** Guide search chatbot, admin command to move a fren off a real player's ID, Lane 1 HUMAN session (`FIELD_SESSION_1.1.308.md`), two-player rig pass (next), and remaining P3 items below.
+
+**Needs Bradley:** Approval for Nirn deploy (`1.1.317`), Modrinth upload (jar + combined `1.1.315-1.1.317` notes draft in `.superpowers/releases/`), and Discord post.
+
+## Session Handoff 2026-12-15 (1.1.316) — superseded by 1.1.317 above
 
 **State:** 1.1.316 = 1.1.315 (`dd38f79b`) plus Bradley's `#54` separate post-scene side-channel clerk fallback ruling (`item 192`: `815dec42`, review fix `23038ae1`). Full details and ruling cost-if-wrong in `changelog.md` "1.1.316". Local main only (not pushed, not on Nirn, not on Modrinth; `salp` and `wcfcarolina13/daily-work-loops-pilot` untouched). Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4989 tests** (4979 -> 4989, +10 across 490 XML suites), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift. Final jar md5 `346a1014c18c4f3adb9296f4b1b21f2b` / sha256 `c4326ebf1190f334b29e0721a2f9befe874ad33b311a0f4ed471f12fa55dc158` (staged with Modrinth notes draft in `.superpowers/releases/`). Self-review pass of `dd38f79b..HEAD` + fix wave (`23038ae1`) + scoped re-review passed (dispatched worker had no subagents).
 

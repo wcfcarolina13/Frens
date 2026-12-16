@@ -2,9 +2,13 @@
 
 Historical record and reasoning. `RALPH_TASK.md` is the source of truth for what’s next (active lineup at the top, backlog at the bottom).
 
-## Unreleased (2026-12-15): frens on online-mode servers no longer get a real player's ID
+## 1.1.317 (2026-12-16): Bot ID fixes on offline and online servers, headless server smoke checks, and test/CI repairs
 
-Commits `192db889`, `47566aab`. This replaces the "Not changed" line about online-mode servers in the entry below.
+Promotes the four post-`1.1.316` (`7e290a6f`) workstreams onto `main` (`263ff79d..b6d69ac6`, `9e2c414e`, `5edec82e`, `f0415622`, `84b00e09`, `927ed612`, `17bb3095`, `192db889`, `47566aab`, plus backlog follow-up `64d46eda`). Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4,978 Java tests** across 490 XML suites (4,989 -> 4,978; every removed or replaced test is accounted for in the tables below), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift; Python log-tool tests (`python3 -m unittest discover -s tools/logs -p 'test_*.py'`): **31 tests** passed, 0 failures; `./gradlew serverSmoke`: **PASS in 20 s** (69 command lines run, 114 parsed, covering all 100 direct children of `/bot`); `./gradlew serverSmokeOnline`: **PASS in 26 s**.
+
+### Frens on online-mode servers no longer get a real player's ID
+
+Commits `192db889`, `47566aab` (follow-up backlog item `64d46eda`). This replaces the "Not changed" line about online-mode servers in the section below.
 
 - Fixed: on a dedicated server with Mojang sign-in, a new fren no longer gets the ID of the real account with its name. Spawning a fren no longer asks Mojang for anything, so it appears straight away and can't hold up the server.
 - Existing frens on those servers keep the ID their saves in that world are stored under: the newest saved inventory, then the death record, then the newest conversation memory, then the settings. The death record now also stores the fren's ID. Singleplayer, LAN and offline servers keep their order.
@@ -13,7 +17,7 @@ Commits `192db889`, `47566aab`. This replaces the "Not changed" line about onlin
 - New check: `./gradlew serverSmokeOnline` starts an online-mode server with a local stand-in for Mojang. It fails on the old code. No real player joining was tested.
 - Tests 4,992 to 4,978: 20 removed, 6 added.
 
-### Removed tests
+#### Removed tests (online-mode bot IDs)
 
 | Test | Reason | What covers it now |
 |---|---|---|
@@ -23,18 +27,18 @@ Commits `192db889`, `47566aab`. This replaces the "Not changed" line about onlin
 | BotIdentityRecoveryPolicyTest.anOnlineModeServerStillLooksTheNameUpForTheExactSpelling (removed) | The rule was reversed | `serverSmokeOnline` |
 | BotIdentityRecoveryPolicyTest.aSnapshotWinsWithoutALookup (replaced) | No lookup left to skip | `onlineABotKeepsTheUuidItLastLivedUnder` |
 
-## Unreleased (2026-12-15): new frens no longer get a player's ID from Mojang
+### New frens no longer get a player's ID from Mojang (singleplayer and offline servers)
 
 Commits `927ed612`, `17bb3095`. Fixes a fallback added in `5568f912` (#86).
 
 - Fixed: in singleplayer and on offline servers, spawning a new fren no longer asks Mojang's servers for its name, which could pause the game and give the fren a real player's ID. A new fren also no longer takes the ID of a player who has been on the server with the same name. Existing frens keep their IDs.
 - After a settings reset, a fren gets its old ID back only in a world that has its saved inventory.
 - The server check (`./gradlew serverSmoke`) now fails if the server asks Mojang for a name or profile.
-- Not changed: online-mode dedicated servers still look names up at Mojang on purpose, so a fren there can still get a real account's ID.
+- Not changed *(superseded by `192db889` above)*: online-mode dedicated servers still look names up at Mojang on purpose, so a fren there can still get a real account's ID.
 - Replaced test: `BotIdentityRecoveryPolicyTest.withNoSnapshotTheUserCacheIsUsedOnlyForTheExactSpelling`, because offline servers no longer use the name cache. `anOnlineModeServerStillLooksTheNameUpForTheExactSpelling` keeps the spelling rule, and `aNewBotIsNeverLookedUpByNameNorGivenAKnownPlayersUuid` covers the new one.
 - Tests 4,990 to 4,992. The server check fails on the old code and passes now. Singleplayer and LAN were checked by reading the code only.
 
-## Unreleased (2026-12-15): a check that starts a real server
+### A check that starts a real server (`serverSmoke`)
 
 Commits `9e2c414e`, `5edec82e`, `f0415622`. `./gradlew serverSmoke` starts a throwaway headless Fabric server with the built jar, spawns a bot, checks the place and spelling of every top-level `/bot` command (114 examples, 69 of them run), removes the bot and stops. It is not part of `./gradlew build` or the shipped jar, and runs before each release. Setup and limits: `tools/server-smoke/README.md`.
 
@@ -42,13 +46,13 @@ Commits `9e2c414e`, `5edec82e`, `f0415622`. `./gradlew serverSmoke` starts a thr
 - It does not cover terrain, combat, long tasks, the client or chat. A new or renamed `/bot` command needs a line in `smoke-commands.txt`.
 - No behaviour change. Tests stay at 4,990.
 
-## Unreleased (2026-12-15): weak tests repaired, release jars tested first
+### Weak tests repaired, release jars tested first
 
 Commits `263ff79d` to `b6d69ac6`. **Tests and CI.** Four tests could not fail when the thing they name broke, and now do: the newer hotbar lock, silence after a voice engine failure, skill changes staying on the server thread, and the stop reason category. About 50 ordering checks passed when the first text was missing, and now fail and name it. The punctuation guard no longer flags `logDiagnostic(` lines. Release jars are tested first, built once per release, and refused when the tag does not match `mod_version`. Pull request checks also run the 31 log-tool tests, and a newer push cancels the older run. No behaviour change. Tests 4,989 to 4,990.
 
 Both workflow changes are untested until pushed. For a GitHub release, set `mod_version` before tagging: a tag that does not match it gets no jar.
 
-### Removed or replaced tests
+#### Removed or replaced tests (test repairs)
 
 | Test | Reason | What covers it now |
 |---|---|---|
