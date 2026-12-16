@@ -31,6 +31,7 @@ enable-query=false
 management-server-enabled=false
 level-name=world
 level-type=minecraft\\:flat
+generator-settings={{"biome"\\:"minecraft\\:plains","layers"\\:[{{"block"\\:"minecraft\\:bedrock","height"\\:1}},{{"block"\\:"minecraft\\:dirt","height"\\:2}},{{"block"\\:"minecraft\\:grass_block","height"\\:1}}]}}
 level-seed=1
 generate-structures=false
 difficulty=peaceful
@@ -42,13 +43,15 @@ max-players=4
 """
 
 BAD_LINE = re.compile(r"/(ERROR|FATAL)\]|[Mm]ixin apply.*failed|Exception in (server tick loop|thread)")
+# Vanilla's own complaint that main() cut it off from Mojang. Matched whole, so nothing else passes.
+OFFLINE_LINE = re.compile(r"^\[[\d:]+\] \[Yggdrasil Key Fetcher/ERROR\]: Failed to request yggdrasil public key$")
 PERM_LINE = re.compile(r"\[PermCheck\] operator-permission mode=(\S+)")
 
 
 def check_log(text):
     """First problem the log shows, in plain words, or None."""
     for line in text.splitlines():
-        if BAD_LINE.search(line):
+        if BAD_LINE.search(line) and not OFFLINE_LINE.match(line):
             when = "after startup" if "Done (" in text.split(line, 1)[0] else "during startup"
             return f"error logged {when}: {line.strip()[:300]}"
         perm = PERM_LINE.search(line)
@@ -141,7 +144,10 @@ def main():
         port = free_port()
         prepare(args.base, run, args.mods, port)
         command = [args.java, "-Xmx2G", "-Djava.awt.headless=true", f"-Duser.home={run / 'home'}",
-                   "-Dfrens.ollamaHost=http://127.0.0.1:9",  # nothing listens there
+                   # Nothing listens on port 9, so no run depends on the internet or a local model.
+                   "-Dfrens.ollamaHost=http://127.0.0.1:9",
+                   *(f"-Dminecraft.api.{host}.host=http://127.0.0.1:9"
+                     for host in ("auth", "account", "session", "services", "profiles")),
                    f"-Dfrens.smoke.result={result}", f"-Dfrens.smoke.limitSeconds={args.limit + 15}",
                    "-jar", LAUNCHER, "nogui"]
         with log.open("wb") as out:

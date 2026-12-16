@@ -209,7 +209,8 @@ public final class ServerSmoke implements ModInitializer {
     private static void execute(MinecraftServer server, String command) {
         LOGGER.info("run /{}", command);
         try {
-            server.getCommandManager().getDispatcher().execute(parse(server, command));
+            int result = server.getCommandManager().getDispatcher().execute(parse(server, command));
+            LOGGER.info("result {} /{}", result, command);
         } catch (Throwable e) {
             LOGGER.info("command threw", e);
             throw new Failure("/" + command + " threw " + e);

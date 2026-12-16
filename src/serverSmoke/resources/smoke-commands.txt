@@ -47,12 +47,11 @@ RUN   | bot direction reset Smokey |
 RUN   | bot follow-distance reset Smokey |
 RUN   | bot follow stop Smokey |
 RUN   | bot look_player stop Smokey |
-RUN   | bot stance passive Smokey |
+RUN   | bot stance Smokey evasive |
 RUN   | bot fight_with_me Smokey off |
 RUN   | bot defend nearby off Smokey |
 RUN   | bot set hunger 15 Smokey |
 RUN   | bot heal Smokey |
-RUN   | bot give Smokey dirt 4 |
 RUN   | bot getHotbarItems Smokey |
 RUN   | bot getSelectedItem Smokey |
 RUN   | bot equipArmor Smokey |
@@ -96,6 +95,7 @@ PARSE | bot wizard_tome | gives an item to a person
 PARSE | bot retrieve Smokey | needs a death record
 PARSE | bot feedconfirm 00000000-0000-0000-0000-000000000000 | answers a prompt shown to a person
 PARSE | bot feedcancel 00000000-0000-0000-0000-000000000000 | answers a prompt shown to a person
+PARSE | bot give Smokey dirt 4 | needs a person to receive it
 PARSE | bot store deposit Smokey all | needs a chest
 PARSE | bot cook beef Smokey | needs a furnace
 PARSE | bot craft stick 1 Smokey | needs materials

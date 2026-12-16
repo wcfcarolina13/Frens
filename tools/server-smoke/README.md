@@ -16,6 +16,10 @@ world, and prints `SERVER SMOKE: PASS` or the first failure. It checks that:
 The server listens on 127.0.0.1 on a free port and is stopped after 120 seconds. The log of the last
 run is in `build/server-smoke/last/`. The task is not part of `./gradlew build`.
 
+The server is cut off from Mojang's services, so a run does not depend on the internet. One vanilla
+error that this causes (`Failed to request yggdrasil public key`) is ignored. Any other logged error
+fails the check.
+
 **When you add or rename a `/bot` command**, add or change its line in `smoke-commands.txt`.
 
 ## Setup, once per machine
