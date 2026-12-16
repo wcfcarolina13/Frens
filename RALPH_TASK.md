@@ -1395,6 +1395,8 @@ Evidence is in the field checklist row named in brackets. Not fixed in this pass
       in the 1.1.310 rerun, `reason=other-tag`); a double tag ("Okie: Bob: ...") is voiced with the inner tag (1.1.310 review) [#113].
 - [ ] **P3 (S)** `Recipe check: refused ...` logs three times per `/bot craft` request (1.1.309 sandbox rerun of
       C-recipe). Log once per request.
+- [ ] **P2 (S)** Per-player voice category mutes (`ConfigureVoiceCategoriesScreen`, 1.1.203) are unreachable in-game for non-op guests since 1.1.307 moved `open_bot_controls` into `AdminTabAccessPolicy.SERVER_ADMIN_ONLY_KEYS` (`BotControlScreen.java:1553` is the only UI caller). Server-side `VoiceMuteMaskPayload` + `VoiceLineMuteService` filtering still works (1.1.317 two-player check: `1 recipient(s), 1 muted` with guest muted vs `2 recipient(s), 0 muted` unmuted control, subtitles unaffected), but a connected non-op guest has no UI entry point to change their own mute mask. Expose a personal Voice Categories shortcut on the non-op Admin tab or decide whether non-op voice mutes stay local-only [#26].
+- [ ] **P3 (S)** `BaseManagerScreen` Protected Zones rows overlap the fixed bottom Bases list (`listRect`) when scrolled partway, and `mouseClicked` (`BaseManagerScreen.java:955-970`) checks `list.contains(mx, my)` before `handleZoneClick(...)`, silently swallowing `[Show]`/`[Rename]`/`[Delete]` clicks on any zone row over `listRect` (and `Close` floats over the zone rows) until scrolled further up into the open area (1.1.317 two-player check) [#137 side finding].
 
 ### Carried from the 2026-09-03 lineup
 - [ ] **Bob's own TTS reference sample** — still shares Jake's Dreamsleeve clone (open since 1.1.184).
