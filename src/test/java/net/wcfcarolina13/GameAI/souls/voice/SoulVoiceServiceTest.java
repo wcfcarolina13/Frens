@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CountDownLatch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SoulVoiceServiceTest {
@@ -193,20 +194,30 @@ class SoulVoiceServiceTest {
 
     @Test
     void engineFailureDropsAudioWithoutThrowing() throws Exception {
+        // Delivery runs on the voice worker, where a thrown assertion never reaches JUnit, so
+        // both the calls and the threads are recorded here and checked on the test thread.
+        CopyOnWriteArrayList<Sent> sent = new CopyOnWriteArrayList<>();
+        CopyOnWriteArrayList<Thread> engineThreads = new CopyOnWriteArrayList<>();
         SoulVoiceService service = new SoulVoiceService(enabledSettings(),
                 new SoulVoiceEngine() {
                     @Override public CompletableFuture<byte[]> synthesize(String text, String voiceId) {
+                        engineThreads.add(Thread.currentThread());
                         return CompletableFuture.failedFuture(new RuntimeException("boom"));
                     }
                     @Override public boolean alive() { return true; }
                     @Override public void close() { }
                 },
-                (playerId, correlationId, botId, mode, sampleRate, chunks, groupId, segmentIndex) -> {
-                    throw new AssertionError("must not deliver on engine failure");
-                });
+                (playerId, correlationId, botId, mode, sampleRate, chunks, groupId, segmentIndex) ->
+                        sent.add(new Sent(playerId, correlationId, botId, mode, sampleRate, chunks)));
         SoulTypes.AcceptedTurn accepted = turn(SoulTypes.Reachability.LOCAL, UUID.randomUUID());
         service.onSpoken(accepted, tokenFor(accepted), "Hello.");
-        Thread.sleep(200);
+        // One worker, in order: once this second line completes, the first has fully finished.
+        assertTrue(service.synthesizeLine("frens:jake", "A line behind it.").get(30, TimeUnit.SECONDS).isEmpty());
+
+        assertEquals(2, engineThreads.size(), "both lines reached the engine");
+        assertEquals(List.of(), List.copyOf(sent), "nothing is delivered after an engine failure");
+        assertSame(engineThreads.get(0), engineThreads.get(1),
+                "the failure did not escape and kill the worker thread");
         service.close();
     }
 

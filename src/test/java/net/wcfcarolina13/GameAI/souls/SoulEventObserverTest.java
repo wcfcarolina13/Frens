@@ -1,5 +1,7 @@
 package net.wcfcarolina13.GameAI.souls;
 
+import net.wcfcarolina13.GameAI.services.CreeperEvasionPolicy;
+import net.wcfcarolina13.GameAI.services.StopFeedbackPolicy;
 import net.wcfcarolina13.GameAI.services.TaskService;
 import org.junit.jupiter.api.Test;
 
@@ -37,6 +39,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * without a Minecraft server the same way every other soul-communication unit test does.
  */
 class SoulEventObserverTest {
+
+    @Test
+    void stopAndCreeperReasonsLandInTheirCategories() {
+        assertEquals("manual_stop", SoulEventObserver.sanitizeReasonCategory(StopFeedbackPolicy.MANUAL_STOP_REASON));
+        assertEquals("manual_stop", SoulEventObserver.sanitizeReasonCategory(
+                "§c" + StopFeedbackPolicy.MANUAL_STOP_REASON + "§r "));
+        assertEquals("other", SoulEventObserver.sanitizeReasonCategory(CreeperEvasionPolicy.ABORT_REASON));
+    }
+
+    @Test
+    void earlierReasonCategoriesWinOverStop() {
+        assertEquals("respawn", SoulEventObserver.sanitizeReasonCategory("Stopped due to respawn."));
+        assertEquals("server_stopping", SoulEventObserver.sanitizeReasonCategory("Server stopping."));
+        assertEquals("preempted", SoulEventObserver.sanitizeReasonCategory("Stopped: interrupted by new command."));
+        assertEquals("threat", SoulEventObserver.sanitizeReasonCategory("Stopped by a nearby threat."));
+        assertEquals("danger", SoulEventObserver.sanitizeReasonCategory("Stopped, danger ahead."));
+        assertEquals("", SoulEventObserver.sanitizeReasonCategory(" "));
+        assertEquals("", SoulEventObserver.sanitizeReasonCategory(null));
+    }
 
     @Test
     void damageStartsCombatOnceAndCooldownEndsItOnce() {

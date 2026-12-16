@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static net.wcfcarolina13.SourceText.assertBefore;
+import static net.wcfcarolina13.SourceText.at;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -38,12 +40,11 @@ class OffThreadMutationWiringTest {
         assertFalse(read("skills/impl/PlantSeedsSkill.java").contains("interactionManager.interactBlock("));
         String farm = read("skills/impl/FarmSkill.java");
         assertEquals(2, count(farm, "BotActions.interactBlockAndSwing(bot, world, hit)"));
-        String pickup = after(farm, "pickupWater(");
+        String pickup = after(farm, "private static boolean pickupWater(");
         pickup = pickup.substring(0, pickup.indexOf("private static boolean hasHoe("));
-        assertTrue(pickup.indexOf("BotActions.callOnServerThread(bot, () ->")
-                < pickup.indexOf("interactionManager.interactBlock("));
+        assertBefore(pickup, "BotActions.callOnServerThread(bot, () ->", "interactionManager.interactBlock(");
         String primitive = after(read("BotActions.java"), "interactBlockAndSwing(ServerPlayerEntity bot,");
-        assertTrue(primitive.indexOf("callOnServerThread(bot, () ->") < primitive.indexOf("interactBlock("));
+        assertBefore(primitive, "callOnServerThread(bot, () ->", "interactBlock(");
     }
 
     @Test
@@ -51,20 +52,20 @@ class OffThreadMutationWiringTest {
         String src = read("skills/impl/shelter/HovelPerimeterBuilder.java");
         assertEquals(1, count(src, "bot.teleport("));
         String helper = after(src, "private static boolean snapToOnServer(");
-        assertTrue(helper.indexOf("BotActions.callOnServerThread(bot, () ->") < helper.indexOf("bot.teleport("));
+        assertBefore(helper, "BotActions.callOnServerThread(bot, () ->", "bot.teleport(");
         assertEquals(2, count(src, "snapWithRetry(bot, world, snap);"));
     }
 
     @Test
     void dropsAndPlankCraftRunOnTheServerThread() throws IOException {
         String hunt = after(read("skills/impl/HuntSkill.java"), "private static void jettisonDisposables(");
-        assertTrue(hunt.indexOf("BotActions.callOnServerThread(bot, () ->") < hunt.indexOf("bot.dropItem("));
+        assertBefore(hunt, "BotActions.callOnServerThread(bot, () ->", "bot.dropItem(");
         String shelter = read("skills/impl/ShelterSkill.java");
-        int pickup = shelter.indexOf("ensurePickupSlot(bot);");
+        int pickup = at(shelter, "ensurePickupSlot(bot);");
         assertTrue(shelter.lastIndexOf("BotActions.callOnServerThread(bot, () ->", pickup) > pickup - 120,
                 "ensurePickupSlot runs inside the cancelling hop");
         String planks = after(read("skills/impl/WoodcutSkill.java"), "private int craftPlanksForScaffold(");
-        assertTrue(planks.indexOf("BotActions.callOnServerThread(bot, () ->") < planks.indexOf("stack.decrement(use)"));
+        assertBefore(planks, "BotActions.callOnServerThread(bot, () ->", "stack.decrement(use)");
         assertTrue(planks.indexOf("bot.dropItem(planks, false)") > 0, "overflow planks are dropped, not lost");
     }
 

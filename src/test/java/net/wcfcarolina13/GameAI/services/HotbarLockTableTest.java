@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -34,10 +36,26 @@ class HotbarLockTableTest {
 
     @Test
     void aNewerLockSurvivesExpiryOfTheOldOne() {
-        HotbarLockTable table = new HotbarLockTable();
+        // The map hands back the old lock, then stores the new one before the caller can remove it.
+        HotbarLockTable.Lock newer = new HotbarLockTable.Lock(5, 40, "new");
+        AtomicBoolean raceOnce = new AtomicBoolean();
+        HotbarLockTable table = new HotbarLockTable(new ConcurrentHashMap<>() {
+            @Override
+            public HotbarLockTable.Lock get(Object id) {
+                HotbarLockTable.Lock seen = super.get(id);
+                if (raceOnce.getAndSet(false)) {
+                    put(BOT, newer);
+                }
+                return seen;
+            }
+        });
         table.lock(BOT, 2, 0, 10, "old");
-        table.lock(BOT, 5, 30, 10, "new");
-        assertEquals(5, table.active(BOT, 35).slot());
+        assertTrue(table.logDue(BOT, 30, 40));
+        raceOnce.set(true);
+        assertNull(table.active(BOT, 35), "the lock it read had expired");
+        assertFalse(raceOnce.get(), "the new lock was written during that read");
+        assertEquals(newer, table.active(BOT, 35), "the new lock is still there");
+        assertFalse(table.logDue(BOT, 36, 40), "and so is its log cooldown");
         assertNull(table.active(BOT, 41));
     }
 
