@@ -3,9 +3,12 @@ package net.wcfcarolina13.Entity;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.fail;
 
 class BotIdentityRecoveryPolicyTest {
 
@@ -37,13 +40,32 @@ class BotIdentityRecoveryPolicyTest {
 
     private static final String U1 = "11111111-1111-1111-1111-111111111111";
 
+    private static final BotIdentityRecoveryPolicy.Candidate KNOWN_BOB = new BotIdentityRecoveryPolicy.Candidate(U1, "Bob");
+
     @Test
-    void withNoSnapshotTheUserCacheIsUsedOnlyForTheExactSpelling() {
-        var hit = new BotIdentityRecoveryPolicy.Candidate(U1, "Bob");
-        org.junit.jupiter.api.Assertions.assertEquals(U1,
-                BotIdentityRecoveryPolicy.choose("Bob", java.util.List.of(), hit).uuid());
-        org.junit.jupiter.api.Assertions.assertNull(BotIdentityRecoveryPolicy.choose("bob", java.util.List.of(), hit));
-        org.junit.jupiter.api.Assertions.assertNull(BotIdentityRecoveryPolicy.choose("Bob", null, null));
+    void aNewBotIsNeverLookedUpByNameNorGivenAKnownPlayersUuid() {
+        var lookups = new AtomicInteger();
+        Supplier<BotIdentityRecoveryPolicy.Candidate> lookup = () -> {
+            lookups.incrementAndGet();
+            return KNOWN_BOB;
+        };
+        assertNull(BotIdentityRecoveryPolicy.choose("Bob", List.of(), false, lookup));
+        assertNull(BotIdentityRecoveryPolicy.choose("Bob", null, false, lookup));
+        assertEquals(0, lookups.get());
+    }
+
+    @Test
+    void anOnlineModeServerStillLooksTheNameUpForTheExactSpelling() {
+        assertEquals(KNOWN_BOB, BotIdentityRecoveryPolicy.choose("Bob", List.of(), true, () -> KNOWN_BOB));
+        assertNull(BotIdentityRecoveryPolicy.choose("bob", List.of(), true, () -> KNOWN_BOB));
+        assertNull(BotIdentityRecoveryPolicy.choose("Bob", null, true, () -> null));
+    }
+
+    @Test
+    void aSnapshotWinsWithoutALookup() {
+        var snapshot = new BotIdentityRecoveryPolicy.Candidate(GUARDY, "Bob");
+        assertEquals(snapshot, BotIdentityRecoveryPolicy.choose("Bob", List.of(snapshot), true,
+                () -> fail("looked up by name")));
     }
 
     @Test

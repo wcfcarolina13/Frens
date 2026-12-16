@@ -1,6 +1,7 @@
 package net.wcfcarolina13.Entity;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * The UUID a bot spawns with when the settings file has none for it (it was reset). Each bot's UUID
@@ -20,16 +21,19 @@ public final class BotIdentityRecoveryPolicy {
 
     /** {@code newestFirst}: the snapshots' UUIDs, newest file first. Null when there is none to reuse. */
     public static String pick(String username, List<Candidate> newestFirst) {
-        Candidate c = choose(username, newestFirst, null);
+        Candidate c = choose(username, newestFirst, false, () -> null);
         return c == null ? null : c.uuid();
     }
 
     /**
-     * The identity to reuse: a snapshot candidate as {@link #pick} chooses it, else the user-cache
-     * entry for the name ({@code cacheByName}, used when the bot has no snapshot yet), accepted only
-     * when its cached name is the exact spelling, since the cache looks names up ignoring case.
+     * The identity to reuse: a snapshot candidate as {@link #pick} chooses it. With no snapshot
+     * there is none, except on a server that looks names up on purpose ({@code onlineAuth}).
+     * {@code nameLookup} is never asked elsewhere: it asks Mojang for a name the user cache does not
+     * hold, and the name may be a real player's, which nothing in the cache tells from a bot's. Its
+     * answer counts only with the exact spelling, since names are looked up ignoring case.
      */
-    public static Candidate choose(String username, List<Candidate> newestFirst, Candidate cacheByName) {
+    public static Candidate choose(String username, List<Candidate> newestFirst,
+                                   boolean onlineAuth, Supplier<Candidate> nameLookup) {
         if (username == null) {
             return null;
         }
@@ -45,6 +49,7 @@ public final class BotIdentityRecoveryPolicy {
                 }
             }
         }
+        Candidate cacheByName = onlineAuth && (newestFirst == null || newestFirst.isEmpty()) ? nameLookup.get() : null;
         if (cacheByName != null && valid(cacheByName.uuid()) && username.equals(cacheByName.cachedName())) {
             return cacheByName;
         }

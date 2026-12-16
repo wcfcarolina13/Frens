@@ -70,7 +70,7 @@ public class createFakePlayer extends ServerPlayerEntity {
     }
 
     /** {@link BotIdentityRecoveryPolicy}: the UUID in this bot's newest inventory snapshot, or null. */
-    private static BotIdentityRecoveryPolicy.Candidate recoverSavedIdentity(MinecraftServer server, String username) {
+    private static BotIdentityRecoveryPolicy.Candidate recoverSavedIdentity(MinecraftServer server, String username, boolean onlineAuth) {
         try {
             var cache = server.getApiServices().nameToIdCache();
             java.util.List<BotIdentityRecoveryPolicy.Candidate> candidates = new java.util.ArrayList<>();
@@ -83,12 +83,11 @@ public class createFakePlayer extends ServerPlayerEntity {
                 }
                 candidates.add(new BotIdentityRecoveryPolicy.Candidate(raw, cached));
             }
-            BotIdentityRecoveryPolicy.Candidate byName = candidates.isEmpty()
-                    ? cache.findByName(username)
+            // getByUuid only reads the cache; findByName asks Mojang, on this thread, on a miss.
+            return BotIdentityRecoveryPolicy.choose(username, candidates, onlineAuth,
+                    () -> cache.findByName(username)
                             .map(e -> new BotIdentityRecoveryPolicy.Candidate(e.id().toString(), e.name()))
-                            .orElse(null)
-                    : null;
-            return BotIdentityRecoveryPolicy.choose(username, candidates, byName);
+                            .orElse(null));
         } catch (RuntimeException e) {
             LOGGER.debug("UUID recovery for {} failed: {}", username, e.toString());
             return null;
@@ -119,7 +118,7 @@ public class createFakePlayer extends ServerPlayerEntity {
             if (configuredUuid == null || configuredUuid.isBlank()) {
                 // The settings file has no UUID for this bot (new, or the file was reset): reuse the
                 // one its inventory snapshot keeps, so a reset does not make it a different player.
-                BotIdentityRecoveryPolicy.Candidate recovered = recoverSavedIdentity(server, username);
+                BotIdentityRecoveryPolicy.Candidate recovered = recoverSavedIdentity(server, username, useMojangAuth);
                 if (recovered != null) {
                     LOGGER.info("Bot {} has no saved profile in the settings; reusing UUID {} (saved as {})",
                             username, recovered.uuid(), BotIdentityRecoveryPolicy.profileName(username, recovered));
