@@ -3,9 +3,11 @@ package net.wcfcarolina13.GameAI.souls;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -88,6 +90,24 @@ class OllamaSoulProviderUsageTest {
         assertEquals("Hm.", result.text());
         assertNull(result.inputTokens());
         assertNull(result.outputTokens());
+    }
+
+    @Test
+    void chatAndHealthKeepAReverseProxyPathPrefix() {
+        List<URI> asked = new ArrayList<>();
+        OllamaSoulProvider provider = new OllamaSoulProvider(
+                URI.create("https://box.local/ollama/"), "test-model", request -> {
+                    asked.add(request.uri());
+                    return CompletableFuture.failedFuture(new IOException("no server in this test"));
+                }, mapper);
+        provider.generate(new SoulTypes.ProviderRequest(UUID.randomUUID(), "test-model",
+                List.of(new SoulTypes.Message(SoulTypes.Role.USER, "hello")),
+                Duration.ofSeconds(60), 220)).result().join();
+        provider.health().join();
+        provider.close();
+
+        assertEquals(List.of(URI.create("https://box.local/ollama/api/chat"),
+                URI.create("https://box.local/ollama/api/tags")), asked);
     }
 
     @SuppressWarnings("unchecked")

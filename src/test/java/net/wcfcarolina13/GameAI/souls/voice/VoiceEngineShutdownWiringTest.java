@@ -103,17 +103,6 @@ class VoiceEngineShutdownWiringTest {
                 .contains("OllamaEndpointPolicy.endpoint(baseUrl(), \"/api/pull\")"));
     }
 
-    @Test
-    void soulProviderAndSettingsShareTheEndpointPolicy() throws IOException {
-        String provider = flatten(SOULS.resolve("OllamaSoulProvider.java"));
-        assertFalse(provider.contains("baseUri.resolve("), "resolve drops a reverse-proxy path prefix");
-        assertTrue(provider.contains("OllamaEndpointPolicy.endpoint(baseUri, \"/api/chat\")"));
-        assertTrue(provider.contains("OllamaEndpointPolicy.endpoint(baseUri, \"/api/tags\")"));
-        String settings = flatten(SOULS.resolve("SoulSettings.java"));
-        assertTrue(settings.contains("OllamaEndpointPolicy.isSupportedScheme(baseUri.getScheme())"));
-        assertTrue(settings.contains("OllamaEndpointPolicy.SCHEME_ERROR"));
-    }
-
     private static String flatten(Path path) throws IOException {
         return Files.readString(path)
                 .replaceAll("(?s)/\\*.*?\\*/", "")
