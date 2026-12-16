@@ -80,24 +80,6 @@ class RitualAttemptPolicyTest {
         assertTrue(policy.isCurrent(next));
     }
 
-    @Test void stopCancelsPendingLookupAndReleasesReservationWithoutPayment() {
-        var policy = new RitualAttemptPolicy();
-        Object server = new Object();
-        var attempt = policy.claim(server, "Jake");
-        var lookup = new CompletableFuture<String>();
-        AtomicBoolean active = new AtomicBoolean(true);
-        AtomicInteger paid = new AtomicInteger();
-        var spawned = DeferredSpawnPolicy.connectAfter(server, lookup, Runnable::run, active::get,
-                profile -> policy.execute(attempt, active::get, () -> { }, paid::incrementAndGet));
-        spawned.whenComplete((ignored, error) -> policy.release(attempt));
-        active.set(false);
-        DeferredSpawnPolicy.cancelPending(server);
-        assertTrue(spawned.isCancelled());
-        assertFalse(policy.isCurrent(attempt));
-        lookup.complete("late profile");
-        assertEquals(0, paid.get());
-    }
-
     @Test void ownerOrWorldChangeBeforeLookupCompletionRejectsConnectionAndPayment() {
         var policy = new RitualAttemptPolicy();
         var attempt = policy.claim(new Object(), "Jake");
@@ -137,11 +119,11 @@ class RitualAttemptPolicyTest {
         assertNull(policy.claim(first, " "));
     }
 
-    @Test void sourceWiresBothSpawnPathsThroughInlineConnectionAndCommit() throws Exception {
+    @Test void sourceWiresTheSpawnThroughInlineConnectionAndCommit() throws Exception {
         String spawn = Files.readString(Path.of("src/main/java/net/wcfcarolina13/Entity/createFakePlayer.java"));
         assertTrue(spawn.contains("flying, Runnable::run)"));
-        assertTrue(spawn.contains("p -> connectionAttempt.accept(() -> spawnFake("));
-        assertTrue(spawn.contains("connectionAttempt.accept(() -> spawnFake(server, worldIn, localProfile"));
+        assertEquals(2, spawn.split("spawnFake\\(", -1).length - 1, "the method and its one call");
+        assertTrue(spawn.contains("connectionAttempt.accept(() -> spawnFake(server, worldIn, profile"));
         String ritual = source();
         assertTrue(ritual.contains("ATTEMPTS.execute(attempt,"));
         assertTrue(ritual.contains("mode, false, connectionAttempt)"));

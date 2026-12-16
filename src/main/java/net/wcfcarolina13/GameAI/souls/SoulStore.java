@@ -98,7 +98,31 @@ public final class SoulStore {
     private volatile boolean closed;
 
     public SoulStore(Path worldRoot, ExecutorService executor) {
-        this(executor, worldRoot.resolve("frens").resolve("souls").resolve("v1"));
+        this(executor, soulsRoot(worldRoot));
+    }
+
+    private static Path soulsRoot(Path worldRoot) {
+        return worldRoot.resolve("frens").resolve("souls").resolve("v1");
+    }
+
+    /** The bots with a memory folder in this world, the one written to last first. Reads disk only. */
+    public static List<UUID> botIdsNewestFirst(Path worldRoot) {
+        Map<UUID, Long> lastWrite = new HashMap<>();
+        try (Stream<Path> folders = Files.list(soulsRoot(worldRoot))) {
+            for (Path folder : (Iterable<Path>) folders.filter(Files::isDirectory)::iterator) {
+                try (Stream<Path> files = Files.list(folder)) {
+                    UUID botId = UUID.fromString(folder.getFileName().toString());
+                    lastWrite.put(botId, files.mapToLong(f -> f.toFile().lastModified()).max().orElse(0L));
+                } catch (IllegalArgumentException notABotDirectory) {
+                    // not ours
+                }
+            }
+        } catch (IOException | java.io.UncheckedIOException noFolders) {
+            // no memories in this world, or a folder went away: what was read so far
+        }
+        List<UUID> ids = new ArrayList<>(lastWrite.keySet());
+        ids.sort((a, b) -> Long.compare(lastWrite.get(b), lastWrite.get(a)));
+        return ids;
     }
 
     /**

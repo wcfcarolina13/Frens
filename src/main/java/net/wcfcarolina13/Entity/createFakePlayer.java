@@ -1,6 +1,5 @@
 package net.wcfcarolina13.Entity;
 
-import com.google.gson.Gson;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
@@ -17,13 +16,13 @@ import net.minecraft.network.packet.s2c.play.EntitySetHeadYawS2CPacket;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.ServerTask;
-import net.minecraft.server.GameProfileResolver;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.storage.ReadView;
 import net.minecraft.text.Text;
 import net.minecraft.text.TranslatableTextContent;
+import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.TeleportTarget;
@@ -33,17 +32,17 @@ import net.wcfcarolina13.GameAI.services.BotAutoHuntService;
 import net.wcfcarolina13.GameAI.services.EndCreditsPolicy;
 import net.wcfcarolina13.GameAI.services.TaskService;
 
-import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import net.wcfcarolina13.Frens;
+import net.wcfcarolina13.GameAI.services.BotDeathRecordService;
+import net.wcfcarolina13.GameAI.services.BotInventoryStorageService;
 import net.wcfcarolina13.GameAI.services.BotPersistenceService;
 import net.wcfcarolina13.GameAI.services.BotSkinService;
+import net.wcfcarolina13.GameAI.souls.SoulStore;
 
 // Same as carpet's code for spawning fake players, only difference is that it will work even if the command executor is in offline mode
 
@@ -69,36 +68,46 @@ public class createFakePlayer extends ServerPlayerEntity {
         return new createFakePlayer(server, world, profile, options, isAShadow);
     }
 
-    /** {@link BotIdentityRecoveryPolicy}: the UUID in this bot's newest inventory snapshot, or null. */
+    /**
+     * The identity this bot already has in this world's saves, or null. Reads local files and the
+     * local name cache only: never ask for a name here, since that asks Mojang, on this thread, and
+     * answers with a real account's UUID. {@code onlineAuth}: see {@link BotIdentityRecoveryPolicy#lastLived}.
+     */
     private static BotIdentityRecoveryPolicy.Candidate recoverSavedIdentity(MinecraftServer server, String username, boolean onlineAuth) {
         try {
             var cache = server.getApiServices().nameToIdCache();
-            java.util.List<BotIdentityRecoveryPolicy.Candidate> candidates = new java.util.ArrayList<>();
-            for (String raw : net.wcfcarolina13.GameAI.services.BotInventoryStorageService.snapshotUuidsForAlias(server, username)) {
-                String cached = null;
+            List<BotIdentityRecoveryPolicy.Candidate> snapshots = new ArrayList<>();
+            for (String raw : BotInventoryStorageService.snapshotUuidsForAlias(server, username)) {
+                String name = onlineAuth ? BotInventoryStorageService.aliasInSnapshot(server, username, raw) : null;
                 try {
-                    cached = cache.getByUuid(UUID.fromString(raw)).map(e -> e.name()).orElse(null);
+                    if (name == null) {
+                        name = cache.getByUuid(UUID.fromString(raw)).map(e -> e.name()).orElse(null);
+                    }
                 } catch (IllegalArgumentException notAUuid) {
                     continue;
                 }
-                candidates.add(new BotIdentityRecoveryPolicy.Candidate(raw, cached));
+                snapshots.add(new BotIdentityRecoveryPolicy.Candidate(raw, name));
             }
-            // getByUuid only reads the cache; findByName asks Mojang, on this thread, on a miss.
-            return BotIdentityRecoveryPolicy.choose(username, candidates, onlineAuth,
-                    () -> cache.findByName(username)
-                            .map(e -> new BotIdentityRecoveryPolicy.Candidate(e.id().toString(), e.name()))
-                            .orElse(null));
+            if (!onlineAuth) {
+                return BotIdentityRecoveryPolicy.choose(username, snapshots);
+            }
+            List<BotIdentityRecoveryPolicy.Candidate> memories = new ArrayList<>();
+            for (UUID id : SoulStore.botIdsNewestFirst(server.getSavePath(WorldSavePath.ROOT))) {
+                memories.add(new BotIdentityRecoveryPolicy.Candidate(id.toString(),
+                        cache.getByUuid(id).map(e -> e.name()).orElse(null)));
+            }
+            BotDeathRecordService.DeathRecord death = BotDeathRecordService.getBotRecord(server, username);
+            return BotIdentityRecoveryPolicy.lastLived(username, snapshots, death == null ? null : death.uuid(), memories);
         } catch (RuntimeException e) {
-            LOGGER.debug("UUID recovery for {} failed: {}", username, e.toString());
+            LOGGER.warn("UUID recovery for {} failed: {}", username, e.toString());
             return null;
         }
     }
 
     /**
-     * Spawns a fake player. The returned future completes on the server thread once the bot has
-     * connected. Offline/integrated servers spawn synchronously, so the future is already done on
-     * return. An online-mode dedicated server first fetches the profile from Mojang off-thread, so
-     * the bot appears a little later and the future completes then.
+     * Spawns a fake player. The bot is connected, and the returned future done, when this returns.
+     * Nothing here asks Mojang for anything: a bot's skin comes from {@link BotSkinService}, and an
+     * account's UUID would belong to a real player.
      */
     public static CompletableFuture<Void> createFake(String username, MinecraftServer server, Vec3d pos, double yaw, double pitch, RegistryKey<World> dimensionId, GameMode gamemode, boolean flying) {
         return createFake(username, server, pos, yaw, pitch, dimensionId, gamemode, flying, Runnable::run);
@@ -109,70 +118,52 @@ public class createFakePlayer extends ServerPlayerEntity {
                                                       java.util.function.Consumer<Runnable> connectionAttempt) {
         Objects.requireNonNull(connectionAttempt, "connectionAttempt");
         ServerWorld worldIn = server.getWorld(dimensionId);
-        boolean useMojangAuth = server.isDedicated() && server.isOnlineMode();
-        GameProfileResolver resolver = server.getApiServices().profileResolver();
-        GameProfile gameProfile = useMojangAuth ? resolver.getProfileByName(username).orElse(null) : null;
+        // These servers used to give a bot the account's UUID whatever the settings said, so there
+        // the saves come first. Everywhere else the settings do.
+        boolean onlineAuth = server.isDedicated() && server.isOnlineMode();
+        String configuredUuid = Frens.CONFIG.getBotProfileUuid(username);
+        boolean unsaved = configuredUuid == null || configuredUuid.isBlank();
+        // No UUID in the settings (a new bot, or the file was reset): reuse the one its saves keep,
+        // so a reset does not make it a different player.
+        BotIdentityRecoveryPolicy.Candidate recovered = onlineAuth || unsaved
+                ? recoverSavedIdentity(server, username, onlineAuth) : null;
 
-        if (gameProfile == null) {
-            String configuredUuid = Frens.CONFIG.getBotProfileUuid(username);
-            if (configuredUuid == null || configuredUuid.isBlank()) {
-                // The settings file has no UUID for this bot (new, or the file was reset): reuse the
-                // one its inventory snapshot keeps, so a reset does not make it a different player.
-                BotIdentityRecoveryPolicy.Candidate recovered = recoverSavedIdentity(server, username, useMojangAuth);
-                if (recovered != null) {
-                    LOGGER.info("Bot {} has no saved profile in the settings; reusing UUID {} (saved as {})",
-                            username, recovered.uuid(), BotIdentityRecoveryPolicy.profileName(username, recovered));
-                }
-                gameProfile = recovered != null
-                        ? new GameProfile(UUID.fromString(recovered.uuid()), BotIdentityRecoveryPolicy.profileName(username, recovered))
-                        : new GameProfile(UUID.randomUUID(), username);
-                try {
-                    Frens.CONFIG.setBotProfile(gameProfile.name(), gameProfile.id().toString());
-                    Frens.CONFIG.save();
-                    System.out.println("Saved data to config");
-                } catch (Exception e) {
-                    LOGGER.error("Could not save data to config: {}", e.getMessage());
-                }
-            } else {
-                try {
-                    UUID existingUUID = UUID.fromString(configuredUuid.trim());
-                    gameProfile = new GameProfile(existingUUID, username);
-                    System.out.println("Using existing GameProfile: " + gameProfile);
-                } catch (IllegalArgumentException ex) {
-                    LOGGER.warn("Invalid configured UUID '{}' for alias '{}'; generating a new one.", configuredUuid, username);
-                    gameProfile = new GameProfile(UUID.randomUUID(), username);
-                    Frens.CONFIG.setBotProfile(gameProfile.name(), gameProfile.id().toString());
-                    Frens.CONFIG.save();
-                }
+        GameProfile gameProfile;
+        if (recovered != null) {
+            String name = BotIdentityRecoveryPolicy.profileName(username, recovered);
+            gameProfile = new GameProfile(UUID.fromString(recovered.uuid()), name);
+            if (unsaved) {
+                LOGGER.info("Bot {} has no saved profile in the settings; reusing UUID {} (saved as {})",
+                        username, recovered.uuid(), name);
+            } else if (!recovered.uuid().equalsIgnoreCase(configuredUuid.trim())) {
+                LOGGER.info("Bot {} keeps UUID {}, which its saves in this world are stored under; the settings hold {}",
+                        username, recovered.uuid(), configuredUuid);
+            }
+        } else if (unsaved) {
+            gameProfile = new GameProfile(UUID.randomUUID(), username);
+        } else {
+            try {
+                gameProfile = new GameProfile(UUID.fromString(configuredUuid.trim()), username);
+                System.out.println("Using existing GameProfile: " + gameProfile);
+            } catch (IllegalArgumentException ex) {
+                LOGGER.warn("Invalid configured UUID '{}' for alias '{}'; generating a new one.", configuredUuid, username);
+                gameProfile = new GameProfile(UUID.randomUUID(), username);
+                unsaved = true;
+            }
+        }
+        if (unsaved) {
+            try {
+                Frens.CONFIG.setBotProfile(gameProfile.name(), gameProfile.id().toString());
+                Frens.CONFIG.save();
+                System.out.println("Saved data to config");
+            } catch (Exception e) {
+                LOGGER.error("Could not save data to config: {}", e.getMessage());
             }
         }
 
-
-
-        if (useMojangAuth) {
-
-            GameProfile finalGP = gameProfile;
-            CompletableFuture<Void> spawned = net.wcfcarolina13.GameAI.services.DeferredSpawnPolicy.connectAfter(
-                    server,
-                    fetchGameProfile(gameProfile.name())
-                            .orTimeout(PROFILE_LOOKUP_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
-                            .exceptionally(e -> Optional.empty()), // lookup failed or stalled: spawn with the local profile
-                    server::execute,
-                    () -> !TaskService.isServerStopping() && !server.isStopped()
-                            && (Frens.serverInstance == null || Frens.serverInstance == server),
-                    p -> connectionAttempt.accept(() -> spawnFake(server, worldIn, p.orElse(finalGP), pos, yaw, pitch, gamemode, flying, dimensionId)));
-            spawned.whenComplete((ignored, error) -> {
-                if (error != null && !(error instanceof java.util.concurrent.CancellationException)) {
-                    LOGGER.error("Deferred spawn of {} failed", username, error);
-                }
-            });
-            return spawned;
-        }
-
-        GameProfile localProfile = gameProfile;
-        connectionAttempt.accept(() -> spawnFake(server, worldIn, localProfile, pos, yaw, pitch, gamemode, flying, dimensionId));
+        GameProfile profile = gameProfile;
+        connectionAttempt.accept(() -> spawnFake(server, worldIn, profile, pos, yaw, pitch, gamemode, flying, dimensionId));
         return CompletableFuture.completedFuture(null);
-
     }
 
     private static void spawnFake(MinecraftServer server, ServerWorld worldIn, GameProfile gameprofile, Vec3d pos, double yaw, double pitch, GameMode gamemode, boolean flying, RegistryKey<World> dimensionId) {
@@ -198,35 +189,6 @@ public class createFakePlayer extends ServerPlayerEntity {
         EntityPosition change = EntityPosition.fromEntity(instance).withRotation((float) yaw, (float) pitch);
         server.getPlayerManager().sendToDimension(new EntityPositionS2CPacket(instance.getId(), change, Set.of(), instance.isOnGround()), dimensionId);
         instance.getAbilities().flying = flying;
-    }
-
-
-    // A stalled Mojang lookup must not hold a resurrection attempt slot until shutdown.
-    private static final int PROFILE_LOOKUP_SOCKET_TIMEOUT_MS = 5_000;
-    private static final long PROFILE_LOOKUP_TIMEOUT_SECONDS = 10;
-
-    private static CompletableFuture<Optional<GameProfile>> fetchGameProfile(final String name) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                URL url = new URL("https://api.mojang.com/users/profiles/minecraft/" + name);
-                HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-                connection.setRequestMethod("GET");
-                connection.setConnectTimeout(PROFILE_LOOKUP_SOCKET_TIMEOUT_MS);
-                connection.setReadTimeout(PROFILE_LOOKUP_SOCKET_TIMEOUT_MS);
-
-                if (connection.getResponseCode() == 200) {
-                    LOGGER.info("Found player {} on mojang's server", name);
-                    try (InputStreamReader reader = new InputStreamReader(connection.getInputStream())) {
-                        GameProfile profile = new Gson().fromJson(reader, GameProfile.class);
-                        return Optional.ofNullable(profile);
-                    }
-                }
-            } catch (Exception e) {
-                LOGGER.error("Player {} was not found on mojang's servers. {}", name, e.getMessage());
-                throw new RuntimeException(e);
-            }
-            return Optional.empty();
-        });
     }
 
 

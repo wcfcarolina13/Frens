@@ -50,6 +50,20 @@ class SoulStoreTest {
         store.close();
     }
 
+    @Test
+    void botIdsComeNewestMemoryFirstAndSkipOtherFolders() throws Exception {
+        assertEquals(List.of(), SoulStore.botIdsNewestFirst(worldRoot));
+        UUID older = new UUID(0, 1);
+        UUID newer = new UUID(0, 2);
+        for (UUID bot : List.of(older, newer)) {
+            Files.createDirectories(botDir(bot));
+            Path mind = Files.writeString(botDir(bot).resolve("mind.json"), "{}");
+            Files.setLastModifiedTime(mind, java.nio.file.attribute.FileTime.fromMillis(bot == older ? 1_000 : 2_000));
+        }
+        Files.createDirectories(worldRoot.resolve("frens/souls/v1/not-a-bot"));
+        assertEquals(List.of(newer, older), SoulStore.botIdsNewestFirst(worldRoot));
+    }
+
     private Path activeFile(UUID bot, UUID player) {
         return worldRoot.resolve("frens/souls/v1")
                 .resolve(bot.toString()).resolve("conversations")

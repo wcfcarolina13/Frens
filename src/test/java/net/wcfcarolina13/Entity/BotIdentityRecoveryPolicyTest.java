@@ -3,12 +3,9 @@ package net.wcfcarolina13.Entity;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.fail;
 
 class BotIdentityRecoveryPolicyTest {
 
@@ -40,32 +37,46 @@ class BotIdentityRecoveryPolicyTest {
 
     private static final String U1 = "11111111-1111-1111-1111-111111111111";
 
-    private static final BotIdentityRecoveryPolicy.Candidate KNOWN_BOB = new BotIdentityRecoveryPolicy.Candidate(U1, "Bob");
+    private static final String ACCOUNT = "22222222-2222-3222-8222-222222222222";
 
-    @Test
-    void aNewBotIsNeverLookedUpByNameNorGivenAKnownPlayersUuid() {
-        var lookups = new AtomicInteger();
-        Supplier<BotIdentityRecoveryPolicy.Candidate> lookup = () -> {
-            lookups.incrementAndGet();
-            return KNOWN_BOB;
-        };
-        assertNull(BotIdentityRecoveryPolicy.choose("Bob", List.of(), false, lookup));
-        assertNull(BotIdentityRecoveryPolicy.choose("Bob", null, false, lookup));
-        assertEquals(0, lookups.get());
+    private static BotIdentityRecoveryPolicy.Candidate saved(String uuid, String name) {
+        return new BotIdentityRecoveryPolicy.Candidate(uuid, name);
     }
 
     @Test
-    void anOnlineModeServerStillLooksTheNameUpForTheExactSpelling() {
-        assertEquals(KNOWN_BOB, BotIdentityRecoveryPolicy.choose("Bob", List.of(), true, () -> KNOWN_BOB));
-        assertNull(BotIdentityRecoveryPolicy.choose("bob", List.of(), true, () -> KNOWN_BOB));
-        assertNull(BotIdentityRecoveryPolicy.choose("Bob", null, true, () -> null));
+    void aNewBotHasNoIdentityToReuse() {
+        assertNull(BotIdentityRecoveryPolicy.choose("New.Bot", List.of()));
+        assertNull(BotIdentityRecoveryPolicy.choose("New.Bot", null));
+        assertNull(BotIdentityRecoveryPolicy.lastLived("New.Bot", List.of(), null, List.of()));
     }
 
     @Test
-    void aSnapshotWinsWithoutALookup() {
-        var snapshot = new BotIdentityRecoveryPolicy.Candidate(GUARDY, "Bob");
-        assertEquals(snapshot, BotIdentityRecoveryPolicy.choose("Bob", List.of(snapshot), true,
-                () -> fail("looked up by name")));
+    void onlineABotKeepsTheUuidItLastLivedUnder() {
+        // U1 is an older life, from when the server was offline; the settings may still hold it.
+        assertEquals(saved(ACCOUNT, "Old.Bot"), BotIdentityRecoveryPolicy.lastLived("old.bot",
+                List.of(saved(ACCOUNT, "Old.Bot"), saved(U1, "old.bot")), U1, List.of(saved(U1, "old.bot"))));
+        assertEquals(saved(ACCOUNT, null), BotIdentityRecoveryPolicy.lastLived("Old.Bot",
+                List.of(saved(ACCOUNT, null)), null, List.of()));
+    }
+
+    @Test
+    void onlineAnotherBotsSnapshotIsSkipped() {
+        // "Old Bot." and "Old_Bot." share a file name prefix.
+        assertEquals(saved(U1, "Old_Bot."), BotIdentityRecoveryPolicy.lastLived("Old_Bot.", List.of(
+                saved(ACCOUNT, "Old Bot."), saved("not-a-uuid", null), saved(U1, "Old_Bot.")), null, List.of()));
+    }
+
+    @Test
+    void onlineADeadBotKeepsTheUuidItDiedUnder() {
+        assertEquals(saved(ACCOUNT, null), BotIdentityRecoveryPolicy.lastLived("Old.Bot", List.of(), ACCOUNT,
+                List.of(saved(U1, "Old.Bot"))));
+    }
+
+    @Test
+    void onlineABotThatDiedBeforeRecordsHadAUuidIsFoundByItsMemory() {
+        assertEquals(saved(ACCOUNT, "Old.Bot"), BotIdentityRecoveryPolicy.lastLived("Old.Bot", List.of(), null,
+                List.of(saved(GUARDY, "Guardy"), saved(LOWER, null), saved(ACCOUNT, "Old.Bot"), saved(U1, "Old.Bot"))));
+        assertNull(BotIdentityRecoveryPolicy.lastLived("Old.Bot", List.of(), null, List.of(saved(LOWER, null))));
     }
 
     @Test

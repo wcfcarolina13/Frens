@@ -1,7 +1,6 @@
 package net.wcfcarolina13.Entity;
 
 import java.util.List;
-import java.util.function.Supplier;
 
 /**
  * The UUID a bot spawns with when the settings file has none for it (it was reset). Each bot's UUID
@@ -13,7 +12,7 @@ import java.util.function.Supplier;
  */
 public final class BotIdentityRecoveryPolicy {
 
-    /** A snapshot's UUID and the name the user cache holds for it (null when not cached). */
+    /** A UUID from the saves and the name known for it (null when there is none). */
     public record Candidate(String uuid, String cachedName) {}
 
     private BotIdentityRecoveryPolicy() {
@@ -21,19 +20,16 @@ public final class BotIdentityRecoveryPolicy {
 
     /** {@code newestFirst}: the snapshots' UUIDs, newest file first. Null when there is none to reuse. */
     public static String pick(String username, List<Candidate> newestFirst) {
-        Candidate c = choose(username, newestFirst, false, () -> null);
+        Candidate c = choose(username, newestFirst);
         return c == null ? null : c.uuid();
     }
 
     /**
-     * The identity to reuse: a snapshot candidate as {@link #pick} chooses it. With no snapshot
-     * there is none, except on a server that looks names up on purpose ({@code onlineAuth}).
-     * {@code nameLookup} is never asked elsewhere: it asks Mojang for a name the user cache does not
-     * hold, and the name may be a real player's, which nothing in the cache tells from a bot's. Its
-     * answer counts only with the exact spelling, since names are looked up ignoring case.
+     * The identity to reuse: a snapshot candidate as {@link #pick} chooses it, or null. A new bot's
+     * name is never looked up: that asks Mojang for a name the user cache does not hold, and the
+     * name may be a real player's, which nothing in the cache tells from a bot's.
      */
-    public static Candidate choose(String username, List<Candidate> newestFirst,
-                                   boolean onlineAuth, Supplier<Candidate> nameLookup) {
+    public static Candidate choose(String username, List<Candidate> newestFirst) {
         if (username == null) {
             return null;
         }
@@ -49,9 +45,31 @@ public final class BotIdentityRecoveryPolicy {
                 }
             }
         }
-        Candidate cacheByName = onlineAuth && (newestFirst == null || newestFirst.isEmpty()) ? nameLookup.get() : null;
-        if (cacheByName != null && valid(cacheByName.uuid()) && username.equals(cacheByName.cachedName())) {
-            return cacheByName;
+        return null;
+    }
+
+    /**
+     * The identity a bot last lived under in this world, for online-mode dedicated servers. They
+     * used to give a bot its name's Mojang account UUID and leave any other UUID in the settings
+     * alone, so its data can be stored under a UUID the settings do not have. The newest inventory
+     * snapshot says which. A death deletes the snapshots; then the death record does. An older
+     * record has no UUID; then the newest memory folder does, if the user cache knows that UUID by
+     * this name. Null: use the settings.
+     */
+    public static Candidate lastLived(String username, List<Candidate> snapshotsNewestFirst,
+                                      String diedAs, List<Candidate> memoriesNewestFirst) {
+        for (Candidate c : snapshotsNewestFirst) {
+            if (valid(c.uuid()) && (c.cachedName() == null || c.cachedName().equalsIgnoreCase(username))) {
+                return c;
+            }
+        }
+        if (valid(diedAs)) {
+            return new Candidate(diedAs, null);
+        }
+        for (Candidate c : memoriesNewestFirst) {
+            if (valid(c.uuid()) && c.cachedName() != null && c.cachedName().equalsIgnoreCase(username)) {
+                return c;
+            }
         }
         return null;
     }

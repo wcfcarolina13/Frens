@@ -425,6 +425,20 @@ public final class BotInventoryStorageService {
         return out;
     }
 
+    /** The bot name written in one of {@link #snapshotUuidsForAlias}'s files, or null when it can't be read. */
+    public static String aliasInSnapshot(MinecraftServer server, String aliasRaw, String uuidRaw) {
+        Path path = resolveInventoryPathForAliasUuid(server, aliasRaw, uuidRaw);
+        if (path == null) {
+            return null;
+        }
+        try {
+            return net.minecraft.nbt.NbtIo.readCompressed(path, NbtSizeTracker.ofUnlimitedBytes())
+                    .getString(KEY_ALIAS).filter(name -> !name.isBlank()).orElse(null);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
     private static FileTime safeLastModified(Path path) {
         try {
             return Files.getLastModifiedTime(path);

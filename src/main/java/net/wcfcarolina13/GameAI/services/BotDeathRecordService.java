@@ -57,9 +57,11 @@ public final class BotDeathRecordService {
      * One death. {@code cause} is the damage type id ({@code minecraft:lava}), {@code killer} the
      * entity type id of a non-player attacker, or null. {@code dropUuids} are the item entities that
      * dropped at this death (null in records written before 1.1.257, and when nothing dropped).
+     * {@code uuid} is who died: a death deletes the bot's snapshots, so on an online-mode server this
+     * is what keeps its identity (null in records written before this field was added).
      */
     public record DeathRecord(String dimension, int x, int y, int z, long epochMs, String cause, String killer,
-                              List<String> dropUuids) {
+                              List<String> dropUuids, String uuid) {
         public BlockPos pos() {
             return new BlockPos(x, y, z);
         }
@@ -104,7 +106,8 @@ public final class BotDeathRecordService {
             String killer = killerId(source);
             List<String> drops = tagDeathDrops(who);
             DeathRecord rec = new DeathRecord(dimension, pos.getX(), pos.getY(), pos.getZ(),
-                    System.currentTimeMillis(), cause, killer, drops.isEmpty() ? null : drops);
+                    System.currentTimeMillis(), cause, killer, drops.isEmpty() ? null : drops,
+                    who.getUuidAsString());
             STATE.computeIfAbsent(key, k -> new HashMap<>()).put(worldKey, rec);
             flush();
             LOGGER.info("[DeathRecord] {} died at {} in {} cause={} killer={} world={} drops={}",

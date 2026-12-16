@@ -933,7 +933,6 @@ public class Frens implements ModInitializer {
             AI_CHAT_OFF_HINTED.clear();
             net.wcfcarolina13.GameAI.skills.impl.WoodcutSkill.clearProtectionNudges();
             net.wcfcarolina13.GameAI.services.TaskService.markServerStopping();
-            net.wcfcarolina13.GameAI.services.DeferredSpawnPolicy.cancelPending(server);
             // Persist any player-preference change still waiting for the coalesced tick flush.
             if (PREFERENCE_GATE.drainForShutdown() && CONFIG != null) {
                 CONFIG.save();
