@@ -2,6 +2,17 @@
 
 Historical record and reasoning. `RALPH_TASK.md` is the source of truth for what’s next (active lineup at the top, backlog at the bottom).
 
+## Unreleased (2026-12-15): new frens no longer get a player's ID from Mojang
+
+Commits `927ed612`, `17bb3095`. Fixes a fallback added in `5568f912` (#86).
+
+- Fixed: in singleplayer and on offline servers, spawning a new fren no longer asks Mojang's servers for its name, which could pause the game and give the fren a real player's ID. A new fren also no longer takes the ID of a player who has been on the server with the same name. Existing frens keep their IDs.
+- After a settings reset, a fren gets its old ID back only in a world that has its saved inventory.
+- The server check (`./gradlew serverSmoke`) now fails if the server asks Mojang for a name or profile.
+- Not changed: online-mode dedicated servers still look names up at Mojang on purpose, so a fren there can still get a real account's ID.
+- Replaced test: `BotIdentityRecoveryPolicyTest.withNoSnapshotTheUserCacheIsUsedOnlyForTheExactSpelling`, because offline servers no longer use the name cache. `anOnlineModeServerStillLooksTheNameUpForTheExactSpelling` keeps the spelling rule, and `aNewBotIsNeverLookedUpByNameNorGivenAKnownPlayersUuid` covers the new one.
+- Tests 4,990 to 4,992. The server check fails on the old code and passes now. Singleplayer and LAN were checked by reading the code only.
+
 ## Unreleased (2026-12-15): a check that starts a real server
 
 Commits `9e2c414e`, `5edec82e`, `f0415622`. `./gradlew serverSmoke` starts a throwaway headless Fabric server with the built jar, spawns a bot, checks the place and spelling of every top-level `/bot` command (114 examples, 69 of them run), removes the bot and stops. It is not part of `./gradlew build` or the shipped jar, and runs before each release. Setup and limits: `tools/server-smoke/README.md`.
