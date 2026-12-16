@@ -2,6 +2,23 @@
 
 Historical record and reasoning. `RALPH_TASK.md` is the source of truth for what’s next (active lineup at the top, backlog at the bottom).
 
+## Unreleased (2026-12-15): weak tests repaired, release jars tested first
+
+Commits `263ff79d` to `b6d69ac6`. **Tests and CI.** Four tests could not fail when the thing they name broke, and now do: the newer hotbar lock, silence after a voice engine failure, skill changes staying on the server thread, and the stop reason category. About 50 ordering checks passed when the first text was missing, and now fail and name it. The punctuation guard no longer flags `logDiagnostic(` lines. Release jars are tested first, built once per release, and refused when the tag does not match `mod_version`. Pull request checks also run the 31 log-tool tests, and a newer push cancels the older run. No behaviour change. Tests 4,989 to 4,990.
+
+Both workflow changes are untested until pushed. For a GitHub release, set `mod_version` before tagging: a tag that does not match it gets no jar.
+
+### Removed or replaced tests
+
+| Test | Reason | What covers it now |
+|---|---|---|
+| AtomicStoreWriterTest.permissionsAreCopiedAfterTheWrite (removed) | Read the source for statement order | `aReadOnlyTargetIsStillReplacedAndStaysReadOnly` and `aReplacedFileKeepsItsPosixPermissions` in the same class |
+| VoiceEngineShutdownWiringTest.soulProviderAndSettingsShareTheEndpointPolicy (replaced) | Read the source for call text | New `OllamaSoulProviderUsageTest.chatAndHealthKeepAReverseProxyPathPrefix`, and `SoulFoundationTest.nonHttpSchemeIsRejected` |
+| StopFeedbackPolicyTest.reasonStaysInTheManualStopSoulBucket and .creeperAbortReasonStaysOutOfTheSoulBuckets (replaced) | Checked a copied word list | New `SoulEventObserverTest.stopAndCreeperReasonsLandInTheirCategories` and `.earlierReasonCategoriesWinOverStop`, which call the real categoriser |
+| RawMeatHoldPolicyTest.theCookLevelMatchesAutoCook (body replaced) | Read a constant from source | Same test, compares the two constants |
+| FollowRavineEdgeGuardTest.dropGuardScanReachesWaterBelowATallDrop (one check replaced) | Read a constant with a regex | Same test, reads the constant |
+| WoodcutUnstandableStandsTest.movementServiceStillBuildsBothDetailStrings (one check replaced) | Looked for an enum name in source | Same test, runs the matcher over every `NoPathReason` |
+
 ## 1.1.316 (2026-12-15): Post-scene side-channel clerk fallback (#54-#57, item 192 ruling)
 
 Implements Bradley's `#54` separate post-scene clerk fallback ruling (`item 192`) on local `main` above `1.1.315` (`dd38f79b`) via `815dec42` and review fix `23038ae1`. Self-review pass of `dd38f79b..HEAD` + fix wave (`23038ae1`) + scoped re-review passed (dispatched worker had no subagents). Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4989 tests** (4979 -> 4989, +10 across 490 XML suites), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift. Local main only: not pushed, not on Nirn, not on Modrinth.
