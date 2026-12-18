@@ -2,6 +2,41 @@
 
 Historical record and reasoning. `RALPH_TASK.md` is the source of truth for what’s next (active lineup at the top, backlog at the bottom).
 
+## 1.1.318 (2026-12-18): Every player can mute fren voices on their own game, and Bases zone rows no longer cover Close
+
+Two fixes from the 1.1.317 two-player pass, on top of `1.1.317` (`47809b69`): `6b807049` (voice mute) and `8908caa7` (zone rows). Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4,988 Java tests** across 492 XML suites (4,978 -> 4,988, +10, none removed), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift; Python log-tool tests: **31 tests** passed; `./gradlew serverSmoke`: **PASS in 20 s** (69 command lines run, 114 parsed, all 100 direct children of `/bot` covered); `./gradlew serverSmokeOnline`: **PASS in 26 s**.
+
+### My Voices: mute fren voices on your own game (#26)
+
+Commit `6b807049`.
+
+- New **My Voices** screen, opened from a button at the bottom of the Guide (the Guide key works for every player, so a LAN guest with no fren of their own can reach it) and from **My Voices >** in a fren's Admin tab, Behavior section.
+- **Soul Chat voices: On / Muted** silences spoken Soul Chat replies on your game only. The reply text still shows. Nothing is sent to the server, and it is saved in its own file, `config/frens/client-voice.json`, so a guest's choice survives a restart. A muted line logs `[souls] voice muted on this client; dropped a line from bot <id>`.
+- **Scripted voice categories >** opens the existing per-category screen. On someone else's server it changes only what you hear (the per-player mask from 1.1.203) and is now saved to your own settings when you leave. In your own world it is still the world setting.
+- Guests still command only their own frens. Nothing about commands, ownership or permissions changed.
+- Why a separate file: while connected to someone else's server, `settings.json5` saves are skipped (the in-memory config holds that server's settings), so a guest's mute saved there would have been lost.
+- Guide card "Keep Bots Quiet" and the wiki Multiplayer page now point every player to My Voices; Bot Controls stays the world-wide switch for operators and the host.
+- Tests: `ClientVoicePrefsTest` (3: missing file means voices on, mute survives a restart, damaged files fall back to voices on), `AdminTabAccessPolicyTest.myVoicesIsAPersonalEntryEveryPlayerSees`.
+- Ruling made for Bradley (task said Soul Chat voice playback; backlog #26 was the scripted categories): ship both behind one personal screen. Cost if wrong: one extra button on the My Voices screen to remove.
+
+### Bases screen: zone rows no longer cover Close and the Bases list
+
+Commit `8908caa7`.
+
+- Fixed: the first time you opened Bases after joining a world with protected zones, the zone rows were drawn over the Close button and the Bases list, and clicks on their [Show], [Rename] and [Delete] went to the Bases list instead.
+- The backlog line blamed the click order. The real cause: the screen laid itself out before the zone list arrived from the server, so everything below the zones stayed where it would be with no zones. Close and the Bases list now follow the live zone count (`BaseManagerZoneLayout`), including when a zone is made or deleted while the screen is open. Zone rows scrolled out of view no longer take clicks.
+- Tests: `BaseManagerZoneLayoutTest` (6). Two of them fail on the old layout (checked by putting the old rule back).
+- Seen but not changed: on a remote server, a zone's [Show] never turns into [Hide], because the label reads a server-side list the client does not have. Whether the outline itself appears was not checked.
+
+### Sandbox check
+
+Two-player rig (offline dedicated server, op and non-op clients, both muted, soul voice switched on in the rig server's settings for the run and restored after, no Flashback on the rig):
+- **#26 PASS:** the non-op opened Guide > My Voices and muted Soul Chat voices; a fren's spoken reply to them was synthesized on the server (2 segments) and dropped twice on their client, with the text in chat. Unmuted control: the next reply played with no drop lines. The guest's `/bot stay` on a host fren was still refused.
+- **Zone rows PASS:** first open after joining with 3 zones put every zone row above Close and the list; [Delete] on the bottom row turned into [Confirm?] and the second click removed the zone, with Close and the list moving up live.
+- Not proved by the rig: a real Open-to-LAN world, and hearing the mute with sound on. That is HUMAN item #26b.
+
+**Field checks:** #26b (real Open-to-LAN guest mutes by ear) in the HUMAN section.
+
 ## 1.1.317 (2026-12-16): Bot ID fixes on offline and online servers, headless server smoke checks, and test/CI repairs
 
 Promotes the four post-`1.1.316` (`7e290a6f`) workstreams onto `main` (`263ff79d..b6d69ac6`, `9e2c414e`, `5edec82e`, `f0415622`, `84b00e09`, `927ed612`, `17bb3095`, `192db889`, `47566aab`, plus backlog follow-up `64d46eda`). Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4,978 Java tests** across 490 XML suites (4,989 -> 4,978; every removed or replaced test is accounted for in the tables below), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift; Python log-tool tests (`python3 -m unittest discover -s tools/logs -p 'test_*.py'`): **31 tests** passed, 0 failures; `./gradlew serverSmoke`: **PASS in 20 s** (69 command lines run, 114 parsed, covering all 100 direct children of `/bot`); `./gradlew serverSmokeOnline`: **PASS in 26 s**.
