@@ -24,6 +24,8 @@ On a shared world, every fren belongs to one player. This page explains who can 
 
 By default (**Guest bots** off), players who aren't operators use the buttons in their own fren's menus. Every button does the same as a `/bot` command, but only for that player's own frens. A fren with no owner can only be used by operators and the host.
 
+Every player, guest or not, can mute fren voices on their own game: press **My Voices** at the bottom of the Guide (or **My Voices** in a fren's Admin tab). **Soul Chat voices** mutes spoken AI replies and **Scripted voice categories** picks which ready-made lines you hear. On someone else's world this only changes what you hear, and it never lets a guest command the host's frens.
+
 ### Guest bots (LAN / non-op) toggle
 
 Operators and the host can turn on **Guest bots (LAN/non-op)** per world (off by default) in **Admin -> World Settings** or with `/bot config guest_bots on` (`/bot config guest_bots off` turns it back off).

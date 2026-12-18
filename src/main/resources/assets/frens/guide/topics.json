@@ -279,16 +279,16 @@
       "category": "Settings",
       "title": "Keep Bots Quiet",
       "summary": "Turn down what bots say, in text or out loud.",
-      "answer": "Open Bot Controls and turn off the dialogue toggles you don't want. Scripted Text and Scripted Voice cover the ready-made lines, and Soul Chat and Soul Voice cover AI chat. Each one works on its own.",
+      "answer": "To mute frens on your own game, press My Voices at the bottom of this Guide (or My Voices in my Admin tab). It works for every player, guests included, and only changes what you hear. Operators and the host can also turn dialogue off for the whole world in Bot Controls.",
       "details": [
-        "Open Bot Controls and find the dialogue toggles.",
-        "Scripted Text and Scripted Voice cover the ready-made lines.",
-        "Soul Chat and Soul Voice cover AI chat, if you set it up.",
+        "My Voices: Soul Chat voices mutes spoken AI replies on your game only. Their text still shows.",
+        "My Voices: Scripted voice categories picks which ready-made voice lines you hear. On someone else's world it only changes what you hear. In your own world it is the world setting.",
+        "Bot Controls (operators and the host): Scripted Text and Scripted Voice cover the ready-made lines, and Soul Chat and Soul Voice cover AI chat, for everyone on the world.",
         "Each toggle works alone, so you can keep text and turn off voice."
       ],
       "command": "",
-      "shortcuts": "Bot Controls",
-      "tags": "quiet mute silence stop talking chatter voice text dialogue"
+      "shortcuts": "Guide > My Voices, Admin > My Voices, Bot Controls",
+      "tags": "quiet mute silence stop talking chatter voice text dialogue my voices guest lan soul tts"
     },
     {
       "id": "settings_friend_bots",

@@ -15,9 +15,11 @@ import net.wcfcarolina13.network.configNetworkManager;
  * "Adv…" chip on the global Voice toggle row in {@link BotControlScreen}.
  *
  * Muting is audio-only: overhead text, subtitles, and chat fallback still show for
- * muted categories. State is the global {@code mutedVoiceCategories} list in
- * settings.json5, written directly (checked = audible) and saved on every toggle,
- * so closing the screen any way never loses a change.
+ * muted categories. State is the {@code mutedVoiceCategories} list in settings.json5,
+ * written directly (checked = audible) and saved on every toggle, so closing the screen
+ * any way never loses a change. On someone else's server (LAN guest) the list is only this
+ * player's mask; the save waits until they disconnect (see
+ * {@code FrensClient.markPersonalVoiceMaskDirty}). Also opened from {@link MyVoicesScreen}.
  */
 public class ConfigureVoiceCategoriesScreen extends Screen {
 
@@ -104,6 +106,11 @@ public class ConfigureVoiceCategoriesScreen extends Screen {
 
     private void persist() {
         Frens.CONFIG.save();
+        if (Frens.CONFIG.isRemoteAuthoritative()) {
+            // On someone else's server save() is skipped (the config holds that server's
+            // globals); write this player's mask once they leave, so it survives a restart.
+            net.wcfcarolina13.FrensClient.markPersonalVoiceMaskDirty();
+        }
         // Voice-category muting is per-player: push only this client's mask, never the whole
         // config (which would rewrite the server's shared globals).
         configNetworkManager.sendVoiceMuteMask(Frens.CONFIG.getMutedVoiceCategories());
@@ -125,7 +132,7 @@ public class ConfigureVoiceCategoriesScreen extends Screen {
         // One line wherever it fits the popup (as before), two on narrow screens. Gray is the
         // old §7, passed as a colour so a wrapped second line keeps it.
         int subtitleY = cy + 24;
-        for (String line : UiFitPolicy.wrapIfNeeded("Scripted lines only. Unchecked = no audio. Text and soul TTS unaffected.", popupW() - 4, this.textRenderer::getWidth)) {
+        for (String line : UiFitPolicy.wrapIfNeeded("Scripted lines only. Unchecked = no audio. Text and Soul Chat voices unaffected.", popupW() - 4, this.textRenderer::getWidth)) {
             context.drawCenteredTextWithShadow(this.textRenderer, line, this.width / 2, subtitleY, 0xFFAAAAAA);
             subtitleY += 10;
         }

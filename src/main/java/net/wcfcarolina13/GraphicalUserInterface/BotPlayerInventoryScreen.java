@@ -572,6 +572,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
         LOCK_BLOCKS_MODE,
         PRESERVE_EXPENSIVE_GEAR,
         AUTO_ACCEPT_PRECIOUS_FOODS,
+        OPEN_MY_VOICES,
         OPEN_SKIN_CHOOSER,
         SKIN_POLICY_CUSTOM,
         STORAGE,
@@ -766,6 +767,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
                 new TopicEntry("Lock Blocks Mode", TopicCategory.ADMIN, TopicAction.LOCK_BLOCKS_MODE, true, 0, null),
                 new TopicEntry("Preserve Expensive Gear", TopicCategory.ADMIN, TopicAction.PRESERVE_EXPENSIVE_GEAR, true, 0, null),
                 new TopicEntry("Auto-accept Precious Foods", TopicCategory.ADMIN, TopicAction.AUTO_ACCEPT_PRECIOUS_FOODS, true, 0, null),
+                new TopicEntry("My Voices >", TopicCategory.ADMIN, TopicAction.OPEN_MY_VOICES, false, 0, null),
 
                 TopicEntry.adminHeader("🎓 Learning"),
                 TopicEntry.admin("Learning Status", "learning_status"),
@@ -4243,6 +4245,15 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
                         "Current: " + (isPreserveExpensiveGearActive() ? "ON" : "OFF")
                 );
             }
+            if (entry.action == TopicAction.OPEN_MY_VOICES) {
+                return java.util.List.of(
+                        "My Voices",
+                        "Mute spoken Soul Chat replies, or pick which",
+                        "pre-recorded voice lines you hear.",
+                        "On someone else's world this only changes what you hear.",
+                        "Also in the Guide: My Voices button."
+                );
+            }
             if (entry.action == TopicAction.AUTO_ACCEPT_PRECIOUS_FOODS) {
                 return java.util.List.of(
                         "Auto-accept Precious Foods",
@@ -5189,6 +5200,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
             case LOCK_BLOCKS_MODE -> toggleLockBlocksMode();
             case PRESERVE_EXPENSIVE_GEAR -> togglePreserveExpensiveGear();
             case AUTO_ACCEPT_PRECIOUS_FOODS -> toggleAutoAcceptPreciousFoods();
+            case OPEN_MY_VOICES -> openMyVoices();
             case OPEN_SKIN_CHOOSER -> openSkinChooser();
             case SKIN_POLICY_CUSTOM -> toggleSkinPolicyCustom();
             case STOP -> runStop();
@@ -5997,6 +6009,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
                 case LOCK_BLOCKS_MODE -> "lock_blocks_mode";
                 case PRESERVE_EXPENSIVE_GEAR -> "preserve_expensive_gear";
                 case AUTO_ACCEPT_PRECIOUS_FOODS -> "auto_accept_precious_foods";
+                case OPEN_MY_VOICES -> net.wcfcarolina13.network.AdminTabAccessPolicy.MY_VOICES_KEY;
                 case SKIN_POLICY_CUSTOM -> "skin_policy_custom";
                 default -> null;
             };
@@ -6028,7 +6041,8 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
         return entry != null
                 && (entry.action == TopicAction.PRESERVE_EXPENSIVE_GEAR
                 || entry.action == TopicAction.AUTO_ACCEPT_PRECIOUS_FOODS
-                || entry.action == TopicAction.LISTENING_KEY_MODE);
+                || entry.action == TopicAction.LISTENING_KEY_MODE
+                || entry.action == TopicAction.OPEN_MY_VOICES);
     }
 
     private boolean isAdminEntryAllowed(TopicEntry entry, boolean isAdmin, boolean preview) {
@@ -6569,6 +6583,12 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
         }
         Frens.CONFIG.setGameplayTipsEnabled(!Frens.CONFIG.isGameplayTipsEnabled());
         Frens.CONFIG.save();
+    }
+
+    private void openMyVoices() {
+        if (this.client != null) {
+            this.client.setScreen(new MyVoicesScreen(this));
+        }
     }
 
     private boolean isListeningKeyHoldMode() {

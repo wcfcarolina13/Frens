@@ -159,4 +159,18 @@ class AdminTabAccessPolicyTest {
         assertEquals(knownUsers,
                 AdminTabAccessPolicy.filterKnownUsersForRecipient(true, knownUsers));
     }
+
+    @Test
+    void myVoicesIsAPersonalEntryEveryPlayerSees() {
+        String key = AdminTabAccessPolicy.MY_VOICES_KEY;
+        assertFalse(AdminTabAccessPolicy.isServerAdminOnlyKey(key));
+        assertFalse(AdminTabAccessPolicy.DEFAULT_PERMISSION_GLOBALS.containsKey(key),
+                "nothing for an operator to grant, so it is not in the permissions screen");
+        // Non-op guest, no synced permissions yet, and an operator's "off" override: still shown.
+        assertTrue(AdminTabAccessPolicy.isEntryAllowed(key, false, false, true, null, null));
+        assertTrue(AdminTabAccessPolicy.isEntryAllowed(key, false, false, true,
+                Map.of(key, false), Map.of(key, false)));
+        // Admin previewing as a non-admin sees it too.
+        assertTrue(AdminTabAccessPolicy.isEntryAllowed(key, true, true, true, null, null));
+    }
 }

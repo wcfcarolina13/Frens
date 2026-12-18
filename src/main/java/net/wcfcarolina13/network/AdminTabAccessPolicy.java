@@ -64,6 +64,14 @@ public final class AdminTabAccessPolicy {
             Map.entry("stage_debug", false)
     );
 
+    /**
+     * Admin-tab key for "My Voices >": the player's own voice mutes (client-only Soul Chat voice
+     * mute plus their scripted voice-category mask). Personal, so every player sees it; it is
+     * deliberately absent from {@link #DEFAULT_PERMISSION_GLOBALS} and {@link #SERVER_ADMIN_ONLY_KEYS}
+     * because there is nothing for an operator to grant or refuse.
+     */
+    public static final String MY_VOICES_KEY = "my_voices";
+
     private AdminTabAccessPolicy() {
     }
 

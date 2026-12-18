@@ -86,11 +86,22 @@ public class FrensClient implements ClientModInitializer {
         cfg.setRemoteAuthoritative(true);
     }
 
+    /**
+     * Set when this player changed their own scripted voice-category mask while on someone else's
+     * server, where {@code ManualConfig.save()} is skipped. {@link #leaveRemoteConfig()} saves it.
+     */
+    private static volatile boolean personalVoiceMaskDirty = false;
+
+    public static void markPersonalVoiceMaskDirty() {
+        personalVoiceMaskDirty = true;
+    }
+
     /** Restores the pre-sync local globals and re-enables local saving. */
     private static void leaveRemoteConfig() {
         net.wcfcarolina13.FilingSystem.ManualConfig cfg = net.wcfcarolina13.Frens.CONFIG;
         if (cfg == null) {
             preSyncSnapshot = null;
+            personalVoiceMaskDirty = false;
             return;
         }
         if (preSyncSnapshot != null) {
@@ -98,6 +109,12 @@ public class FrensClient implements ClientModInitializer {
             preSyncSnapshot = null;
         }
         cfg.setRemoteAuthoritative(false);
+        if (personalVoiceMaskDirty) {
+            // mutedVoiceCategories is not a synced global, so after the restore above the config
+            // holds this player's own settings plus the mask they changed while away.
+            personalVoiceMaskDirty = false;
+            cfg.save();
+        }
     }
 
 

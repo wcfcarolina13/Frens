@@ -134,8 +134,17 @@ public final class SoulVoiceClientPlayer {
                 pcm = REASSEMBLY.accept(payload.correlationId(), payload.chunkIndex(),
                         payload.chunkCount(), payload.data(), now);
             }
-            pcm.ifPresent(bytes -> alTask(() ->
-                    play(payload.botId(), payload.mode(), payload.sampleRate(), bytes, payload.groupId())));
+            if (pcm.isEmpty()) {
+                return;
+            }
+            // This player's own "mute fren voices" choice (My Voices screen). Checked on the
+            // whole line, after reassembly, so one muted line logs once, not once per chunk.
+            if (ClientVoicePrefs.isSoulVoiceMuted()) {
+                LOGGER.info("[souls] voice muted on this client; dropped a line from bot {}", payload.botId());
+                return;
+            }
+            byte[] bytes = pcm.get();
+            alTask(() -> play(payload.botId(), payload.mode(), payload.sampleRate(), bytes, payload.groupId()));
         } catch (Throwable t) {
             if (LOGGER.isDebugEnabled()) {
                 LOGGER.debug("Soul voice: dropped malformed payload");

@@ -174,6 +174,19 @@ public final class BotGuideScreen extends Screen {
                 .dimensions(cx - 40, this.height - 24, 80, 20)
                 .build());
 
+        // Personal voice settings for every player, op or not, with or without a fren
+        // (the Guide key works for everyone, so a LAN guest always has this way in).
+        ButtonWidget voices = ButtonWidget.builder(Text.literal("My Voices"), b -> {
+                    if (this.client != null) {
+                        this.client.setScreen(new MyVoicesScreen(this));
+                    }
+                })
+                .dimensions(8, this.height - 24, Math.min(70, Math.max(40, cx - 40 - 8 - 6)), 20)
+                .build();
+        voices.setTooltip(net.minecraft.client.gui.tooltip.Tooltip.of(Text.literal(
+                "Mute fren voices on your own game")));
+        this.addDrawableChild(voices);
+
         ensureSelectedTopic(filteredTopics());
     }
 

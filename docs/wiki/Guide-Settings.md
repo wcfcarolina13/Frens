@@ -8,12 +8,12 @@
 
 Turn down what bots say, in text or out loud.
 
-- Open Bot Controls and find the dialogue toggles.
-- Scripted Text and Scripted Voice cover the ready-made lines.
-- Soul Chat and Soul Voice cover AI chat, if you set it up.
+- My Voices: Soul Chat voices mutes spoken AI replies on your game only. Their text still shows.
+- My Voices: Scripted voice categories picks which ready-made voice lines you hear. On someone else's world it only changes what you hear. In your own world it is the world setting.
+- Bot Controls (operators and the host): Scripted Text and Scripted Voice cover the ready-made lines, and Soul Chat and Soul Voice cover AI chat, for everyone on the world.
 - Each toggle works alone, so you can keep text and turn off voice.
 
-**Where:** Bot Controls
+**Where:** Guide &gt; My Voices, Admin &gt; My Voices, Bot Controls
 
 ## Let a Friend Use Bots
 
