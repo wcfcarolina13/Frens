@@ -95,12 +95,15 @@ public class BaseManagerScreen extends Screen {
         final int col;
         final int colSpan;
         final int relY;
+        /** Laid out below the Protected Zones rows, so it moves when the zone count changes. */
+        final boolean belowZoneList;
 
-        private ControlSlot(ClickableWidget widget, int col, int colSpan, int relY) {
+        private ControlSlot(ClickableWidget widget, int col, int colSpan, int relY, boolean belowZoneList) {
             this.widget = widget;
             this.col = col;
             this.colSpan = colSpan;
             this.relY = relY;
+            this.belowZoneList = belowZoneList;
         }
     }
 
@@ -160,11 +163,16 @@ public class BaseManagerScreen extends Screen {
 
     private static List<BaseDto> LAST_BASES = List.of();
     private static String LAST_ZONE_LIST_JSON = "[]";
+    /** {@link #LAST_ZONE_LIST_JSON} parsed once on receipt; read every frame by layout and clicks. */
+    private static volatile List<net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto> LAST_ZONES = List.of();
     private static UiPrefs CACHED_PREFS = loadUiPrefs();
 
     /** Called from client network receiver when zone list arrives. */
     public static void onZoneListReceived(String zonesJson) {
         LAST_ZONE_LIST_JSON = zonesJson != null ? zonesJson : "[]";
+        LAST_ZONES = parseZoneJson(LAST_ZONE_LIST_JSON);
+        // An open screen re-lays itself out from the live zone count every frame
+        // (BaseManagerZoneLayout), so nothing else is needed here.
     }
 
     // Window + content constants
@@ -245,6 +253,9 @@ public class BaseManagerScreen extends Screen {
     private int panelH;
 
     private int controlsBottomRelY;
+    /** Zone count {@link #buildControls()} laid out for; see {@link BaseManagerZoneLayout}. */
+    private int zoneCountAtLayout;
+    private boolean buildingBelowZoneList;
 
     private double contentScroll;
     private boolean draggingScroll;
@@ -340,7 +351,7 @@ public class BaseManagerScreen extends Screen {
         this.nameField.setMaxLength(BaseScreenLimitPolicy.MAX_LABEL_CHARS);
         this.nameField.setPlaceholder(Text.literal("Base name or radius...").styled(s -> s.withColor(0xFF666666)));
         this.addDrawableChild(this.nameField);
-        controls.add(new ControlSlot(nameField, 0, 3, y));
+        controls.add(new ControlSlot(nameField, 0, 3, y, false));
         y += 22;
 
         // Section 1: Base management
@@ -428,14 +439,22 @@ public class BaseManagerScreen extends Screen {
         y += BUTTON_H + 2;
 
         zoneListStartRelY = y;
-        y += renderZoneListHeight();
+        zoneCountAtLayout = parseZoneList().size();
+        y += BaseManagerZoneLayout.listHeight(zoneCountAtLayout);
         y += SECTION_GAP;
 
+        buildingBelowZoneList = true;
         addBtn("Close", "Close this screen and return to the inventory", y, 2,
                 this::close);
+        buildingBelowZoneList = false;
         y += BUTTON_H + 4;
 
         controlsBottomRelY = y;
+    }
+
+    /** {@link #controlsBottomRelY} moved by the live zone count (the Bases list starts below it). */
+    private int liveControlsBottomRelY() {
+        return BaseManagerZoneLayout.liveRelY(controlsBottomRelY, true, zoneCountAtLayout, parseZoneList().size());
     }
 
     private void addSectionHeader(String text, int relY, int color) {
@@ -448,7 +467,7 @@ public class BaseManagerScreen extends Screen {
                 .build();
         btn.setTooltip(Tooltip.of(Text.literal(tooltip)));
         this.addDrawableChild(btn);
-        controls.add(new ControlSlot(btn, col, 1, relY));
+        controls.add(new ControlSlot(btn, col, 1, relY, buildingBelowZoneList));
     }
 
     private void buildVillagePromptControls() {
@@ -507,7 +526,7 @@ public class BaseManagerScreen extends Screen {
     }
 
     private int contentHeight() {
-        int listY = controlsBottomRelY + LIST_TOP_GAP;
+        int listY = liveControlsBottomRelY() + LIST_TOP_GAP;
         int displayRows = buildDisplayRows(getBasesSnapshot()).size();
         int listH = Math.max(LIST_MIN_H, displayRows * ROW_H + 4);
         return listY + listH + LIST_BOTTOM_PAD;
@@ -522,7 +541,7 @@ public class BaseManagerScreen extends Screen {
         int gridW = COL_W * 3 + COL_GAP * 2;
         int listW = gridW;
         int listX = content.x + Math.max(0, (content.w - listW) / 2);
-        int listY = content.y + controlsBottomRelY + LIST_TOP_GAP - (int) contentScroll;
+        int listY = content.y + liveControlsBottomRelY() + LIST_TOP_GAP - (int) contentScroll;
         int displayRows = buildDisplayRows(getBasesSnapshot()).size();
         int listH = Math.max(LIST_MIN_H, displayRows * ROW_H + 4);
         return new Rect(listX, listY, listW, listH);
@@ -535,11 +554,13 @@ public class BaseManagerScreen extends Screen {
 
         int gridW = COL_W * 3 + COL_GAP * 2;
         int leftX = content.x + Math.max(0, (content.w - gridW) / 2);
+        int liveZoneCount = parseZoneList().size();
 
         for (ControlSlot slot : controls) {
             ClickableWidget w = slot.widget;
             int x = leftX + slot.col * (COL_W + COL_GAP);
-            int y = content.y + slot.relY - (int) contentScroll;
+            int y = content.y + BaseManagerZoneLayout.liveRelY(slot.relY, slot.belowZoneList,
+                    zoneCountAtLayout, liveZoneCount) - (int) contentScroll;
             if (slot.colSpan == 3) {
                 x = leftX;
             }
@@ -1569,23 +1590,14 @@ public class BaseManagerScreen extends Screen {
         ClientPlayNetworking.send(new net.wcfcarolina13.network.RequestZoneListPayload(""));
     }
 
-    private int renderZoneListHeight() {
-        List<net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto> zones = parseZoneList();
-        if (zones.isEmpty()) return 12; // "No zones" text
-        return zones.size() * 32; // Each zone entry: label line + buttons line
-    }
-
     private boolean handleZoneClick(Rect content, double mx, double my) {
         List<net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto> zones = parseZoneList();
         if (zones.isEmpty()) return false;
 
         int baseY = content.y + zoneListStartRelY - (int) contentScroll;
-        for (int i = 0; i < zones.size(); i++) {
-            net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto z = zones.get(i);
-            int rowY = baseY + i * 32;
-            int btnY = rowY + 14;
-            int btnH = 10;
-            if (my < btnY || my > btnY + btnH) continue;
+        int hit = BaseManagerZoneLayout.actionRowAt(my, baseY, zones.size(), content.y, content.bottom());
+        if (hit >= 0) {
+            net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto z = zones.get(hit);
 
             // Check Show/Hide button
             boolean viewing = net.wcfcarolina13.GameAI.services.ZoneVisualizerService.isViewing(
@@ -1651,7 +1663,7 @@ public class BaseManagerScreen extends Screen {
 
         for (int i = 0; i < zones.size(); i++) {
             net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto z = zones.get(i);
-            int rowY = baseY + i * 32;
+            int rowY = baseY + i * BaseManagerZoneLayout.ZONE_ROW_H;
             if (rowY + 30 < content.y || rowY > content.bottom()) continue;
 
             // Background
@@ -1664,7 +1676,7 @@ public class BaseManagerScreen extends Screen {
             context.drawTextWithShadow(this.textRenderer, drawLabel, content.x + 6, rowY + 2, 0xFFEFEFEF);
 
             // Inline buttons as clickable text
-            int btnY = rowY + 14;
+            int btnY = rowY + BaseManagerZoneLayout.ACTION_LINE_OFFSET;
             boolean viewing = net.wcfcarolina13.GameAI.services.ZoneVisualizerService.isViewing(
                     z.label(), MinecraftClient.getInstance().player != null
                             ? MinecraftClient.getInstance().player.getUuid() : java.util.UUID.randomUUID());
@@ -1684,11 +1696,16 @@ public class BaseManagerScreen extends Screen {
     }
 
     private static List<net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto> parseZoneList() {
+        List<net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto> zones = LAST_ZONES;
+        return zones != null ? zones : List.of();
+    }
+
+    private static List<net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto> parseZoneJson(String json) {
         try {
             java.lang.reflect.Type type = new TypeToken<List<net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto>>() {}.getType();
             List<net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto> result =
-                    new GsonBuilder().disableHtmlEscaping().create().fromJson(LAST_ZONE_LIST_JSON, type);
-            return result != null ? result : List.of();
+                    new GsonBuilder().disableHtmlEscaping().create().fromJson(json, type);
+            return result != null ? List.copyOf(result) : List.of();
         } catch (Exception e) {
             return List.of();
         }
