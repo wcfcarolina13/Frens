@@ -162,17 +162,20 @@ public class BaseManagerScreen extends Screen {
     }
 
     private static List<BaseDto> LAST_BASES = List.of();
-    private static String LAST_ZONE_LIST_JSON = "[]";
-    /** {@link #LAST_ZONE_LIST_JSON} parsed once on receipt; read every frame by layout and clicks. */
-    private static volatile List<net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto> LAST_ZONES = List.of();
+    /** Parsed once on receipt from {@code ZoneListPayload}; read every frame by layout and clicks. */
+    private static volatile List<net.wcfcarolina13.network.ZoneListCodec.ZoneEntry> LAST_ZONES = List.of();
     private static UiPrefs CACHED_PREFS = loadUiPrefs();
 
     /** Called from client network receiver when zone list arrives. */
     public static void onZoneListReceived(String zonesJson) {
-        LAST_ZONE_LIST_JSON = zonesJson != null ? zonesJson : "[]";
-        LAST_ZONES = parseZoneJson(LAST_ZONE_LIST_JSON);
+        LAST_ZONES = net.wcfcarolina13.network.ZoneListCodec.decode(zonesJson);
         // An open screen re-lays itself out from the live zone count every frame
         // (BaseManagerZoneLayout), so nothing else is needed here.
+    }
+
+    /** Clears cached zones when leaving a server so viewing flags never leak across worlds. */
+    public static void clearCachedZones() {
+        LAST_ZONES = List.of();
     }
 
     // Window + content constants
@@ -1591,24 +1594,22 @@ public class BaseManagerScreen extends Screen {
     }
 
     private boolean handleZoneClick(Rect content, double mx, double my) {
-        List<net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto> zones = parseZoneList();
+        List<net.wcfcarolina13.network.ZoneListCodec.ZoneEntry> zones = parseZoneList();
         if (zones.isEmpty()) return false;
 
         int baseY = content.y + zoneListStartRelY - (int) contentScroll;
         int hit = BaseManagerZoneLayout.actionRowAt(my, baseY, zones.size(), content.y, content.bottom());
         if (hit >= 0) {
-            net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto z = zones.get(hit);
+            net.wcfcarolina13.network.ZoneListCodec.ZoneEntry z = zones.get(hit);
 
-            // Check Show/Hide button
-            boolean viewing = net.wcfcarolina13.GameAI.services.ZoneVisualizerService.isViewing(
-                    z.label(), MinecraftClient.getInstance().player != null
-                            ? MinecraftClient.getInstance().player.getUuid() : java.util.UUID.randomUUID());
-            String showLabel = viewing ? "\u00A7e[Hide]" : "\u00A7a[Show]";
+            // Check Show/Hide button (state comes from server ZoneListPayload, not local server memory)
+            String showLabel = z.toggleLabel();
             int showW = this.textRenderer.getWidth(showLabel);
             int showX = content.x + 6;
             if (mx >= showX && mx < showX + showW) {
                 if (ClientPlayNetworking.canSend(net.wcfcarolina13.network.ZoneToggleViewPayload.ID)) {
-                    ClientPlayNetworking.send(new net.wcfcarolina13.network.ZoneToggleViewPayload(z.label(), !viewing));
+                    ClientPlayNetworking.send(new net.wcfcarolina13.network.ZoneToggleViewPayload(
+                            z.label(), z.nextToggleEnabled()));
                 }
                 pendingZoneDeleteLabel = null;
                 return true;
@@ -1651,7 +1652,7 @@ public class BaseManagerScreen extends Screen {
     }
 
     private void renderZoneEntries(DrawContext context, Rect content, int mouseX, int mouseY) {
-        List<net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto> zones = parseZoneList();
+        List<net.wcfcarolina13.network.ZoneListCodec.ZoneEntry> zones = parseZoneList();
         int baseY = content.y + zoneListStartRelY - (int) contentScroll;
 
         if (zones.isEmpty()) {
@@ -1662,7 +1663,7 @@ public class BaseManagerScreen extends Screen {
         }
 
         for (int i = 0; i < zones.size(); i++) {
-            net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto z = zones.get(i);
+            net.wcfcarolina13.network.ZoneListCodec.ZoneEntry z = zones.get(i);
             int rowY = baseY + i * BaseManagerZoneLayout.ZONE_ROW_H;
             if (rowY + 30 < content.y || rowY > content.bottom()) continue;
 
@@ -1677,10 +1678,7 @@ public class BaseManagerScreen extends Screen {
 
             // Inline buttons as clickable text
             int btnY = rowY + BaseManagerZoneLayout.ACTION_LINE_OFFSET;
-            boolean viewing = net.wcfcarolina13.GameAI.services.ZoneVisualizerService.isViewing(
-                    z.label(), MinecraftClient.getInstance().player != null
-                            ? MinecraftClient.getInstance().player.getUuid() : java.util.UUID.randomUUID());
-            String showLabel = viewing ? "\u00A7e[Hide]" : "\u00A7a[Show]";
+            String showLabel = z.toggleLabel();
             int showW = this.textRenderer.getWidth(showLabel);
             context.drawTextWithShadow(this.textRenderer, showLabel, content.x + 6, btnY, 0xFFFFFFFF);
 
@@ -1695,20 +1693,9 @@ public class BaseManagerScreen extends Screen {
         }
     }
 
-    private static List<net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto> parseZoneList() {
-        List<net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto> zones = LAST_ZONES;
+    private static List<net.wcfcarolina13.network.ZoneListCodec.ZoneEntry> parseZoneList() {
+        List<net.wcfcarolina13.network.ZoneListCodec.ZoneEntry> zones = LAST_ZONES;
         return zones != null ? zones : List.of();
-    }
-
-    private static List<net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto> parseZoneJson(String json) {
-        try {
-            java.lang.reflect.Type type = new TypeToken<List<net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto>>() {}.getType();
-            List<net.wcfcarolina13.network.ZoneNetworkManager.ZoneDto> result =
-                    new GsonBuilder().disableHtmlEscaping().create().fromJson(json, type);
-            return result != null ? List.copyOf(result) : List.of();
-        } catch (Exception e) {
-            return List.of();
-        }
     }
 
     private void openConstructionScreen() {

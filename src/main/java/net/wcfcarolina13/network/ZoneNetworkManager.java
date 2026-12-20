@@ -1,7 +1,5 @@
 package net.wcfcarolina13.network;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.LoreComponent;
@@ -30,7 +28,6 @@ import org.slf4j.LoggerFactory;
 /** Server-side networking for protected zone management. */
 public final class ZoneNetworkManager {
 
-    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
     private static final Logger LOGGER = LoggerFactory.getLogger(ZoneNetworkManager.class);
     private static final Map<String, Long> DENIED_LOG_TIMES = new ConcurrentHashMap<>();
     private static volatile boolean REGISTERED = false;
@@ -180,7 +177,7 @@ public final class ZoneNetworkManager {
         ServerPlayNetworking.registerGlobalReceiver(ZoneToggleViewPayload.ID, (payload, context) ->
                 context.server().execute(() -> {
                     ServerPlayerEntity player = context.player();
-                    if (player == null) return;
+                    if (player == null || player.isRemoved()) return;
                     if (payload.enabled()) {
                         if (!ZoneVisualizerService.startViewing(payload.label(), player)) {
                             warnDeniedView(player, payload.label());
@@ -188,6 +185,7 @@ public final class ZoneNetworkManager {
                     } else {
                         ZoneVisualizerService.stopViewing(payload.label(), player.getUuid());
                     }
+                    sendZoneList(player);
                 }));
 
         // Request zone list
@@ -224,19 +222,20 @@ public final class ZoneNetworkManager {
     public static void sendZoneList(ServerPlayerEntity player) {
         ServerWorld world = player.getCommandSource().getWorld();
         List<ProtectedZoneService.ProtectedZone> zones = ProtectedZoneService.listZones(world);
-        List<ZoneDto> dtos = new ArrayList<>();
+        UUID viewerUuid = player.getUuid();
+        List<ZoneListCodec.ZoneEntry> dtos = new ArrayList<>();
         for (ProtectedZoneService.ProtectedZone zone : zones) {
             if (!isZoneVisibleToViewer(world, zone, player)) continue;
-            dtos.add(new ZoneDto(
+            dtos.add(new ZoneListCodec.ZoneEntry(
                     zone.getLabel(),
                     zone.getMinCorner().getX(), zone.getMinCorner().getY(), zone.getMinCorner().getZ(),
                     zone.getMaxCorner().getX(), zone.getMaxCorner().getY(), zone.getMaxCorner().getZ(),
                     zone.getOwnerName(),
-                    zone.getAccessMode()
+                    zone.getAccessMode(),
+                    ZoneVisualizerService.isViewing(zone.getLabel(), viewerUuid)
             ));
         }
-        String json = GSON.toJson(dtos);
-        ServerPlayNetworking.send(player, new ZoneListPayload(json));
+        ServerPlayNetworking.send(player, new ZoneListPayload(ZoneListCodec.encode(dtos)));
     }
 
     public static boolean isZoneVisibleToViewer(ServerWorld world,
@@ -267,8 +266,4 @@ public final class ZoneNetworkManager {
         LOGGER.warn("[bot-access] denied action={} sender={} target={} reason={}",
                 "zone_view", player.getUuid(), target, "missing_invisible_or_limit");
     }
-
-    public record ZoneDto(String label, int minX, int minY, int minZ,
-                          int maxX, int maxY, int maxZ,
-                          String ownerName, String accessMode) {}
 }
