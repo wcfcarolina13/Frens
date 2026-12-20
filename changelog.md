@@ -2,6 +2,28 @@
 
 Historical record and reasoning. `RALPH_TASK.md` is the source of truth for what’s next (active lineup at the top, backlog at the bottom).
 
+## 1.1.319 (2026-12-20): Protected zone [Show]/[Hide] state synced from server for remote clients
+
+One fix on top of `1.1.318` (`c82bce44`): `33f40bcf`. Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4,994 Java tests** across 493 XML suites (4,988 -> 4,994, +6, none removed), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift; Python log-tool tests: **31 tests** passed; `./gradlew serverSmoke`: **PASS in 24 s** (69 command lines run, 114 parsed, all 100 direct children of `/bot` covered); `./gradlew serverSmokeOnline`: **PASS in 30 s**.
+
+### Bases screen: protected zone [Show]/[Hide] works on remote servers
+
+Commit `33f40bcf`.
+
+- Fixed: on a dedicated server or LAN host, clicking `[Show]` on a protected zone in the Bases screen never turned the label into `[Hide]`, and clicking again sent `enabled=true` a second time so a remote player could not toggle a shown zone back off without disconnecting.
+- Cause: `BaseManagerScreen` read server-side `ZoneVisualizerService.isViewing(...)` directly on the client. That worked by accident in singleplayer (shared JVM), but on a remote client the client-side map is always empty, and `ZoneToggleViewPayload` sent no state back.
+- Change: extracted Minecraft-free `ZoneListCodec` (`ZoneEntry` with `boolean viewing`, `[Show]`/`[Hide]` label and next-toggle helpers; missing `"viewing"` from older servers defaults to `false`). `ZoneNetworkManager.sendZoneList` now populates `viewing` per recipient from `ZoneVisualizerService.isViewing`, and the `ZoneToggleViewPayload` receiver pushes `sendZoneList(player)` back after every toggle (skipping removed players). `BaseManagerScreen` reads the server-sent `viewing` flag only, and `FrensClient` clears cached zones on disconnect so active flags do not leak across worlds.
+- Tests: `ZoneListViewSyncTest` (6: 3 wiring guards that fail on `1.1.318` — no `ZoneVisualizerService` read in `BaseManagerScreen`, `sendZoneList` sets per-viewer `viewing` and `ZoneToggleViewPayload` echoes `sendZoneList`, disconnect clears cached zones — plus 3 pure `ZoneListCodec` round-trip, legacy-JSON and malformed-input tests).
+- Self-review of `c82bce44..HEAD` by the implementing worker (not independent; no subagents available), no fix wave needed.
+
+### Sandbox check
+
+Two-player rig (`frens-1.1.319-release+1.21.11.jar`, md5 `cf366c90c1dc25b58979a41bb1af2415`, offline dedicated server `127.0.0.1:25565`, muted hidden op + non-op clients, rig settings restored after):
+- **Zone [Show]/[Hide] PASS:** on the remote client, `base:jakehome` and `base:spawn` opened as green `[Show]`; clicking `[Show]` on `base:jakehome` flipped it to yellow `[Hide]` while `base:spawn` stayed `[Show]`; closing and reopening Bases kept `base:jakehome` as `[Hide]`; clicking `[Hide]` flipped it back to green `[Show]`. Zero Frens errors in server and client logs.
+- Also removed leftover test fren `Vox318` from the two-player rig server (`/bot forget Vox318` plus offline cleanup of its `bot_world_state.json`, `usercache.json`, soul, inventory, advancement, stats and `.dat_old` files).
+
+**Field checks:** no new items (covered by `ZoneListViewSyncTest` and the two-player rig check above).
+
 ## 1.1.318 (2026-12-18): Every player can mute fren voices on their own game, and Bases zone rows no longer cover Close
 
 Two fixes from the 1.1.317 two-player pass, on top of `1.1.317` (`47809b69`): `6b807049` (voice mute) and `8908caa7` (zone rows). Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4,988 Java tests** across 492 XML suites (4,978 -> 4,988, +10, none removed), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift; Python log-tool tests: **31 tests** passed; `./gradlew serverSmoke`: **PASS in 20 s** (69 command lines run, 114 parsed, all 100 direct children of `/bot` covered); `./gradlew serverSmokeOnline`: **PASS in 26 s**.

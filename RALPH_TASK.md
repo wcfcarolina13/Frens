@@ -4,7 +4,19 @@ The newest session handoff comes first, then "Recovered deferrals", then the bac
 Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded handoffs and old session notes are in
 `docs/handoffs/ARCHIVE_2026.md`. History is `changelog.md`.
 
-## Session Handoff 2026-12-18 (1.1.318) — next session starts here
+## Session Handoff 2026-12-20 (1.1.319) — next session starts here
+
+**State:** 1.1.319 = 1.1.318 (`c82bce44`, pushed) plus protected zone `[Show]`/`[Hide]` remote-client sync (`33f40bcf`: server includes per-viewer `viewing` in `ZoneListPayload` via Minecraft-free `ZoneListCodec`, pushes `sendZoneList(player)` after `ZoneToggleViewPayload`, `BaseManagerScreen` stops reading server-side `ZoneVisualizerService`, and `FrensClient` clears cached zones on disconnect). Details in `changelog.md` "1.1.319". Local `main` only: not pushed, not on Nirn, not on Modrinth, not posted.
+
+**Verification:** Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4,994 Java tests** across 493 XML suites (4,988 -> 4,994, +6, none removed; wiring tests verified failing on `1.1.318` before the fix), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift; Python log-tool tests **31** passed; `./gradlew serverSmoke` **PASS in 24 s**; `./gradlew serverSmokeOnline` **PASS in 30 s**. Jar `frens-1.1.319-release+1.21.11.jar` (`35,616,388` bytes, md5 `cf366c90c1dc25b58979a41bb1af2415`, sha256 `9f9dc89c2a1863628fd889766c3ca47e46fff0516ceb859319fc3f9153edd85b`) staged in `.superpowers/releases/` with `Frens 1.1.319 Modrinth notes DRAFT.md`. Self-review of `c82bce44..HEAD` by the implementing worker (not independent; no subagents), no fix wave needed.
+
+**Two-player rig check (offline dedicated server, muted hidden op + non-op clients, rig `settings.json5` restored after, Prism closed, `SANDBOX.lock` released):** PASS — remote client clicked `[Show]` on `base:jakehome` and saw yellow `[Hide]` while `base:spawn` stayed green `[Show]`, closed and reopened Bases and still saw `[Hide]`, then clicked `[Hide]` and flipped back to `[Show]`, with 0 Frens errors. Leftover test fren `Vox318` completely removed from the rig server (`/bot forget Vox318` plus cleanup of `bot_world_state.json`, `usercache.json`, soul, inventory, stats, advancement and `.dat_old` files; 0 remaining references). Field doc `FIELD_SESSION_1.1.308.md` updated and committed locally in `~/dev/frens-dev` (not pushed): no new items (43 open checkboxes unchanged).
+
+**Out of scope / still open:** Guide search chatbot, admin command to move a fren off a real player's ID, Lane 1 HUMAN session, and remaining P3 items below.
+
+**Needs Bradley:** OK to push local `main` (`1.1.319`), Nirn deploy, Modrinth upload (1.1.319 jar + notes draft), Discord post.
+
+## Session Handoff 2026-12-18 (1.1.318) — superseded by 1.1.319 above
 
 **State:** 1.1.318 = 1.1.317 (`47809b69`) plus backlog doc commits `64d46eda`..`4fec0deb`, **My Voices** (`6b807049`: every player, LAN guests included, can mute Soul Chat voices on their own game and reach the scripted voice categories; backlog #26) and the **Bases zone rows** fix (`8908caa7`: Close and the Bases list follow the live zone count). Details and the one ruling in `changelog.md` "1.1.318". Local `main` only: not pushed, not on Nirn, not on Modrinth, not posted.
 
