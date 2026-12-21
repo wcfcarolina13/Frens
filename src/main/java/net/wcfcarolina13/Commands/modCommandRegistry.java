@@ -2314,6 +2314,13 @@ public class modCommandRegistry {
                 return SpawnOutcome.REFUSED;
             }
 
+            String wanted = StringArgumentType.getString(context, "bot_name");
+            if (net.wcfcarolina13.GameAI.services.idmove.FrenIdMoveService.mustNotSpawn(wanted)) {
+                ChatUtils.sendSystemMessage(context.getSource(), wanted + " can't be spawned: its ID change stopped part-way. "
+                        + "An operator can see why with /bot admin move_id " + wanted + ".");
+                return SpawnOutcome.REFUSED;
+            }
+
             // Authorize spawn for non-admin guests (LAN guest toggle + ownership + gamemode + questing gates).
             ServerPlayerEntity issuer = context.getSource().getEntity() instanceof ServerPlayerEntity p ? p : null;
             boolean issuerIsAdmin = issuer == null || net.wcfcarolina13.network.BotAccessGate.isServerAdmin(issuer);

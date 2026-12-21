@@ -148,7 +148,7 @@ public final class FrenIdMoveService {
                     && Files.getLastModifiedTime(playerFile).toMillis() > move.manifest().atMs();
             String shared = fren.alias() + " will share an ID with that player's account again, and Minecraft will save it over the player's items and position in "
                     + world.relativize(playerFile) + "." + (playedSince ? " That file has changed since the move, so the player has probably played here." : "")
-                    + " The undo keeps a copy of it in its backup.";
+                    + " The undo keeps a copy of it, as it is at the restart, in its backup.";
             if (confirm) {
                 queue(source, fren, Kind.UNDO, move.manifest().oldId(), move.dir().getFileName().toString());
                 say(source, "The move of " + when + " will be undone the next time this world starts. " + loss + " Restart the server now "
@@ -179,7 +179,7 @@ public final class FrenIdMoveService {
                 throw new Refused("No ID change is waiting for " + name + ".");
             }
             if (started(files(source.getServer()), pending)) {
-                throw new Refused(halfChanged(files(source.getServer()), pending));
+                throw new Refused(halfChanged(pending));
             }
             queue.remove(name);
             LOGGER.info("[id-migration] {} cancelled by {}", pending.alias, source.getName());
@@ -240,7 +240,7 @@ public final class FrenIdMoveService {
         }
         Pending pending = new FrenIdMoveQueue(world(server)).get(alias);
         if (pending != null && started(files, pending)) {
-            throw new Refused(halfChanged(files, pending));
+            throw new Refused(halfChanged(pending));
         }
         if (pending != null) {
             throw new Refused((pending.kind == Kind.MOVE ? "A move" : "An undo") + " is already waiting for " + alias
@@ -354,21 +354,30 @@ public final class FrenIdMoveService {
         HALF_CHANGED.clear();
         try {
             FrenIdMoveQueue queue = new FrenIdMoveQueue(world(server));
-            for (Pending pending : queue.all()) {
+            FrenIdMoveFiles files = files(server);
+            List<Pending> waiting = queue.all(e -> {
+                LOGGER.error("[id-migration] a waiting ID change could not be read", e);
+                STARTUP_NOTES.add("A waiting ID change could not be read: " + e.getMessage());
+            });
+            // All of them first, so that a failure in one can't let another spawn half changed.
+            waiting.forEach(p -> markIfHalfChanged(files, p));
+            for (Pending pending : waiting) {
                 try {
                     run(server, queue, pending);
+                    HALF_CHANGED.remove(pending.alias.toLowerCase(Locale.ROOT));
                 } catch (Refused | IOException | RuntimeException e) {
                     LOGGER.error("[id-migration] {} {} was not done, and is tried again at the next start: {}",
                             pending.kind, pending.alias, e.getMessage(), e instanceof Refused ? null : e);
-                    boolean half = started(files(server), pending);
-                    if (half) {
-                        HALF_CHANGED.add(pending.alias.toLowerCase(Locale.ROOT));
+                    pending.lastProblem = String.valueOf(e.getMessage());
+                    try {
+                        queue.put(pending);
+                    } catch (IOException full) {
+                        LOGGER.error("[id-migration] could not note the problem of {}", pending.alias, full);
                     }
-                    STARTUP_NOTES.add("The ID change for " + pending.alias + " was not done: " + e.getMessage() + " "
-                            + (half ? halfChanged(files(server), pending)
+                    markIfHalfChanged(files, pending);
+                    STARTUP_NOTES.add("The ID change for " + pending.alias + " was not done: " + pending.lastProblem + " "
+                            + (mustNotSpawn(pending.alias) ? halfChanged(pending)
                             : "It is tried again at the next start. To call it off: /bot admin move_id_cancel " + pending.alias));
-                    pending.lastProblem = e.getMessage();
-                    queue.put(pending);
                 }
             }
         } catch (IOException | RuntimeException e) {
@@ -378,14 +387,30 @@ public final class FrenIdMoveService {
         }
     }
 
+    /** Only for a change that is still waiting: a finished one keeps its manifest for the undo. */
+    private static void markIfHalfChanged(FrenIdMoveFiles files, Pending pending) {
+        boolean half;
+        try {
+            half = started(files, pending);
+        } catch (IOException badName) {
+            half = false; // no change of ours has such a folder
+        }
+        String key = pending.alias.toLowerCase(Locale.ROOT);
+        if (half) {
+            HALF_CHANGED.add(key);
+        } else {
+            HALF_CHANGED.remove(key);
+        }
+    }
+
     /** True when a start began changing files and neither finished nor put them back. */
     private static boolean started(FrenIdMoveFiles files, Pending pending) throws IOException {
         return pending.backup != null && Files.isRegularFile(files.backup(pending.backup).resolve(FrenIdMoveFiles.MANIFEST));
     }
 
-    private static String halfChanged(FrenIdMoveFiles files, Pending pending) throws IOException {
+    private static String halfChanged(Pending pending) {
         return "The ID change of " + pending.alias + " stopped part-way and its files could not be put back, so it can't be spawned or called off yet. "
-                + "The server log says why. Fix that and restart: the files are put back first. The originals are in " + files.backup(pending.backup) + ".";
+                + "The server log says why. Fix that and restart: the files are put back first. The originals are in the world folder, under frens/id-migration-backup/" + pending.backup + ".";
     }
 
     private static void run(MinecraftServer server, FrenIdMoveQueue queue, Pending pending) throws IOException, Refused {
@@ -394,8 +419,10 @@ public final class FrenIdMoveService {
         if (started(files, pending)) {
             // The last start died part-way. Nothing has loaded yet, so take it back and begin again.
             LOGGER.warn("[id-migration] the change of {} was interrupted; putting its files back first", alias);
-            files.putBack(files.backup(pending.backup), finish(server, files, queue, pending));
+            files.putBack(files.backup(pending.backup), pending.kind == Kind.MOVE ? "move" : "undo", alias,
+                    pending.fromId, pending.toId, finish(server, files, queue, pending));
         }
+        pending.lastProblem = null;
         UUID now = createFakePlayer.uuidItWouldSpawnWith(alias, server);
         if (now == null || !now.toString().equals(pending.fromId)) {
             throw new Refused(alias + " has the ID " + now + " now, not " + pending.fromId + ".");
@@ -454,7 +481,9 @@ public final class FrenIdMoveService {
 
             @Override
             public void rollBack() throws IOException {
-                saveProfile(alias, pending.fromId);
+                if (pending.toId.equals(Frens.CONFIG.getBotProfileUuid(alias))) {
+                    saveProfile(alias, pending.fromId);
+                }
                 forgetLoadedStores();
                 if (undoneMark != null) {
                     Files.deleteIfExists(undoneMark);

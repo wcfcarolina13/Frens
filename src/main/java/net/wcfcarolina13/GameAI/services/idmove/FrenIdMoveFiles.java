@@ -370,7 +370,7 @@ public final class FrenIdMoveFiles {
             finish.run();
         } catch (IOException | RuntimeException e) {
             try {
-                putBack(dir, finish);
+                putBack(dir, kind, alias, oldId, newId, finish);
             } catch (IOException | RuntimeException failed) {
                 failed.addSuppressed(e);
                 throw new NotPutBack(failed instanceof IOException io ? io : new IOException(failed));
@@ -396,10 +396,29 @@ public final class FrenIdMoveFiles {
      * Can run again after it failed itself: originals come back first, new files go last, and the
      * manifest goes when all is done.
      */
-    public void putBack(Path dir, Finish finish) throws IOException {
+    public void putBack(Path dir, String kind, String alias, String oldId, String newId, Finish finish) throws IOException {
         Manifest m = readManifest(dir.resolve(MANIFEST));
         if (m == null) {
             throw new IOException("the manifest in " + dir + " could not be read");
+        }
+        if (!kind.equals(m.kind) || !alias.equals(m.alias) || !oldId.equals(m.oldId) || !newId.equals(m.newId)) {
+            throw new IOException("the manifest in " + dir + " is of another change");
+        }
+        // All of it is checked before the first write.
+        for (Entry e : m.files) {
+            if (!isFrenOnly(e) && (e.from == null || !e.from.equals(e.to))) {
+                throw new IOException("a shared file can't be added, moved or removed: " + e.from + " -> " + e.to);
+            }
+            if (e.from != null) {
+                target(e, e.from);
+                saved(dir, e);
+            }
+            if (e.to != null) {
+                target(e, e.to);
+            }
+            if (e.replacedBackup != null) {
+                inside(dir, e.replacedBackup);
+            }
         }
         for (Entry e : m.files) {
             if (e.from != null) {

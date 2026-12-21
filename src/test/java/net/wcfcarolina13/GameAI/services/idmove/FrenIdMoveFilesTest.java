@@ -212,7 +212,7 @@ class FrenIdMoveFilesTest {
                         throw new Crash();
                     })));
             List<String> rolledBack = new ArrayList<>();
-            files.putBack(dir, new Finish() {
+            files.putBack(dir, kind, "Bob", from, to, new Finish() {
                 @Override
                 public void run() {
                 }
@@ -288,7 +288,7 @@ class FrenIdMoveFilesTest {
         // Meanwhile the server ran, and another fren's file was saved again.
         write("config/bot_home_data.json", homes(NEW, "built since"));
         Files.move(snapshot.resolveSibling("away"), snapshot);
-        files.putBack(dir, finish(() -> { }));
+        files.putBack(dir, "move", "Bob", OLD, NEW, finish(() -> { }));
         before.put("config/bot_home_data.json", homes(OLD, "built since"));
         assertEquals(before, tree());
     }
@@ -315,6 +315,24 @@ class FrenIdMoveFilesTest {
         Files.writeString(manifest, Files.readString(manifest)
                 .replace("\"from\": \"playerdata/frens/inventories/bob_" + OLD + ".nbt\"", "\"from\": \"level.dat\""));
         assertThrows(IOException.class, () -> files.planUndo(files.lastMove("Bob")));
+    }
+
+    /** A world can come from anywhere, and config/frens belongs to all worlds. */
+    @Test
+    void aCraftedManifestChangesNothing() throws IOException {
+        Path dir = move();
+        Path manifest = dir.resolve("manifest.json");
+        String good = Files.readString(manifest);
+        Map<String, String> before = tree();
+        String shared = "\"root\": \"config\",\n      \"ownership\": \"SHARED\",\n      \"from\": \"bot_home_data.json\"";
+        assertTrue(good.contains(shared));
+        for (String bad : List.of(good.replace(shared, shared.replace("\"from\"", "\"was\"")),
+                good.replace(shared, shared.replace("bot_home_data", "bot_death_state")),
+                good.replace("\"alias\": \"Bob\"", "\"alias\": \"Vox\""))) {
+            Files.writeString(manifest, bad);
+            assertThrows(IOException.class, () -> files.putBack(dir, "move", "Bob", OLD, NEW, finish(() -> { })));
+            assertEquals(before, tree());
+        }
     }
 
     /** What an online-mode server looks at to pick the ID: a backup in the snapshot folder would bring the old one back. */
@@ -356,7 +374,7 @@ class FrenIdMoveFilesTest {
     @Test
     void theQueueKeepsOneChangePerFren() throws IOException {
         FrenIdMoveQueue queue = new FrenIdMoveQueue(tmp.resolve("world"));
-        assertTrue(queue.all().isEmpty());
+        assertTrue(queue.all(e -> { }).isEmpty());
         FrenIdMoveQueue.Pending p = new FrenIdMoveQueue.Pending();
         p.kind = FrenIdMoveQueue.Kind.MOVE;
         p.alias = "Bob";
@@ -364,7 +382,10 @@ class FrenIdMoveFilesTest {
         p.toId = NEW;
         queue.put(p);
         assertEquals(NEW, queue.get("bob").toId);
-        assertEquals(1, queue.all().size());
+        write("world/frens/id-migration/pending-a.json", "{");
+        List<IOException> unreadable = new ArrayList<>();
+        assertEquals(1, queue.all(unreadable::add).size());
+        assertEquals(1, unreadable.size());
         p.alias = "New.Bot";
         queue.put(p);
         assertNull(queue.get("New_Bot"));

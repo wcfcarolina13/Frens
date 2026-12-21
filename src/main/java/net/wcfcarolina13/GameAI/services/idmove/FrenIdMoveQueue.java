@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /**
@@ -57,12 +58,17 @@ public final class FrenIdMoveQueue {
         return Files.isRegularFile(file) ? read(file) : null;
     }
 
-    public List<Pending> all() throws IOException {
+    /** Everything waiting. A file that can't be read goes to {@code unreadable} and does not hide the others. */
+    public List<Pending> all(Consumer<IOException> unreadable) throws IOException {
         List<Pending> out = new ArrayList<>();
         if (Files.isDirectory(dir)) {
             try (Stream<Path> files = Files.list(dir)) {
                 for (Path file : files.filter(f -> f.getFileName().toString().matches("pending-.*\\.json")).sorted().toList()) {
-                    out.add(read(file));
+                    try {
+                        out.add(read(file));
+                    } catch (IOException e) {
+                        unreadable.accept(e);
+                    }
                 }
             }
         }
