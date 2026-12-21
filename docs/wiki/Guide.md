@@ -28,6 +28,7 @@ Every card from the Guide screen in game (press ] by default). `<bot>` stands fo
 ## [Admin](Guide-Admin.md)
 
 - [World Mode Reset](Guide-Admin.md#world-mode-reset): Admin command to re-trigger the world mode selection (Questing vs Admin) welcome screen.
+- [Fren With a Player's ID](Guide-Admin.md#fren-with-a-players-id): Gives a fren that shares an ID with a real player's account an ID of its own.
 - [Learning Mode (Admin)](Guide-Admin.md#learning-mode-admin): Operator-only demonstration capture used to record player examples for later bot-control tuning.
 
 ## [Movement](Guide-Movement.md)

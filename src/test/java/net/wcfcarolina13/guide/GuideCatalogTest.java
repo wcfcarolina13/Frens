@@ -48,7 +48,7 @@ class GuideCatalogTest {
             if (t.adminOnly()) admin.add(t.id());
             if (t.questingOnly()) questing.add(t.id());
         }
-        assertEquals(Set.of("modes_delegate", "modes_direct", "admin_worldmode_reset"), admin);
+        assertEquals(Set.of("modes_delegate", "modes_direct", "admin_worldmode_reset", "admin_move_id"), admin);
         assertEquals(Set.of("modes_quest", "modes_delegate", "admin_worldmode_reset"), questing);
     }
 

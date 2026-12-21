@@ -126,7 +126,8 @@ Operators and the host can set server-wide options:
 
 - There is no host, so only operators can type `/bot`.
 - Frens set to spawn automatically appear when the server starts. On a singleplayer or LAN world they wait for the first player to join.
-- On an online-mode server a fren gets its skin and ID from Mojang by name, so it appears a moment after you spawn it. You can't spawn a fren with the name of a real player who is online.
+- On an online-mode server a fren gets its skin from Mojang by name, so it appears a moment after you spawn it. It gets an ID of its own. You can't spawn a fren with the name of a real player who is online.
+- A fren made on an online-mode server before 1.1.317 may still have the ID of the real account with its name. If that player joins, the two clash. `/bot admin move_id <fren>` shows how to give the fren its own ID ([Fren With a Player's ID](Guide-Admin.md#fren-with-a-players-id)).
 - [Carpet](https://modrinth.com/mod/carpet) is optional. Frens works without it.
 - For AI chat, Ollama runs on the server machine. See [AI chat](AI-Chat.md#on-a-server).
 
