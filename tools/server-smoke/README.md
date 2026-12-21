@@ -37,9 +37,12 @@ name and takes 1.5 seconds to answer. The run checks that:
 1. a new bot never gets the account's UUID, nor that of a player in the name cache;
 2. no spawn holds the server thread for a second, and nothing asks Mojang for a name or profile;
 3. a bot gets the UUID in the settings, unless its saves in this world are stored under another one:
-   then it keeps that one and its inventory, also when the settings have none and after it has died.
+   then it keeps that one and its inventory, also when the settings have none and after it has died;
+4. `/bot admin move_id` and its undo, which run at a server start. The world is started four times:
+   the bot moves off its account's ID with its items and memory, the new ID holds over a restart, and
+   the undo puts it back as it was.
 
-Its log is in `build/server-smoke/last-online/`. Use made-up names with a full stop in them, which no
+The log of each start is in `build/server-smoke/last-online/`. Use made-up names with a full stop in them, which no
 account can have.
 
 **When you add or rename a `/bot` command**, add or change its line in `smoke-commands.txt`.

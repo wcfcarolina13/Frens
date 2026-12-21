@@ -11,6 +11,11 @@ RUN   | bot inventory Smokey |
 RUN   | bot inventory count dirt Smokey |
 RUN   | bot inventory save Smokey |
 RUN   | bot identity_check Smokey |
+RUN   | bot admin move_id Smokey |
+RUN   | bot admin move_id_undo Smokey |
+RUN   | bot admin move_id_cancel Smokey |
+PARSE | bot admin move_id Smokey confirm | saves and removes the bot; serverSmokeOnline runs it
+PARSE | bot admin move_id_undo Smokey confirm | same
 RUN   | bot follow_check Smokey |
 RUN   | bot build list |
 RUN   | bot emote list |

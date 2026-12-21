@@ -50,6 +50,18 @@ final class OnlineSmoke {
 
     OnlineSmoke(List<String> report) {
         this.report = report;
+        switch (Integer.getInteger("frens.smoke.phase", 1)) {
+            case 1 -> {
+                identities();
+                queueMove();
+            }
+            case 2 -> afterMove();
+            case 3 -> queueUndo();
+            default -> afterUndo();
+        }
+    }
+
+    private void identities() {
         visit("New.Bot", bot -> {
             expectNot(bot, account(bot), "a new bot took the account ID that Mojang gave for its name");
             expect(bot, savedId("New.Bot"), "a new bot's ID is not the one saved in the settings");
@@ -106,6 +118,102 @@ final class OnlineSmoke {
             Frens.CONFIG.setBotProfile("Dead.Bot", SETTINGS_ID.toString());
         });
         visit("Dead.Bot", bot -> expect(bot, account(bot), "a bot was not found by its conversation memory"));
+    }
+
+    // ── The ID move and its undo (/bot admin move_id), over four starts of the same world ──
+
+    private static final String MOVED = "Moved.Bot";
+    /** What the bot's memory folder holds: its own ID, and the player's with the same ID as the bot. */
+    private static final String MEMORY = "{\"playerMemories\":[{\"playerId\":\"%1$s\",\"fact\":\"likes cake\"}],"
+            + "\"threads\":[{\"askerBotId\":\"%1$s\",\"question\":\"cake?\"}]}";
+
+    /** Start 1: a bot as 1.1.316 left it, living under its name's account ID. */
+    private void queueMove() {
+        act(server -> {
+            Frens.CONFIG.setBotProfile(MOVED, account(MOVED).toString());
+            Path memory = soul(server, account(MOVED));
+            Files.createDirectories(memory);
+            Files.writeString(memory.resolve("mind.json"), MEMORY.formatted(account(MOVED)));
+        });
+        spawn(MOVED);
+        act(server -> {
+            ServerPlayerEntity bot = bot(server, MOVED);
+            expect(bot, account(MOVED), "setting up the bot to move failed");
+            bot.getInventory().setStack(0, new ItemStack(Items.DIAMOND));
+            ServerSmoke.execute(server, "bot admin move_id " + MOVED);
+            check(bot(server, MOVED) != null && !Files.exists(server.getSavePath(WorldSavePath.ROOT).resolve("frens/id-migration")),
+                    "the dry run of move_id changed something");
+            ServerSmoke.execute(server, "bot admin move_id " + MOVED + " confirm");
+        });
+        steps.add(server -> bot(server, MOVED) == null);
+    }
+
+    /** Start 2: the move has run. */
+    private void afterMove() {
+        act(server -> {
+            UUID old = account(MOVED);
+            UUID now = savedId(MOVED);
+            report.add("after the move " + MOVED + " has " + now + ", account " + old);
+            check(!old.equals(now), "the settings still hold the account ID after the move");
+            check(!Files.exists(snapshot(server, old)), "an inventory snapshot is still under the account ID");
+            check(now.toString().equals(uuidTag(snapshot(server, now))), "the ID tag in the moved snapshot is not the new ID");
+            check(!Files.exists(soul(server, old)), "the memory folder is still under the account ID");
+            String mind = Files.readString(soul(server, now).resolve("mind.json"));
+            check(mind.contains("\"askerBotId\":\"" + now) && mind.contains("\"playerId\":\"" + old),
+                    "the bot's own ID did not change in its memory, or the player's did");
+            check(Files.exists(server.getSavePath(WorldSavePath.PLAYERDATA).resolve(old + ".dat")),
+                    "the player's .dat did not stay with the account ID");
+            try (var files = Files.walk(server.getSavePath(WorldSavePath.ROOT).resolve("frens/id-migration-backup"))) {
+                List<String> names = files.map(f -> f.getFileName().toString()).toList();
+                check(names.contains("manifest.json") && names.contains("mind.json")
+                        && names.contains(snapshot(server, old).getFileName().toString()), "the backup is not complete: " + names);
+            }
+        });
+        visit(MOVED, bot -> {
+            expect(bot, savedId(MOVED), "the moved bot did not spawn with its new ID");
+            check(bot.getInventory().getStack(0).isOf(Items.DIAMOND), "the moved bot lost its diamond");
+            bot.getInventory().setStack(1, new ItemStack(Items.EMERALD));
+        });
+    }
+
+    /** Start 3: the new ID holds over another restart. */
+    private void queueUndo() {
+        visit(MOVED, bot -> {
+            expectNot(bot, account(MOVED), "the moved bot went back to the account ID after a second restart");
+            check(bot.getInventory().getStack(1).isOf(Items.EMERALD), "the moved bot lost what it got after the move");
+        });
+        act(server -> ServerSmoke.execute(server, "bot admin move_id_undo " + MOVED));
+        act(server -> ServerSmoke.execute(server, "bot admin move_id_undo " + MOVED + " confirm"));
+    }
+
+    /** Start 4: the undo has run. */
+    private void afterUndo() {
+        visit(MOVED, bot -> {
+            expect(bot, account(MOVED), "the undo did not give the bot its old ID back");
+            check(bot.getInventory().getStack(0).isOf(Items.DIAMOND), "the undo did not restore the diamond");
+            check(bot.getInventory().getStack(1).isEmpty(), "the undo kept an item from after the move");
+        });
+        act(server -> check(Files.readString(soul(server, account(MOVED)).resolve("mind.json"))
+                .equals(MEMORY.formatted(account(MOVED))), "the undo did not restore the memory as it was"));
+    }
+
+    private void check(boolean ok, String problem) {
+        if (!ok) {
+            problems.add(problem);
+        }
+    }
+
+    private static Path soul(MinecraftServer server, UUID id) {
+        return server.getSavePath(WorldSavePath.ROOT).resolve("frens/souls/v1/" + id);
+    }
+
+    private static Path snapshot(MinecraftServer server, UUID id) {
+        return BotInventoryStorageService.resolveInventoryPathForAliasUuid(server, MOVED, id.toString());
+    }
+
+    private static String uuidTag(Path snapshot) throws IOException {
+        return net.minecraft.nbt.NbtIo.readCompressed(snapshot, net.minecraft.nbt.NbtSizeTracker.ofUnlimitedBytes())
+                .getString("Uuid").orElse(null);
     }
 
     /** One step of the run, on the server thread each tick. True when all are done. */

@@ -27,6 +27,7 @@ BASE_PARTS = ["libraries", "versions", ".fabric/server", ".fabric/remappedJars"]
 LAUNCHER = "fabric-server-launch.jar"
 EXPECTED_MODE = "leveled-mapped"
 SLOW_ANSWER_SECONDS = 1.5
+ONLINE_STARTS = 4  # the ID move and its undo each happen at a server start; phases in OnlineSmoke.java
 
 PROPERTIES = """\
 server-ip=127.0.0.1
@@ -184,7 +185,7 @@ def main():
     ap.add_argument("--base", type=Path, default=Path(
         os.environ.get("FRENS_SMOKE_BASE", Path.home() / ".cache/frens-server-smoke")))
     ap.add_argument("--out", type=Path, required=True, help="folder for the log of the last run")
-    ap.add_argument("--limit", type=int, default=120, help="seconds before the server is stopped")
+    ap.add_argument("--limit", type=int, default=120, help="seconds before each server start is stopped")
     ap.add_argument("--online", action="store_true",
                     help="run the bot ID checks on an online-mode server instead of the usual ones")
     ap.add_argument("mods", type=Path, nargs="+")
@@ -200,7 +201,8 @@ def main():
     started = time.monotonic()
     run = Path(tempfile.mkdtemp(prefix="frens-smoke-"))
     log, result = run / "console.log", run / "smoke-result.txt"
-    proc, timed_out = None, False
+    proc, timed_out, all_lines = None, False, []
+    phases = ONLINE_STARTS if args.online else 1
     FakeMojang.online = args.online
     (run / "hosts").touch()
     mojang = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeMojang)
@@ -216,19 +218,26 @@ def main():
                    # Addresses that are not settings: https goes to the stand-in, no other name resolves.
                    "-Dhttps.proxyHost=127.0.0.1", f"-Dhttps.proxyPort={mojang.server_port}",
                    f"-Djdk.net.hosts.file={run / 'hosts'}",
-                   f"-Dfrens.smoke.online={str(args.online).lower()}",
+                   f"-Dfrens.smoke.online={str(args.online).lower()}", "-Dfrens.smoke.phase=1",
                    f"-Dfrens.smoke.result={result}", f"-Dfrens.smoke.limitSeconds={args.limit + 15}",
                    "-jar", LAUNCHER, "nogui"]
-        with log.open("wb") as out:
-            proc = subprocess.Popen(command, cwd=run, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
-            print(f"SERVER SMOKE: server pid {proc.pid} on 127.0.0.1:{port}", flush=True)
-            try:
-                proc.wait(args.limit)
-            except subprocess.TimeoutExpired:
-                timed_out = True
-                stop(proc)
-        text = log.read_text(errors="replace")
-        lines = result.read_text().splitlines() if result.is_file() else []
+        for phase in range(1, phases + 1):
+            result.unlink(missing_ok=True)
+            command = [f"-Dfrens.smoke.phase={phase}" if c.startswith("-Dfrens.smoke.phase=") else c for c in command]
+            with log.open("wb") as out:
+                proc = subprocess.Popen(command, cwd=run, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+                print(f"SERVER SMOKE: server pid {proc.pid} on 127.0.0.1:{port}, start {phase} of {phases}", flush=True)
+                try:
+                    proc.wait(args.limit)
+                except subprocess.TimeoutExpired:
+                    timed_out = True
+                    stop(proc)
+            text = log.read_text(errors="replace")
+            lines = result.read_text().splitlines() if result.is_file() else []
+            all_lines += lines[1:]
+            shutil.copy2(log, args.out / f"start-{phase}.log")
+            if timed_out or not verdict(text, lines, proc.returncode)[0]:
+                break
     finally:
         if proc:
             stop(proc)
@@ -248,7 +257,7 @@ def main():
     if FakeMojang.lookups:
         asked = f"the server asked Mojang for {', '.join(FakeMojang.lookups)}"
         passed, reason = False, f"{reason}; {asked}" if reason else asked
-    for line in lines[1:]:
+    for line in all_lines:
         print("  " + line)
     print(f"SERVER SMOKE: PASS in {took}" if passed
           else f"SERVER SMOKE: FAIL in {took}, {reason} (log: {args.out / log.name})")
