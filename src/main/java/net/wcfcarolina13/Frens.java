@@ -826,6 +826,9 @@ public class Frens implements ModInitializer {
         net.wcfcarolina13.Commands.GuideCommands.register();
         // Knowledge graph: project recipes/tags once the data is loaded, and again after /reload
         // swaps datapacks. Build failure installs an empty graph (souls degrade gracefully).
+        // Before the world, its players or any Frens store is loaded.
+        ServerLifecycleEvents.SERVER_STARTING.register(
+                net.wcfcarolina13.GameAI.services.idmove.FrenIdMoveService::runQueued);
         ServerLifecycleEvents.SERVER_STARTED.register(
                 net.wcfcarolina13.GameAI.Knowledge.GameKnowledgeGraphBuilder::rebuild);
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resourceManager, success) ->
@@ -1063,6 +1066,7 @@ public class Frens implements ModInitializer {
                 net.wcfcarolina13.GameAI.services.NavigationArtifactService.drainQueuedNotifications(player);
                 // Integrated servers defer saved-bot auto-spawn until the host is in the player list.
                 net.wcfcarolina13.GameAI.services.BotControlApplier.onRealPlayerJoin(server);
+                net.wcfcarolina13.GameAI.services.idmove.FrenIdMoveService.onRealPlayerJoin(player);
             }
             
             // Check if bot spawned in a wall and needs to dig out

@@ -88,6 +88,13 @@ public final class BotDeathRecordService {
         return get(server, botKey(alias));
     }
 
+    /** The keys of the worlds this bot has died in. */
+    public static synchronized java.util.Set<String> worldKeys(String alias) {
+        ensureLoaded();
+        Map<String, DeathRecord> perWorld = STATE.get(botKey(alias));
+        return perWorld == null ? java.util.Set.of() : java.util.Set.copyOf(perWorld.keySet());
+    }
+
     /** The player's last death in the current save world as the mod saw it, or null. */
     public static synchronized DeathRecord getPlayerRecord(MinecraftServer server, UUID playerUuid) {
         return playerUuid == null ? null : get(server, playerKey(playerUuid));
@@ -172,6 +179,15 @@ public final class BotDeathRecordService {
 
     private static String playerKey(UUID uuid) {
         return "player:" + uuid;
+    }
+
+    /**
+     * Forgets what was read, so the next use reads the file again. For {@code FrenIdMoveService},
+     * which changes the file at server start; nothing else may run between.
+     */
+    public static synchronized void reloadFromDisk() {
+        STATE.clear();
+        loaded = false;
     }
 
     private static void ensureLoaded() {

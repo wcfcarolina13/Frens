@@ -25,13 +25,11 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.text.Normalizer;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.regex.Pattern;
 
 public final class BotInventoryStorageService {
 
@@ -62,7 +60,6 @@ public final class BotInventoryStorageService {
     private static final String KEY_XP_PROGRESS = "XpProgress";
     private static final String KEY_TOTAL_XP = "XpTotal";
 
-    private static final Pattern SAFE_NAME = Pattern.compile("[^a-z0-9-_]+");
     private static final Map<UUID, String> LAST_SAVE_STATS = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> LAST_SAVE_LOG_MS = new ConcurrentHashMap<>();
 
@@ -460,15 +457,22 @@ public final class BotInventoryStorageService {
     }
 
     public static String sanitizeAliasForStorage(String value) {
-        if (value == null) {
-            return "unknown";
+        return BotAliasFileName.sanitize(value);
+    }
+
+    /** The same snapshot with another ID in its tag, or null when it can't be read as one. */
+    public static byte[] withUuidTag(byte[] snapshot, String uuid) {
+        try {
+            NbtCompound root = net.minecraft.nbt.NbtIo.readCompressed(
+                    new java.io.ByteArrayInputStream(snapshot), NbtSizeTracker.ofUnlimitedBytes());
+            root.putString(KEY_UUID, uuid);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            net.minecraft.nbt.NbtIo.writeCompressed(root, out);
+            return out.toByteArray();
+        } catch (IOException | RuntimeException e) {
+            LOGGER.warn("An inventory snapshot could not be read to change its ID tag: {}", e.toString());
+            return null;
         }
-        String normalized = Normalizer.normalize(value, Normalizer.Form.NFD)
-                .replaceAll("\\p{M}", "")
-                .trim()
-                .toLowerCase();
-        String sanitized = SAFE_NAME.matcher(normalized).replaceAll("_");
-        return sanitized.isBlank() ? "unknown" : sanitized;
     }
 
     /**

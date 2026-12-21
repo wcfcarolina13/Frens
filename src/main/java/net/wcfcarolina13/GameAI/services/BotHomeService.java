@@ -350,6 +350,18 @@ public final class BotHomeService {
         }
     }
 
+    /**
+     * Forgets what was read, so the next use reads the file again. For {@code FrenIdMoveService},
+     * which changes the file at server start; nothing else may run between.
+     */
+    public static void reloadFromDisk() {
+        synchronized (LOCK) {
+            DATA = new RootData();
+            loaded = false;
+            loadFailed = false;
+        }
+    }
+
     private static void ensureLoaded() {
         synchronized (LOCK) {
             if (loaded) {

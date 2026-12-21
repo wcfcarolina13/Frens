@@ -540,6 +540,7 @@ public class modCommandRegistry {
 	                            .then(BotUtilityCommands.buildDialogueTest())
 	                            .then(BotUtilityCommands.buildChatCheck())
 	                            .then(BotUtilityCommands.buildIdentityCheck())
+	                            .then(BotAdminCommands.build())
 	                            .then(BotHomeCommands.buildAutoReturnSunset())
                                 .then(BotHomeCommands.buildAutoReturnSelfSufficient())
                                 .then(BotHomeCommands.buildTacticalShelter())

@@ -99,6 +99,18 @@ public final class FishingSessionService {
         return FabricLoader.getInstance().getConfigDir().resolve("frens").resolve(FILE_NAME);
     }
 
+    /**
+     * Forgets what was read, so the next use reads the file again. For {@code FrenIdMoveService},
+     * which changes the file at server start; nothing else may run between.
+     */
+    public static void reloadFromDisk() {
+        synchronized (LOCK) {
+            DATA = new HashMap<>();
+            loaded = false;
+            loadFailed = false;
+        }
+    }
+
     private static void ensureLoaded() {
         synchronized (LOCK) {
             if (loaded) return;

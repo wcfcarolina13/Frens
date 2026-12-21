@@ -434,6 +434,16 @@ public class ManualConfig {
         putAliasValue(getBotGameProfile(), alias, uuid.trim());
     }
 
+    /** True when the settings file on disk holds this ID for the bot: {@link #save} only logs a failure. */
+    public boolean isBotProfileSaved(String alias, String uuid) {
+        try (FileReader reader = new FileReader(filePath())) {
+            Map<String, String> saved = new Gson().fromJson(reader, ManualConfig.class).getBotGameProfile();
+            return uuid.equalsIgnoreCase(saved.get(resolveAliasKey(saved, alias)));
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
     // ── Bot skin presets ──
 
     public Map<String, SoulVoiceAssignment> getSoulProfileVoices() {

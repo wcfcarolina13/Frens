@@ -104,6 +104,21 @@ public class createFakePlayer extends ServerPlayerEntity {
         }
     }
 
+    /** The ID {@link #createFake} would give this bot now, or null when it would make up a new one. */
+    public static UUID uuidItWouldSpawnWith(String username, MinecraftServer server) {
+        boolean onlineAuth = server.isDedicated() && server.isOnlineMode();
+        String configured = Frens.CONFIG.getBotProfileUuid(username);
+        boolean unsaved = configured == null || configured.isBlank();
+        BotIdentityRecoveryPolicy.Candidate recovered = onlineAuth || unsaved
+                ? recoverSavedIdentity(server, username, onlineAuth) : null;
+        try {
+            return recovered != null ? UUID.fromString(recovered.uuid().trim())
+                    : unsaved ? null : UUID.fromString(configured.trim());
+        } catch (IllegalArgumentException notAnId) {
+            return null;
+        }
+    }
+
     /**
      * Spawns a fake player. The bot is connected, and the returned future done, when this returns.
      * Nothing here asks Mojang for anything: a bot's skin comes from {@link BotSkinService}, and an
