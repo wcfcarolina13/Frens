@@ -132,6 +132,10 @@ public class createFakePlayer extends ServerPlayerEntity {
     public static CompletableFuture<Void> createFake(String username, MinecraftServer server, Vec3d pos, double yaw, double pitch, RegistryKey<World> dimensionId, GameMode gamemode, boolean flying,
                                                       java.util.function.Consumer<Runnable> connectionAttempt) {
         Objects.requireNonNull(connectionAttempt, "connectionAttempt");
+        if (net.wcfcarolina13.GameAI.services.idmove.FrenIdMoveService.mustNotSpawn(username)) {
+            LOGGER.error("Not spawning {}: its ID change stopped part-way. Restart to put its files back.", username);
+            return CompletableFuture.failedFuture(new IllegalStateException(username + "'s ID change stopped part-way"));
+        }
         ServerWorld worldIn = server.getWorld(dimensionId);
         // These servers used to give a bot the account's UUID whatever the settings said, so there
         // the saves come first. Everywhere else the settings do.

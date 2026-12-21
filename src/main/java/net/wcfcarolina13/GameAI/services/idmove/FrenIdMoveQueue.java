@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Stream;
 
 /**
@@ -46,7 +47,9 @@ public final class FrenIdMoveQueue {
     }
 
     private Path file(String alias) {
-        return dir.resolve("pending-" + BotAliasFileName.sanitize(alias) + ".json");
+        // The hash keeps "New.Bot" and "New_Bot" apart, which have the same name once sanitized.
+        return dir.resolve("pending-" + BotAliasFileName.sanitize(alias) + "-"
+                + Integer.toHexString(alias.toLowerCase(Locale.ROOT).hashCode()) + ".json");
     }
 
     public Pending get(String alias) throws IOException {

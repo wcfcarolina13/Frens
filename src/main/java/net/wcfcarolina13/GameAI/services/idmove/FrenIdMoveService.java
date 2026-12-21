@@ -58,7 +58,15 @@ public final class FrenIdMoveService {
     /** What the last start did, told to the first operator or host who joins. Server thread only. */
     private static final List<String> STARTUP_NOTES = new ArrayList<>();
 
+    /** Frens (lower case) whose files are half changed and could not be put back. They may not spawn. */
+    private static final Set<String> HALF_CHANGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     private FrenIdMoveService() {}
+
+    /** True when spawning this fren now would mix its old and new files. */
+    public static boolean mustNotSpawn(String alias) {
+        return HALF_CHANGED.contains(alias.toLowerCase(Locale.ROOT));
+    }
 
     /** A reason not to go on, worded for the admin. */
     private static final class Refused extends Exception {
@@ -102,16 +110,19 @@ public final class FrenIdMoveService {
             say(source, "Move " + fren.alias() + " off the ID " + fren.id() + " and give it a new one of its own. Nothing has changed yet.");
             describe(source, changes);
             say(source, "Its items, health and XP come from its Frens inventory save, and its memories move with it.");
+            Path world = world(server);
             List<Path> kept = files.playerFiles(fren.id());
             if (!kept.isEmpty()) {
-                Path world = world(server);
                 say(source, "These stay with the player's account: " + String.join(", ", kept.stream()
                         .map(p -> world.relativize(p).toString()).toList()) + ".");
-                if (kept.get(0).toString().endsWith(".dat")) {
-                    say(source, "Frens can't tell who saved " + world.relativize(kept.get(0)) + " last. If the real player has never "
-                            + "joined this server, it holds " + fren.alias() + "'s items and position, and they would start with them. "
-                            + "In that case delete that file after the move.");
-                }
+            }
+            String playerFile = "playerdata/" + fren.id() + ".dat";
+            if (fren.online() != null) {
+                say(source, fren.alias() + " is in the world now, so Minecraft saves its items and position to " + playerFile
+                        + " and the real player would start with them. After the move, delete that file to give them a fresh start.");
+            } else if (Files.exists(world.resolve(playerFile))) {
+                say(source, "Frens can't tell who saved " + playerFile + " last. If that was " + fren.alias() + ", the real player would "
+                        + "start with its items and position. In that case delete that file after the move.");
             }
             for (String warning : accountSigns(server, fren)) {
                 say(source, warning);
@@ -131,10 +142,18 @@ public final class FrenIdMoveService {
             List<Change> changes = files.planUndo(move);
             String when = WHEN.format(Instant.ofEpochMilli(move.manifest().atMs()));
             String loss = "Items and memories " + fren.alias() + " gained since then leave the game.";
+            Path world = world(server);
+            Path playerFile = world.resolve("playerdata/" + move.manifest().oldId() + ".dat");
+            boolean playedSince = Files.exists(playerFile)
+                    && Files.getLastModifiedTime(playerFile).toMillis() > move.manifest().atMs();
+            String shared = fren.alias() + " will share an ID with that player's account again, and Minecraft will save it over the player's items and position in "
+                    + world.relativize(playerFile) + "." + (playedSince ? " That file has changed since the move, so the player has probably played here." : "")
+                    + " The undo keeps a copy of it in its backup.";
             if (confirm) {
                 queue(source, fren, Kind.UNDO, move.manifest().oldId(), move.dir().getFileName().toString());
                 say(source, "The move of " + when + " will be undone the next time this world starts. " + loss + " Restart the server now "
                         + "(in singleplayer, quit to the title screen and open the world again).");
+                say(source, shared);
                 if (fren.online() != null) {
                     say(source, fren.alias() + " has been saved and has left until then.");
                 }
@@ -146,7 +165,7 @@ public final class FrenIdMoveService {
             say(source, loss + " Its inventory and memories go back to how they were at the move. What it has now is backed up on disk first.");
             say(source, "Files shared with other frens or worlds keep everything saved since. Only " + fren.alias() + "'s ID changes back in them.");
             describe(source, changes);
-            say(source, "It will share an ID with that player's account again.");
+            say(source, shared);
             say(source, "To go ahead: /bot admin move_id_undo " + fren.alias() + " confirm. It happens at the next restart.");
             return 1;
         });
@@ -160,11 +179,11 @@ public final class FrenIdMoveService {
                 throw new Refused("No ID change is waiting for " + name + ".");
             }
             if (started(files(source.getServer()), pending)) {
-                throw new Refused("That change was interrupted part-way, so it can't be called off. Restart to let it finish.");
+                throw new Refused(halfChanged(files(source.getServer()), pending));
             }
             queue.remove(name);
             LOGGER.info("[id-migration] {} cancelled by {}", pending.alias, source.getName());
-            say(source, "Called off. " + pending.alias + " keeps the ID " + pending.fromId + ". Bring it back with /bot spawn " + pending.alias + ".");
+            say(source, "Called off. " + pending.alias + " keeps the ID " + pending.fromId + ". Bring it back with /bot spawn " + pending.alias + " admin.");
             return 1;
         });
     }
@@ -220,6 +239,9 @@ public final class FrenIdMoveService {
             throw new Refused("There is no fren named " + name + ".");
         }
         Pending pending = new FrenIdMoveQueue(world(server)).get(alias);
+        if (pending != null && started(files, pending)) {
+            throw new Refused(halfChanged(files, pending));
+        }
         if (pending != null) {
             throw new Refused((pending.kind == Kind.MOVE ? "A move" : "An undo") + " is already waiting for " + alias
                     + " and runs when this world next starts."
@@ -304,7 +326,7 @@ public final class FrenIdMoveService {
         return out;
     }
 
-    private static void queue(ServerCommandSource source, Fren fren, Kind kind, String toId, String moveBackup) throws IOException {
+    private static void queue(ServerCommandSource source, Fren fren, Kind kind, String toId, String moveBackup) throws IOException, Refused {
         Pending pending = new Pending();
         pending.kind = kind;
         pending.alias = fren.alias();
@@ -313,6 +335,9 @@ public final class FrenIdMoveService {
         pending.moveBackup = moveBackup;
         pending.queuedAtMs = System.currentTimeMillis();
         pending.queuedBy = source.getName();
+        if (fren.online() != null && !BotInventoryStorageService.save(fren.online())) {
+            throw new Refused(fren.alias() + "'s inventory could not be saved, so nothing was changed. The server log says why.");
+        }
         new FrenIdMoveQueue(world(source.getServer())).put(pending);
         LOGGER.info("[id-migration] queued {} {} {} -> {} by {}", kind, pending.alias, pending.fromId, toId, pending.queuedBy);
         if (fren.online() != null) {
@@ -326,6 +351,7 @@ public final class FrenIdMoveService {
     /** Runs what is waiting for this world. SERVER_STARTING, before any store or player is loaded. */
     public static void runQueued(MinecraftServer server) {
         STARTUP_NOTES.clear();
+        HALF_CHANGED.clear();
         try {
             FrenIdMoveQueue queue = new FrenIdMoveQueue(world(server));
             for (Pending pending : queue.all()) {
@@ -334,8 +360,13 @@ public final class FrenIdMoveService {
                 } catch (Refused | IOException | RuntimeException e) {
                     LOGGER.error("[id-migration] {} {} was not done, and is tried again at the next start: {}",
                             pending.kind, pending.alias, e.getMessage(), e instanceof Refused ? null : e);
-                    STARTUP_NOTES.add("The ID change for " + pending.alias + " was not done: " + e.getMessage()
-                            + " It is tried again at the next start. To call it off: /bot admin move_id_cancel " + pending.alias);
+                    boolean half = started(files(server), pending);
+                    if (half) {
+                        HALF_CHANGED.add(pending.alias.toLowerCase(Locale.ROOT));
+                    }
+                    STARTUP_NOTES.add("The ID change for " + pending.alias + " was not done: " + e.getMessage() + " "
+                            + (half ? halfChanged(files(server), pending)
+                            : "It is tried again at the next start. To call it off: /bot admin move_id_cancel " + pending.alias));
                     pending.lastProblem = e.getMessage();
                     queue.put(pending);
                 }
@@ -347,26 +378,33 @@ public final class FrenIdMoveService {
         }
     }
 
-    /** True when an earlier start began changing files and the server died before it was done. */
-    private static boolean started(FrenIdMoveFiles files, Pending pending) {
-        return pending.backup != null && Files.isRegularFile(files.backups().resolve(pending.backup).resolve(FrenIdMoveFiles.MANIFEST));
+    /** True when a start began changing files and neither finished nor put them back. */
+    private static boolean started(FrenIdMoveFiles files, Pending pending) throws IOException {
+        return pending.backup != null && Files.isRegularFile(files.backup(pending.backup).resolve(FrenIdMoveFiles.MANIFEST));
+    }
+
+    private static String halfChanged(FrenIdMoveFiles files, Pending pending) throws IOException {
+        return "The ID change of " + pending.alias + " stopped part-way and its files could not be put back, so it can't be spawned or called off yet. "
+                + "The server log says why. Fix that and restart: the files are put back first. The originals are in " + files.backup(pending.backup) + ".";
     }
 
     private static void run(MinecraftServer server, FrenIdMoveQueue queue, Pending pending) throws IOException, Refused {
         FrenIdMoveFiles files = files(server);
         String alias = pending.alias;
-        boolean resumed = started(files, pending);
-        if (!resumed) {
-            UUID now = createFakePlayer.uuidItWouldSpawnWith(alias, server);
-            if (now == null || !now.toString().equals(pending.fromId)) {
-                throw new Refused(alias + " has the ID " + now + " now, not " + pending.fromId + ".");
-            }
-            if (files.isDead(alias, pending.fromId)) {
-                throw new Refused(alias + " is dead. Bring it back first.");
-            }
-            refuseShared(server, alias, pending.fromId);
+        if (started(files, pending)) {
+            // The last start died part-way. Nothing has loaded yet, so take it back and begin again.
+            LOGGER.warn("[id-migration] the change of {} was interrupted; putting its files back first", alias);
+            files.putBack(files.backup(pending.backup), finish(server, files, queue, pending));
         }
-        Path undoneMove = pending.kind == Kind.UNDO ? files.backups().resolve(pending.moveBackup) : null;
+        UUID now = createFakePlayer.uuidItWouldSpawnWith(alias, server);
+        if (now == null || !now.toString().equals(pending.fromId)) {
+            throw new Refused(alias + " has the ID " + now + " now, not " + pending.fromId + ".");
+        }
+        if (files.isDead(alias, pending.fromId)) {
+            throw new Refused(alias + " is dead. Bring it back first.");
+        }
+        refuseShared(server, alias, pending.fromId);
+        Path undoneMove = pending.kind == Kind.UNDO ? files.backup(pending.moveBackup) : null;
         List<Change> changes;
         if (undoneMove == null) {
             changes = files.planMove(alias, pending.fromId, pending.toId);
@@ -375,53 +413,62 @@ public final class FrenIdMoveService {
             if (manifest == null) {
                 throw new IOException("the backup of the move is missing: " + undoneMove);
             }
+            if (!alias.equalsIgnoreCase(manifest.alias) || !pending.fromId.equals(manifest.newId) || !pending.toId.equals(manifest.oldId)) {
+                throw new IOException("the backup in " + undoneMove + " is of another move");
+            }
             changes = files.planUndo(new FrenIdMoveFiles.SavedMove(undoneMove, manifest));
         }
-        if (!resumed) {
-            pending.backup = net.wcfcarolina13.GameAI.services.BotAliasFileName.sanitize(alias) + "-" + pending.fromId + "-" + STAMP.format(Instant.now());
-            queue.put(pending);
-        }
-        Path backup = files.backups().resolve(pending.backup);
-        files.apply(undoneMove == null ? "move" : "undo", alias, pending.fromId, pending.toId, changes, backup, resumed,
-                System.currentTimeMillis(), new FrenIdMoveFiles.Finish() {
-                    @Override
-                    public void run() throws IOException {
-                        Frens.CONFIG.setBotProfile(alias, pending.toId);
-                        Frens.CONFIG.save();
-                        if (!Frens.CONFIG.isBotProfileSaved(alias, pending.toId)) {
-                            throw new IOException("the settings file could not be saved");
-                        }
-                        forgetLoadedStores();
-                        UUID now = createFakePlayer.uuidItWouldSpawnWith(alias, server);
-                        if (now == null || !now.toString().equals(pending.toId)) {
-                            throw new IOException("the saves in this world still give " + alias + " the ID " + now);
-                        }
-                        if (undoneMove != null) {
-                            Files.writeString(undoneMove.resolve(FrenIdMoveFiles.UNDONE), backup.getFileName().toString());
-                        }
-                        queue.remove(alias);
-                    }
-
-                    @Override
-                    public void rollBack() {
-                        Frens.CONFIG.setBotProfile(alias, pending.fromId);
-                        Frens.CONFIG.save();
-                        forgetLoadedStores();
-                        if (undoneMove != null) {
-                            try {
-                                Files.deleteIfExists(undoneMove.resolve(FrenIdMoveFiles.UNDONE));
-                            } catch (IOException e) {
-                                LOGGER.warn("[id-migration] could not remove the undone mark in {}", undoneMove);
-                            }
-                        }
-                    }
-                });
+        pending.backup = net.wcfcarolina13.GameAI.services.BotAliasFileName.sanitize(alias) + "-" + pending.fromId + "-" + STAMP.format(Instant.now());
+        queue.put(pending);
+        Path backup = files.backup(pending.backup);
+        files.apply(undoneMove == null ? "move" : "undo", alias, pending.fromId, pending.toId, changes,
+                undoneMove == null ? List.of() : files.playerFiles(pending.toId), backup,
+                System.currentTimeMillis(), finish(server, files, queue, pending));
         int fields = changes.stream().flatMap(c -> c.fields().values().stream()).mapToInt(Integer::intValue).sum();
         LOGGER.info("[id-migration] {} {} {} -> {} files={} fields={} backup={}", pending.kind == Kind.MOVE ? "moved" : "undone",
                 alias, pending.fromId, pending.toId, changes.size(), fields, backup);
         STARTUP_NOTES.add(pending.kind == Kind.MOVE
-                ? alias + " now has its own ID, " + pending.toId + ". If it isn't here, use /bot spawn " + alias + "."
+                ? alias + " now has its own ID, " + pending.toId + ". If it isn't here, use /bot spawn " + alias + " admin."
                 : "The ID move of " + alias + " was undone. It has the ID " + pending.toId + " again.");
+    }
+
+    /** The settings, the check that the new ID holds, and closing the queue; and taking those back. */
+    private static FrenIdMoveFiles.Finish finish(MinecraftServer server, FrenIdMoveFiles files, FrenIdMoveQueue queue,
+                                                 Pending pending) throws IOException {
+        String alias = pending.alias;
+        Path undoneMark = pending.kind == Kind.UNDO ? files.backup(pending.moveBackup).resolve(FrenIdMoveFiles.UNDONE) : null;
+        return new FrenIdMoveFiles.Finish() {
+            @Override
+            public void run() throws IOException {
+                saveProfile(alias, pending.toId);
+                forgetLoadedStores();
+                UUID now = createFakePlayer.uuidItWouldSpawnWith(alias, server);
+                if (now == null || !now.toString().equals(pending.toId)) {
+                    throw new IOException("the saves in this world still give " + alias + " the ID " + now);
+                }
+                if (undoneMark != null) {
+                    Files.writeString(undoneMark, pending.backup);
+                }
+                queue.remove(alias);
+            }
+
+            @Override
+            public void rollBack() throws IOException {
+                saveProfile(alias, pending.fromId);
+                forgetLoadedStores();
+                if (undoneMark != null) {
+                    Files.deleteIfExists(undoneMark);
+                }
+            }
+        };
+    }
+
+    private static void saveProfile(String alias, String id) throws IOException {
+        Frens.CONFIG.setBotProfile(alias, id);
+        Frens.CONFIG.save();
+        if (!Frens.CONFIG.isBotProfileSaved(alias, id)) {
+            throw new IOException("the settings file could not be saved");
+        }
     }
 
     /** In singleplayer these files were read for the last world and are still in memory. */

@@ -99,7 +99,7 @@ class FrenIdMoveFilesTest {
 
     private Path move() throws IOException {
         Path dir = files.backups().resolve("bob-1");
-        files.apply("move", "Bob", OLD, NEW, files.planMove("Bob", OLD, NEW), dir, false, 1000, finish(() -> { }));
+        files.apply("move", "Bob", OLD, NEW, files.planMove("Bob", OLD, NEW), List.of(), dir, 1000, finish(() -> { }));
         return dir;
     }
 
@@ -146,15 +146,18 @@ class FrenIdMoveFilesTest {
         write(INV + "bob_" + NEW + ".nbt", "gained a diamond");
         write(SOULS + NEW + "/events.jsonl", "{\"actorId\":\"" + NEW + "\"}\n");
         write("config/bot_home_data.json", homes(NEW, "built since"));
+        write("world/playerdata/" + OLD + ".dat", "the player, days later");
         write(SOULS + OTHER + "/mind.json", "{\"peerStances\":{\"" + NEW + "\":{\"lastTrustDay\":9}}}");
         FrenIdMoveFiles.SavedMove saved = files.lastMove("bob");
         Path dir = files.backups().resolve("bob-2");
-        files.apply("undo", "Bob", NEW, OLD, files.planUndo(saved), dir, false, 2000, finish(() -> { }));
+        files.apply("undo", "Bob", NEW, OLD, files.planUndo(saved), files.playerFiles(OLD), dir, 2000, finish(() -> { }));
 
         Map<String, String> expected = new TreeMap<>(before);
         expected.put("config/bot_home_data.json", homes(OLD, "built since"));
         expected.put(SOULS + OTHER + "/mind.json", "{\"peerStances\":{\"" + OLD + "\":{\"lastTrustDay\":9}}}");
+        expected.put("world/playerdata/" + OLD + ".dat", "the player, days later");
         assertEquals(expected, tree());
+        assertEquals("the player, days later", Files.readString(dir.resolve("world/playerdata/" + OLD + ".dat")));
         assertEquals("gained a diamond", Files.readString(dir.resolve(INV + "bob_" + NEW + ".nbt")));
         assertTrue(Files.exists(dir.resolve(SOULS + NEW + "/events.jsonl")));
     }
@@ -181,7 +184,7 @@ class FrenIdMoveFilesTest {
         Map<String, String> before = tree();
         List<String> rolledBack = new ArrayList<>();
         assertThrows(IOException.class, () -> files.apply("move", "Bob", OLD, NEW, files.planMove("Bob", OLD, NEW),
-                files.backups().resolve("bob-1"), false, 1000, new Finish() {
+                List.of(), files.backups().resolve("bob-1"), 1000, new Finish() {
                     @Override
                     public void run() throws IOException {
                         throw new IOException("the settings could not be saved");
@@ -197,26 +200,121 @@ class FrenIdMoveFilesTest {
         assertNull(files.lastMove("Bob"));
     }
 
-    @Test
-    void aMoveCutOffByACrashIsFinishedAtTheNextStart() throws IOException {
-        List<Change> plan = files.planMove("Bob", OLD, NEW);
-        Path dir = files.backups().resolve("bob-1");
-        // The first two files were written when the power went out: a real apply, then all but those put back.
-        files.apply("move", "Bob", OLD, NEW, plan, dir, false, 1000, finish(() -> { }));
-        for (Change c : plan.subList(2, plan.size())) {
-            Path backup = dir.resolve(tmp.relativize(c.from()));
-            Files.createDirectories(c.from().getParent());
-            Files.copy(backup, c.from(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            if (!c.from().equals(c.to())) {
-                Files.delete(c.to());
-            }
+    /** Dies at every point in turn, then the next start puts it back. {@code Error} skips the rollback, as a crash does. */
+    private void crashEverywhere(String kind, String from, String to, List<Change> plan) throws IOException {
+        Map<String, String> before = tree();
+        for (int step = 0; step <= 2 * plan.size(); step++) {
+            Path dir = files.backups().resolve("crash-" + kind + step);
+            int pass = 2 + step / plan.size();
+            int stopAt = step % plan.size();
+            assertThrows(Crash.class, () -> files.apply(kind, "Bob", from, to, new CrashingList(plan, pass, stopAt), List.of(), dir, 1000,
+                    finish(() -> {
+                        throw new Crash();
+                    })));
+            List<String> rolledBack = new ArrayList<>();
+            files.putBack(dir, new Finish() {
+                @Override
+                public void run() {
+                }
+
+                @Override
+                public void rollBack() {
+                    rolledBack.add("settings");
+                }
+            });
+            assertEquals(before, tree(), kind + " cut off in pass " + pass + " at change " + stopAt);
+            assertEquals(List.of("settings"), rolledBack);
+            assertFalse(Files.exists(dir.resolve("manifest.json")));
         }
-        List<Change> rest = files.planMove("Bob", OLD, NEW);
-        assertEquals(plan.size() - 2, rest.size());
-        files.apply("move", "Bob", OLD, NEW, rest, dir, true, 2000, finish(() -> { }));
-        assertTrue(files.planMove("Bob", OLD, NEW).isEmpty());
-        assertEquals("tag " + OLD, Files.readString(dir.resolve(INV + "bob_" + OLD + ".nbt")));
-        assertEquals(plan.size(), FrenIdMoveFiles.readManifest(dir.resolve("manifest.json")).files.size());
+    }
+
+    private static final class Crash extends Error {
+    }
+
+    /** Hands out the changes and dies at one of them. Pass 1 backs up, 2 deletes and 3 writes; after that comes the finish. */
+    private static final class CrashingList extends java.util.AbstractList<Change> {
+        private final List<Change> list;
+        private final int stopPass;
+        private final int stopAt;
+        private int passes;
+
+        CrashingList(List<Change> list, int stopPass, int stopAt) {
+            this.list = list;
+            this.stopPass = stopPass;
+            this.stopAt = stopAt;
+        }
+
+        @Override
+        public Change get(int i) {
+            if (i == 0) {
+                passes++;
+            }
+            if (passes == stopPass && i == stopAt) {
+                throw new Crash();
+            }
+            return list.get(i);
+        }
+
+        @Override
+        public int size() {
+            return list.size();
+        }
+    }
+
+    @Test
+    void aMoveOrUndoCutOffAnywhereIsPutBackAtTheNextStart() throws IOException {
+        crashEverywhere("move", OLD, NEW, files.planMove("Bob", OLD, NEW));
+        move();
+        write(INV + "bob_" + NEW + ".nbt", "gained a diamond");
+        crashEverywhere("undo", NEW, OLD, files.planUndo(files.lastMove("Bob")));
+    }
+
+    @Test
+    void whenPuttingBackFailsTheManifestStaysAndTheNextTryFinishes() throws IOException {
+        Map<String, String> before = tree();
+        Path dir = files.backups().resolve("bob-1");
+        Path snapshot = dir.resolve(INV + "bob_" + OLD + ".nbt");
+        assertThrows(FrenIdMoveFiles.NotPutBack.class, () -> files.apply("move", "Bob", OLD, NEW, files.planMove("Bob", OLD, NEW),
+                List.of(), dir, 1000, finish(() -> {
+                    try {
+                        Files.move(snapshot, snapshot.resolveSibling("away"));
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                    throw new IllegalStateException("disk trouble");
+                })));
+        assertTrue(Files.exists(dir.resolve("manifest.json")));
+        assertTrue(Files.exists(tmp.resolve(INV + "bob_" + NEW + ".nbt")), "the only live copy was deleted");
+        // Meanwhile the server ran, and another fren's file was saved again.
+        write("config/bot_home_data.json", homes(NEW, "built since"));
+        Files.move(snapshot.resolveSibling("away"), snapshot);
+        files.putBack(dir, finish(() -> { }));
+        before.put("config/bot_home_data.json", homes(OLD, "built since"));
+        assertEquals(before, tree());
+    }
+
+    @Test
+    void aFrenCanBeMovedAgainAfterAnUndo() throws IOException {
+        Map<String, String> before = tree();
+        move();
+        FrenIdMoveFiles.SavedMove first = files.lastMove("Bob");
+        files.apply("undo", "Bob", NEW, OLD, files.planUndo(first), List.of(), files.backups().resolve("bob-2"), 2000, finish(() -> { }));
+        Files.writeString(first.dir().resolve(FrenIdMoveFiles.UNDONE), "");
+        assertEquals(before, tree());
+        files.apply("move", "Bob", OLD, OTHER.replace('3', '4'), files.planMove("Bob", OLD, OTHER.replace('3', '4')), List.of(),
+                files.backups().resolve("bob-3"), 3000, finish(() -> { }));
+        assertEquals("bob-3", files.lastMove("Bob").dir().getFileName().toString());
+    }
+
+    @Test
+    void aBackupNameOrManifestFromElsewhereCannotReachOtherFiles() throws IOException {
+        for (String bad : new String[] {"../x", "a/b", "/tmp", "", null}) {
+            assertThrows(IOException.class, () -> files.backup(bad), "accepted " + bad);
+        }
+        Path manifest = move().resolve("manifest.json");
+        Files.writeString(manifest, Files.readString(manifest)
+                .replace("\"from\": \"playerdata/frens/inventories/bob_" + OLD + ".nbt\"", "\"from\": \"level.dat\""));
+        assertThrows(IOException.class, () -> files.planUndo(files.lastMove("Bob")));
     }
 
     /** What an online-mode server looks at to pick the ID: a backup in the snapshot folder would bring the old one back. */
@@ -267,7 +365,11 @@ class FrenIdMoveFilesTest {
         queue.put(p);
         assertEquals(NEW, queue.get("bob").toId);
         assertEquals(1, queue.all().size());
+        p.alias = "New.Bot";
+        queue.put(p);
+        assertNull(queue.get("New_Bot"));
         queue.remove("BOB");
         assertNull(queue.get("Bob"));
+        assertEquals("New.Bot", queue.get("new.bot").alias);
     }
 }
