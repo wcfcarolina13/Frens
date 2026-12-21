@@ -65,6 +65,35 @@ class SharedConfigSnapshotTest {
         assertEquals("creative", jake.get("world:local").getGameMode());
     }
 
+    /**
+     * An operator whose client was connected before {@code /bot admin move_id} ran saves Bot Controls
+     * afterwards. The save goes the same way as on the server and must not bring the old ID back,
+     * not even when the sent JSON names one.
+     */
+    @Test
+    void anOperatorSaveNeverChangesABotsId() throws Exception {
+        String oldId = "11111111-1111-3111-8111-111111111111";
+        String newId = "22222222-2222-4222-8222-222222222222";
+        ManualConfig staleClient = newRealConfig();
+        staleClient.setBotProfile("Jake", oldId);
+        staleClient.getOrCreateBotControl("Jake", "world:server").setGameMode("creative");
+        com.google.gson.JsonObject sent = com.google.gson.JsonParser.parseString(
+                net.wcfcarolina13.network.ConfigJsonUtil.configToJson(staleClient)).getAsJsonObject();
+        assertFalse(sent.toString().contains(oldId), "a client save carries no ID");
+        com.google.gson.JsonObject ids = new com.google.gson.JsonObject();
+        ids.addProperty("Jake", oldId);
+        sent.add("botGameProfile", ids);
+
+        ManualConfig server = newRealConfig();
+        server.setBotProfile("Jake", newId);
+        server.setBotProfile("Nobo", "33333333-3333-4333-8333-333333333333");
+        assertTrue(net.wcfcarolina13.network.ConfigJsonUtil.applyConfigJson(sent.toString(), server));
+
+        assertEquals("creative", server.getBotControlsByWorld().get("Jake").get("world:server").getGameMode(), "the save was applied");
+        assertEquals(newId, server.getBotProfileUuid("Jake"));
+        assertEquals(2, server.getBotGameProfile().size());
+    }
+
     @Test
     void botsLogOffWhenCantSleepIsCapturedAndApplied() throws Exception {
         ManualConfig cfg = newRealConfig();
