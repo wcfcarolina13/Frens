@@ -260,10 +260,10 @@ final class FortifyCleanupProcessor {
         open = stillOpen(world);
         Map<DeferredCleanupTask, String> left = new LinkedHashMap<>();
         Map<DeferredCleanupTask, Set<CarveRepairStandPolicy.Cell>> tried = new java.util.HashMap<>();
-        Map<DeferredCleanupTask, CarveRepairStandPolicy.Occupied> occupied = new java.util.HashMap<>();
-        long waited = 0L;
+        Map<DeferredCleanupTask, String> occupied = new java.util.HashMap<>();
+        Map<DeferredCleanupTask, Long> firstSeen = new java.util.HashMap<>();
+        Set<DeferredCleanupTask> waitLogged = new java.util.HashSet<>();
         while (left.size() < open.size() && System.currentTimeMillis() < deadline && !SkillManager.shouldAbortSkill(bot)) {
-            long began = System.currentTimeMillis();
             BlockPos at = bot.getBlockPos();
             CarveRepairStandPolicy.Grid grid = gridOf(world);
             List<CarveRepairStandPolicy.Cell> holes = open.stream().map(t -> cell(t.pos)).toList();
@@ -288,10 +288,12 @@ final class FortifyCleanupProcessor {
             CarveRepairStandPolicy.Cell stand = choice.path().get(choice.path().size() - 1);
             stands.add(stand);
             boolean arrived = walkPath(bot, choice.path(), deadline);
-            Set<DeferredCleanupTask> spared = Set.of();
+            Map<DeferredCleanupTask, CarveRepairStandPolicy.Occupied> spared = Map.of();
             if (arrived) {
                 spared = closeFromHere(bot, world, open, hopeful, grid);
                 open = stillOpen(world);
+                long now = System.currentTimeMillis();
+                spared.keySet().forEach(t -> firstSeen.putIfAbsent(t, now)); // one person can stand in two of them
             }
             left.keySet().retainAll(open);
             occupied.remove(task);
@@ -299,21 +301,27 @@ final class FortifyCleanupProcessor {
                 continue;
             }
             CarveRepairStandPolicy.Occupied who = occupant(bot, world, task.pos, open.stream().map(t -> t.pos).toList());
-            if (who == CarveRepairStandPolicy.Occupied.NOBODY && spared.contains(task)) {
-                who = CarveRepairStandPolicy.Occupied.IN_THE_HOLE; // gone since, so it can be closed from here after all
+            if (who == CarveRepairStandPolicy.Occupied.NOBODY && spared.containsKey(task)) {
+                // gone since, so it can be closed from here after all
+                who = spared.get(task) == CarveRepairStandPolicy.Occupied.NO_ANSWER
+                        ? CarveRepairStandPolicy.Occupied.NO_ANSWER : CarveRepairStandPolicy.Occupied.IN_THE_HOLE;
             }
+            if (who == CarveRepairStandPolicy.Occupied.NOBODY) {
+                firstSeen.remove(task);
+            }
+            boolean waiting = who != CarveRepairStandPolicy.Occupied.NOBODY;
+            long waited = waiting ? CarveRepairStandPolicy.waitedAt(firstSeen, task, System.currentTimeMillis()) : 0L;
             String why = CarveRepairStandPolicy.givesUp(who, arrived ? "FAILED" : "UNREACHABLE",
                     stands.size() >= SETTLE_MAX_STANDS, waited);
             if (why != null) {
                 left.put(task, why);
-            } else if (who != CarveRepairStandPolicy.Occupied.NOBODY) {
-                if (occupied.isEmpty()) {
+            } else if (waiting) {
+                if (waitLogged.add(task)) {
                     LOGGER.info("[FortifyCleanup] settle waits at {}: {}", task.pos.toShortString(), who);
                 }
-                occupied.put(task, who);
+                occupied.put(task, CarveRepairStandPolicy.whileWaiting(who, arrived));
                 stands.remove(stand); // nothing wrong with where the bot stood
                 ops.sleepQuiet(SETTLE_PASSER_BY_POLL_MS);
-                waited += System.currentTimeMillis() - began;
             }
         }
         BotActions.stop(bot);
@@ -326,7 +334,7 @@ final class FortifyCleanupProcessor {
         int unreachable = 0;
         int failed = 0;
         for (DeferredCleanupTask task : open) {
-            String why = left.getOrDefault(task, occupied.get(task) == CarveRepairStandPolicy.Occupied.IN_THE_HOLE ? "OCCUPIED" : "UNREACHABLE");
+            String why = left.getOrDefault(task, occupied.getOrDefault(task, "UNREACHABLE"));
             cleanupHelper.noteSkip(task, "settle:" + why);
             switch (why) {
                 case "WOULD_SEAL" -> wouldSeal++;
@@ -433,20 +441,21 @@ final class FortifyCleanupProcessor {
     /**
      * Closes what can be closed from where the bot stands, the farthest first so a near block doesn't hide a far one.
      *
-     * @return the holes left alone because of somebody in or behind them
+     * @return the holes left alone because of somebody in or behind them, or because the server didn't say
      */
-    private Set<DeferredCleanupTask> closeFromHere(ServerPlayerEntity bot, ServerWorld world, List<DeferredCleanupTask> open,
+    private Map<DeferredCleanupTask, CarveRepairStandPolicy.Occupied> closeFromHere(ServerPlayerEntity bot, ServerWorld world, List<DeferredCleanupTask> open,
                                List<CarveRepairStandPolicy.Cell> hopeful, CarveRepairStandPolicy.Grid grid) {
         List<CarveRepairStandPolicy.Cell> holes = open.stream().map(t -> cell(t.pos)).toList();
         if (!CarveRepairStandPolicy.staysFree(cell(bot.getBlockPos()), holes, grid)) {
-            return Set.of();
+            return Map.of();
         }
-        Set<DeferredCleanupTask> spared = new java.util.HashSet<>();
+        Map<DeferredCleanupTask, CarveRepairStandPolicy.Occupied> spared = new java.util.HashMap<>();
         List<DeferredCleanupTask> order = new ArrayList<>(open);
         BlockPos at = bot.getBlockPos();
         order.sort(java.util.Comparator.comparingDouble((DeferredCleanupTask t) -> at.getSquaredDistance(t.pos)).reversed());
         for (DeferredCleanupTask task : order) {
             String why;
+            CarveRepairStandPolicy.Occupied who;
             if (!ops.isWithinReach(bot, task.pos)) {
                 continue;
             } else if (ctx.wouldRepairSealCurrentExit(bot, world, task.pos)) {
@@ -455,10 +464,10 @@ final class FortifyCleanupProcessor {
                     hopeful.stream().filter(c -> world.getBlockState(new BlockPos(c.x(), c.y(), c.z())).isAir()).toList(),
                     cell(bot.getBlockPos()), gridOf(world))) {
                 why = "stillNeeded";
-            } else if (occupant(bot, world, task.pos, open.stream().map(t -> t.pos).toList())
+            } else if ((who = occupant(bot, world, task.pos, open.stream().map(t -> t.pos).toList()))
                     != CarveRepairStandPolicy.Occupied.NOBODY) {
-                spared.add(task);
-                why = "somebody there";
+                spared.put(task, who);
+                why = "somebody there: " + who;
             } else if (!ops.hasLineOfSight(world, bot, bot.getEyePos(), task.pos)) {
                 why = "blockedLOS";
             } else {
@@ -470,7 +479,7 @@ final class FortifyCleanupProcessor {
                 }
                 why = result.reason();
                 if (BotActions.SOMEBODY_IN_THE_WAY.equals(why)) {
-                    spared.add(task);
+                    spared.put(task, CarveRepairStandPolicy.Occupied.IN_THE_HOLE);
                 }
             }
             LOGGER.info("[FortifyCleanup] settle could not close {} from {}: {}", task.pos.toShortString(),

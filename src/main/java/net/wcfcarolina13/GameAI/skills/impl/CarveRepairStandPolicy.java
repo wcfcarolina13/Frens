@@ -130,16 +130,20 @@ final class CarveRepairStandPolicy {
     /**
      * The closed spaces next to {@code hole} that would have no way out once it is closed. Empty when there are none.
      *
-     * @param climbs a ladder is as good as air: a way out if it leads out. True for players and frens, not for villagers and pets.
+     * @param climbs a ladder is a way up. True for players and frens. Villagers and pets walk past one or drop down it, but
+     *               don't go up. If the space is closed even for climbers, they are shut in with it.
      */
     static Set<Cell> shutOff(Cell hole, Collection<Cell> open, Cell bot, Grid grid, boolean climbs) {
-        Grid closed = withClosed(climbs ? climbable(grid) : grid, column(hole, open));
+        Grid closed = withClosed(climbable(grid), column(hole, open));
         Set<Cell> shut = new HashSet<>();
         for (Cell part : column(hole, open)) {
             for (int[] n : NEIGHBOURS) {
                 Cell next = new Cell(part.x() + n[0], part.y() + n[1], part.z() + n[2]);
                 if (closed.clear(next.x(), next.y(), next.z()) && !shut.contains(next)) {
-                    shut.addAll(pocket(next, bot, closed, closed::opens, ROOM_CELLS));
+                    shut.addAll(pocket(next, bot, closed, closed::opens, ROOM_CELLS, true));
+                    if (!climbs) {
+                        shut.addAll(pocket(next, bot, closed, closed::opens, ROOM_CELLS, false));
+                    }
                 }
             }
         }
@@ -176,11 +180,15 @@ final class CarveRepairStandPolicy {
     }
 
     private static boolean cutOff(Cell hole, Cell bot, Grid grid, Leak leak) {
-        return !pocket(hole, bot, grid, leak, POCKET_CELLS).isEmpty();
+        return !pocket(hole, bot, grid, leak, POCKET_CELLS, true).isEmpty();
     }
 
-    /** The space {@code hole} is in when it has at most {@code max} cells, no leak and no bot in it, otherwise nothing. */
-    private static Set<Cell> pocket(Cell hole, Cell bot, Grid grid, Leak leak, int max) {
+    /**
+     * The space {@code hole} is in when it has at most {@code max} cells, no leak and no bot in it, otherwise nothing.
+     *
+     * @param upLadders whether a ladder in the space leads up
+     */
+    private static Set<Cell> pocket(Cell hole, Cell bot, Grid grid, Leak leak, int max, boolean upLadders) {
         Set<Cell> seen = new HashSet<>();
         ArrayDeque<Cell> open = new ArrayDeque<>();
         seen.add(hole);
@@ -192,6 +200,9 @@ final class CarveRepairStandPolicy {
             }
             for (int[] n : NEIGHBOURS) {
                 Cell next = new Cell(at.x() + n[0], at.y() + n[1], at.z() + n[2]);
+                if (n[1] > 0 && !upLadders && (grid.climbs(at.x(), at.y(), at.z()) || grid.climbs(next.x(), next.y(), next.z()))) {
+                    continue;
+                }
                 if (grid.clear(next.x(), next.y(), next.z())) {
                     if (seen.add(next)) {
                         if (seen.size() > max) {
@@ -334,8 +345,18 @@ final class CarveRepairStandPolicy {
     /** Who a hole can't be closed on right now. NO_ANSWER: the server didn't say in time. */
     enum Occupied { NOBODY, IN_THE_HOLE, BEHIND_IT, NO_ANSWER }
 
-    /** How long one job waits, all holes together, for people to walk on. */
+    /** How long a hole is kept for people to walk on, from when somebody was first seen there. */
     static final long PASSER_BY_WAIT_MS = 10_000L;
+
+    /** How long ago somebody was first seen at {@code hole}, 0 when that is now. The walk there is no waiting. */
+    static <T> long waitedAt(Map<T, Long> firstSeen, T hole, long now) {
+        return now - firstSeen.computeIfAbsent(hole, h -> now);
+    }
+
+    /** What to say about a hole if time runs out while the bot still waits there. */
+    static String whileWaiting(Occupied who, boolean arrived) {
+        return who == Occupied.IN_THE_HOLE ? "OCCUPIED" : arrived ? "FAILED" : "UNREACHABLE";
+    }
 
     /**
      * Why the bot gives up on a hole it just failed to close, or null to try again.

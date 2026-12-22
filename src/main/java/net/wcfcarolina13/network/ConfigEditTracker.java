@@ -34,6 +34,9 @@ public final class ConfigEditTracker {
 
     /** That save went out. */
     public void sent() {
+        if (overdue()) {
+            waiting = 0; // or an older server's next answers would all count as answers to earlier saves
+        }
         lastSent++;
         waiting++;
         waitingSince = clock.getAsLong();

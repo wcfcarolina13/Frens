@@ -281,7 +281,14 @@ class CarveRepairStandPolicyTest {
         if (ladderTop < 3) {
             solid.add(new Cell(0, 3, 0));
         }
-        Grid blocks = ground(solid);
+        Set<Cell> ladder = new HashSet<>();
+        for (int y = 2; y <= ladderTop; y++) {
+            ladder.add(new Cell(0, y, 0));
+        }
+        return withLadder(ground(solid), ladder);
+    }
+
+    private static Grid withLadder(Grid blocks, Set<Cell> ladder) {
         return new Grid() {
             @Override
             public boolean clear(int x, int y, int z) {
@@ -305,7 +312,7 @@ class CarveRepairStandPolicyTest {
 
             @Override
             public boolean climbs(int x, int y, int z) {
-                return x == 0 && z == 0 && y >= 2 && y <= ladderTop;
+                return ladder.contains(new Cell(x, y, z));
             }
         };
     }
@@ -315,11 +322,57 @@ class CarveRepairStandPolicyTest {
         List<Cell> open = List.of(FEET, HEAD);
         Cell outside = new Cell(2, 1, 0);
         assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(FEET, open, outside, cellar(3, FEET, HEAD), true));
-        assertEquals(Set.of(INSIDE), CarveRepairStandPolicy.shutOff(FEET, open, outside, cellar(3, FEET, HEAD), false),
+        assertEquals(Set.of(INSIDE, new Cell(0, 2, 0)), CarveRepairStandPolicy.shutOff(FEET, open, outside, cellar(3, FEET, HEAD), false),
                 "a villager or a pet doesn't take the ladder");
         assertEquals(Set.of(INSIDE, new Cell(0, 2, 0)),
                 CarveRepairStandPolicy.shutOff(FEET, open, outside, cellar(2, FEET, HEAD), true),
                 "this one ends at the ceiling, and whoever hangs on it is inside too");
+    }
+
+    /** A ladder is thin. A villager can stand in it and walk past it, and drops down one, but doesn't climb it. */
+    @Test
+    void aVillagerAtOrPastALadderIsStillInside() {
+        List<Cell> open = List.of(FEET, HEAD);
+        Cell outside = new Cell(2, 1, 0);
+        Set<Cell> passage = new HashSet<>();
+        for (int x = -3; x <= 0; x++) {
+            passage.add(new Cell(x, 1, 0));
+            passage.add(new Cell(x, 2, 0));
+        }
+        Set<Cell> solid = new HashSet<>();
+        for (int x = -4; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                for (int y = 1; y <= 3; y++) {
+                    solid.add(new Cell(x, y, z));
+                }
+            }
+        }
+        solid.removeAll(passage);
+        solid.removeAll(open);
+        solid.remove(new Cell(-1, 3, 0));
+        Grid up = withLadder(ground(solid), Set.of(new Cell(-1, 1, 0), new Cell(-1, 2, 0), new Cell(-1, 3, 0)));
+        assertEquals(passage, CarveRepairStandPolicy.shutOff(FEET, open, outside, up, false));
+        assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(FEET, open, outside, up, true));
+
+        Cell upstairs = new Cell(-1, 4, 0);
+        for (int[] n : new int[][] {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0, 0, -1}}) {
+            solid.add(new Cell(-1 + n[0], 4 + n[1], n[2]));
+        }
+        Grid sealed = withLadder(ground(solid), Set.of(new Cell(-1, 1, 0), new Cell(-1, 2, 0), new Cell(-1, 3, 0)));
+        assertTrue(CarveRepairStandPolicy.shutOff(FEET, open, outside, sealed, false).contains(upstairs),
+                "whoever is upstairs comes down the ladder and out through the hole");
+    }
+
+    /** The walk to the hole isn't waiting, and two holes one person stands in are waited for at the same time. */
+    @Test
+    void theWaitStartsWhenSomebodyIsFirstSeen() {
+        java.util.Map<Cell, Long> firstSeen = new java.util.HashMap<>();
+        assertEquals(0L, CarveRepairStandPolicy.waitedAt(firstSeen, FEET, 30_000L));
+        assertEquals(500L, CarveRepairStandPolicy.waitedAt(firstSeen, FEET, 30_500L));
+        assertEquals(0L, CarveRepairStandPolicy.waitedAt(firstSeen, HEAD, 30_500L));
+        assertEquals("OCCUPIED", CarveRepairStandPolicy.whileWaiting(Occupied.IN_THE_HOLE, true));
+        assertEquals("FAILED", CarveRepairStandPolicy.whileWaiting(Occupied.NO_ANSWER, true), "nobody was seen, and it could walk there");
+        assertEquals("UNREACHABLE", CarveRepairStandPolicy.whileWaiting(Occupied.NO_ANSWER, false));
     }
 
     /** Somebody walking through the hole is waited for. Somebody who lives behind it isn't. */

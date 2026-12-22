@@ -113,6 +113,16 @@ class ConfigEditTrackerTest {
     }
 
     @Test
+    void oneLostAnswerFromAnOlderServerDoesNotDelayTheNextOnes() {
+        ConfigEditTracker saves = new ConfigEditTracker(() -> now);
+        saves.sent();
+        now += ConfigEditTracker.ANSWER_WAIT_MS;
+        saves.sent();
+        assertTrue(saves.accepts("answer 2", null, false));
+        assertTrue(saves.synced(null, false));
+    }
+
+    @Test
     void nothingIsKeptFromTheServerThePlayerLeft() {
         ConfigEditTracker saves = new ConfigEditTracker(() -> now);
         saves.sent();
