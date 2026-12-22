@@ -2,6 +2,57 @@
 
 Historical record and reasoning. `RALPH_TASK.md` is the source of truth for what’s next (active lineup at the top, backlog at the bottom).
 
+## 1.1.321 (2026-12-22): Fixes from the 1.1.319 sandbox checks
+
+On top of `1.1.320` (`19cf5d53`). Clean build: **5,065 Java tests** across 500 XML suites (5,019 -> 5,065, +46, none removed), 0 failures, 0 errors, 0 skipped; Python log-tool tests: **31 tests** passed; `./gradlew wikiExport` zero drift; the `serverSmoke` check: **PASS in 24 s**; the `serverSmokeOnline` check: **PASS in 62 s**. No PRs were merged since the last release.
+
+### Settings
+
+- `5b49b461` An operator's Bot Controls save no longer erases the settings of a bot spawned since they joined. Cause: `SharedConfig` cleared the server's map and wrote the client's copy over it. The server now merges, the client sends only the bots it changed, and a spawn or shelve sends everybody the current settings. An older client can't erase entries any more either. A new client still sends an older server the full map.
+- `c0ad454f` A new bot starts from the world's "default" profile. It was only read for a bot without settings, and the first look created built-in ones. Auto Respawn "on" is not copied (see Rulings).
+- `49330f8a` Settings screens show what the server answered. After a refused save the switch used to keep the refused value until the screen was opened again. Saves carry a number and the answer sends it back, so a sync for another reason (a bot spawning) isn't taken for the answer.
+
+### Wool (#109)
+
+- `c9bf48ec` `ConcurrentModificationException` in `WoolSkill.visibleSheep`: the worker thread read the entity list. The sheep list, the item check and `DropSweeper.findClosestDrop` now read it on the server thread.
+- `77648f77` Sheared wool reaches the chest. Three causes: empty armour slots counted as room, only building blocks were moved, and a run that met its target skipped the last deposit. Wool goes in first, only the 36 bag slots count, and every ending stores.
+
+### Fortify carve repairs (#50)
+
+- `482b11cc`, `52433942` Two causes. Nothing went back for a repair skipped as a seal risk. And the carve closed its way out as soon as the bot was through, which walled in the hole dug before it. Now a repair that would wall in another open hole waits, and at the end of a job the bot walks (never digs) to open ground and closes what is left, the deepest hole first. The seal check itself is unchanged.
+- A hole that already ended up inside solid blocks leaves the queue and is reported in chat. What can't be closed stays queued for the next job, with the reason in chat. Queued repairs remember their world.
+
+### Smaller
+
+- `0a5893bc` Woodcut cleanup says "I couldn't check the whole area, so there may be more." also when it did cut something (#146).
+- `0d5997d1` The five loose ends of `/bot admin move_id`: undoing one move keeps a later move of another fren, an unreadable waiting change keeps its fren out, a missing backup copy no longer stops putting back halfway, summon and recruit refuse a half-changed fren before they clear or record anything, and startup notes wait until an admin has seen them (at most 20).
+
+### Rulings
+
+- Wool goes to a chest only with fewer than five free bag slots, as before. A normal run with a roomy bag keeps its wool. Cost if wrong: one condition in `ensureInventorySpace`.
+- Auto Respawn "on" in the default profile is not copied to a new bot. Bot Controls writes that field with every click, and copied it would switch off a recruited fren's resurrection ritual. "Off" is copied. Cost if wrong: an admin who wants every recruit to respawn sets it per fren or with "apply to all".
+- Later edits of the default profile don't change bots that already have settings.
+- A carved hole stays open while it is the only way out for a player, fren, villager or tamed pet.
+- A fren whose waiting ID change can't be read doesn't spawn until an admin has dealt with the file.
+
+### Review
+
+Independent review (Opus): no critical findings, two important (a closed hole could shut in somebody else, the default profile could switch off the ritual) and eight minor. `67f9ebbf` fixed nine. The second pass found five small gaps, fixed in `190258ab`, which had no reviewer of its own.
+
+Deferred: a dead end five or more blocks deep can't be reached from outside, so it is left and reported as shut in. A remote operator can't clear the global "Teleport During Skills" override (a null is dropped from the JSON, older than this build). Two fortify jobs at once share one layout and queue, also older.
+
+### Sandbox check
+
+Muted, hidden sandbox and a dedicated server with one operator client, on the final jar unless noted. No replay was recorded. All PASS:
+
+- Wool: 11 full runs on the final jar and 4 on the build before the last two fix commits, 15 of 15 finished with no error and all the wool in the chest (before: a crash in 2 of 5 runs and wool never stored). Bag nearly full, full, and full with armour.
+- Carve repairs, box with a way out: 3 of 3 runs on the final jar and 5 of 5 on the build before the review fixes ended with an empty queue (before: 0 of 3). All the holes dug in the run were closed. In 6 of the 8, two more left from the test before, when the script moved the bot out of a closed box, were given up as walled in. In a fully closed box the holes the bot stands behind stay open and it says so, 8 of 8, so the seal protection holds.
+- Cleanup at the edge of loaded terrain: "Cleaned up 3 logs and 1 scaffold block. I couldn't check the whole area, so there may be more." The control with everything loaded has no such note.
+- Operator save: a bot spawned while Bot Controls was open kept its settings after the save. The new bot had the default profile's values. After losing operator status a click was refused, nothing changed on the server and the switch showed the server's value.
+- ID move: with a damaged waiting change the fren was refused at `/bot spawn`, its note waited through three starts, reached the admin on joining and was then cleared.
+
+Unit tests only: undoing one of two moves, a missing backup copy, summon and recruit of a half-changed fren, and the check for somebody else behind a hole.
+
 ## 1.1.320 (2026-12-21): An admin command gives a fren off a real player's ID its own, with an undo
 
 On top of `1.1.319` (`4985d7ba`): `e2602ad2` (commands), `89cc96f3` (server smoke), `d18d115e` (Guide and wiki), `6482809f` and `80dcd5db` (review fixes), `886e61af` (settings-save test), `0e9fd367` (startup note). Clean build: **5,019 Java tests** across 495 XML suites (4,994 -> 5,019, +25, none removed), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift; Python log-tool tests: **31 tests** passed; the `serverSmoke` check: **PASS in 22 s** (72 command lines run, 119 parsed, all 101 direct children of `/bot` covered); the `serverSmokeOnline` check, now four starts of one world: **PASS in 54 s**.

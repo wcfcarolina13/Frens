@@ -4,17 +4,27 @@ The newest session handoff comes first, then "Recovered deferrals", then the bac
 Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded handoffs and old session notes are in
 `docs/handoffs/ARCHIVE_2026.md`. History is `changelog.md`.
 
-## Session Handoff 2026-12-21 (1.1.320) — next session starts here
+## Session Handoff 2026-12-22 (1.1.321) — next session starts here
 
-**State:** 1.1.320 = 1.1.319 (`4985d7ba`) plus `/bot admin move_id`, `move_id_undo` and `move_id_cancel` (`e2602ad2`..`0e9fd367`): gives a fren that lives under a real player's ID its own, at the next start, with backups and an undo. Details, rulings and deferrals in `changelog.md` "1.1.320". Not pushed, not on Nirn, not on Modrinth, not posted.
+**State:** 1.1.321 = 1.1.320 (`19cf5d53`) plus fixes for what the 1.1.319 sandbox checks found (`5b49b461`..`190258ab`): an operator's save keeps other bots' settings, new bots start from the default profile, settings screens follow the server's answer, wool (crash and chest, #109), carved holes get closed (#50), the partial cleanup message (#146), and five loose ends of `/bot admin move_id`. Details, rulings and deferrals in `changelog.md` "1.1.321". On a branch, not pushed, not on Nirn, not on Modrinth, not posted.
+
+**Verification:** Clean build **5,065 Java tests** across 500 suites, 0 failures; wiki export zero drift; Python log-tool tests 31 passed; both server smoke checks PASS. Independent Opus review plus a second pass (`190258ab` came after it). Sandbox and rig results in `changelog.md` "1.1.321". Jar `frens-1.1.321-release+1.21.11.jar` (md5 `634abfa42229333f36b50cd26e86fb59`) staged in `.superpowers/releases/` with `Frens 1.1.321 Modrinth notes DRAFT.md`.
+
+**Out of scope / still open:** a dead end five or more blocks deep stays open inside the wall (reported in chat), a remote operator can't clear the global "Teleport During Skills" override, two fortify jobs at once share one layout, a real online-mode server with a second real account, the server stop that hung once at `Saving worlds` (not seen again), Guide search chatbot, Lane 1 HUMAN session, and remaining P3 items below.
+
+**Needs Bradley:** OK to merge and push, Nirn deploy, Modrinth upload (nothing after 1.1.317 is there yet, so 1.1.321 can go up alone with combined notes), Discord post.
+
+## Session Handoff 2026-12-21 (1.1.320) — superseded by 1.1.321 above
+
+**State:** 1.1.320 = 1.1.319 (`4985d7ba`) plus `/bot admin move_id`, `move_id_undo` and `move_id_cancel` (`e2602ad2`..`0e9fd367`): gives a fren that lives under a real player's ID its own, at the next start, with backups and an undo. Details, rulings and deferrals in `changelog.md` "1.1.320". Pushed to `main` and deployed to Nirn. Not on Modrinth, not posted.
 
 **Verification:** Clean build **5,019 Java tests** across 495 suites, 0 failures; wiki export zero drift; Python log-tool tests 31 passed; both server smoke checks PASS (the online one now starts the world four times: move, restart, undo). Independent Opus review plus re-review (`80dcd5db` and `0e9fd367` came after it). Jar `frens-1.1.320-release+1.21.11.jar` (35,677,196 bytes, md5 `5629fe347c2bef08706386561c559f24`, sha256 `8d8f781caff11948faabf3cfc66a18c748c7659f6fc83418631b7c0442839d32`) staged in `.superpowers/releases/` with `Frens 1.1.320 Modrinth notes DRAFT.md`.
 
 **Two-player rig check:** PASS: clash reproduced, dry run, non-op refused, move, both online together, kill no longer touches the player file, undo, cancel, operator settings saves. One bug found and fixed (startup note). Details in `changelog.md` "1.1.320". Rig restored to the 1.1.319 jar and its old files.
 
-**Out of scope / still open:** a real online-mode server with a second real account, a server stop that hung once at `Saving worlds` (not reproduced, see the changelog), the general `SharedConfig` overwrite fix (an operator's save replaces newer per-bot settings, next build), Guide search chatbot, Lane 1 HUMAN session, and remaining P3 items below.
+**Out of scope / still open:** a real online-mode server with a second real account, a server stop that hung once at `Saving worlds` (not reproduced, see the changelog), the general `SharedConfig` overwrite fix (done in 1.1.321), Guide search chatbot, Lane 1 HUMAN session, and remaining P3 items below.
 
-**Needs Bradley:** OK to push local `main`, Nirn deploy, Modrinth upload, Discord post.
+**Needs Bradley:** Modrinth upload, Discord post. (Push and Nirn deploy are done.)
 
 ## Session Handoff 2026-12-20 (1.1.319) — superseded by 1.1.320 above
 
