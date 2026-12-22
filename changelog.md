@@ -2,6 +2,49 @@
 
 Historical record and reasoning. `RALPH_TASK.md` is the source of truth for what’s next (active lineup at the top, backlog at the bottom).
 
+## 1.1.322 (2026-12-22): Five small fixes from the last 1.1.321 review
+
+On top of `1.1.321` (`e2f8ec31`, docs `d4467aa8`). Clean build: **5,078 Java tests** across 500 XML suites (5,065 -> 5,078, +13, none removed), 0 failures, 0 errors, 0 skipped; Python log-tool tests: **31 tests** passed; `./gradlew wikiExport` zero drift; the `serverSmoke` check: **PASS in 21 s**; the `serverSmokeOnline` check: **PASS in 64 s**. No PRs were merged since the last release.
+
+### Settings (`2be1b4f2`, `47ee5433`, `caa102c8`)
+
+- The answer to an earlier save no longer undoes a later quick click. On a slow server, three clicks on Text Categories could lose the second one on the screen and on the server. `ConfigEditTracker` now holds settings that are older than the last click until the answer to that click is in. A server without save numbers is covered too.
+- A save that never gets an answer no longer blocks later settings updates until reconnect. After 10 seconds the newest settings held back are shown, also while a settings screen is open.
+
+### Fortify carve repairs (`d881726f`, `47ee5433`, `caa102c8`)
+
+- The repair right after the break looks for people first. It used to fill the gap with whoever stood in it. The forced placement now refuses in the same server task when a player, fren, villager or tamed pet is in the way, and the hole goes to the end-of-job repair. The gate's carved way out uses the same check, and what it can't close is queued instead of forgotten.
+- At the end of a job the bot waits up to 10 seconds, from when it first sees them, for somebody passing through a hole. If they stay, chat says "somebody was standing in it" instead of the wrong reason.
+- A ladder counts as a way out for players and frens, so a hole beside one is closed.
+
+### Rulings
+
+- Ladders don't count for villagers and pets, because mobs don't climb them on purpose. They do count as inside when they stand in or past one. Cost if wrong: a hole stays open that could have been closed.
+- Ten seconds for both waits. Cost if wrong: two constants (`ANSWER_WAIT_MS`, `PASSER_BY_WAIT_MS`). On a server that takes longer than that to answer, an older setting can show briefly before the answer corrects it.
+- Somebody one step behind a hole, not in it, gets no wait. The hole stays open and chat says why.
+
+### Review
+
+Independent review (Opus): no critical findings, two important (a ladder counted for villagers and pets too, held settings never showed while a screen was open) and four minor. `47ee5433` fixed both, two of the minor ones and the older-server half of the first fix. A second pass by another reviewer found three important gaps in that commit (a villager at or past a ladder was taken for outside, the wait clock included the walk, and the older-server limit below) and three minor ones. `caa102c8` fixed all but the limit. Nobody has reviewed `caa102c8` independently.
+
+Known limit: a server older than 1.1.321 doesn't number its answers. If a bot spawns or another operator saves there between two quick clicks, the second click can still be undone.
+
+Deferred: older callers of the forced placement (two in `FortifyVillageSkill` behind a setting that is off by default, one in `BlockReplacementService`) still place without looking for people.
+
+### Sandbox check
+
+Muted, hidden sandbox and a dedicated server with one operator client behind a proxy that delays or drops settings packets. No replay was recorded. Each case below passed on the final jar and, where marked, was run once on 1.1.321.
+
+- Quick clicks with 1 s delay each way: all three categories muted on screen and server. 1.1.321: the second click was lost on both.
+- Save lost on the way: the next server update showed after 10.2 s with the screen open, and the one after it at once. 1.1.321: both ignored.
+- Villager in the gap right after the break: the gap stays open, and chat says somebody was standing in it. 1.1.321: the villager was walled in.
+- Villager in a hole at the end: leaves after 3 s and the holes are closed. Stays, and after 10 s chat gives the right reason. 1.1.321: two holes left open without waiting, with the wrong reason.
+- Fren behind the holes with a ladder: all four closed. 1.1.321: two left open. Controls: without the ladder, and with a villager instead of the fren, they stay open.
+
+- Quick clicks on a 1.1.319 server, which has no save numbers: all three kept.
+
+Unit tests only: a villager in or past a ladder, and an unanswered save together with later quick clicks.
+
 ## 1.1.321 (2026-12-22): Fixes from the 1.1.319 sandbox checks
 
 On top of `1.1.320` (`19cf5d53`). Clean build: **5,065 Java tests** across 500 XML suites (5,019 -> 5,065, +46, none removed), 0 failures, 0 errors, 0 skipped; Python log-tool tests: **31 tests** passed; `./gradlew wikiExport` zero drift; the `serverSmoke` check: **PASS in 24 s**; the `serverSmokeOnline` check: **PASS in 62 s**. No PRs were merged since the last release.
