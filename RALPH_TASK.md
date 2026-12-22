@@ -6,13 +6,15 @@ Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded ha
 
 ## Session Handoff 2026-12-22 (1.1.322) — next session starts here
 
-**State:** 1.1.322 = 1.1.321 plus fixes for the five minor findings of its last review (`2be1b4f2`..`caa102c8`): quick clicks on Text Categories survive a slow server, a save without an answer no longer blocks later settings updates, the immediate carve repair looks for people first, the bot waits for somebody passing through a hole and gives the right reason, and a ladder counts as a way out for players and frens. Details, rulings and deferrals in `changelog.md` "1.1.322". On branch `wcfcarolina13/frens-1.1.322` only: not pushed, not merged, not on Nirn, not on Modrinth, not posted. Live on Modrinth: 1.1.320 and 1.1.321. Announced on Discord: 1.1.321.
+**State:** 1.1.322 = 1.1.321 plus fixes for the five minor findings of its last review (`2be1b4f2`..`caa102c8`): quick clicks on Text Categories survive a slow server, a save without an answer no longer blocks later settings updates, the immediate carve repair looks for people first, the bot waits for somebody passing through a hole and gives the right reason, and a ladder counts as a way out for players and frens. Details, rulings and deferrals in `changelog.md` "1.1.322". Pushed to `main` (`d4467aa8..3120deb5`, CI green), deployed to Nirn on 2026-12-22 (not yet played there) and live on Modrinth (`VcVKWQwU`). Not announced on Discord yet, the draft is ready. Also live on Modrinth: 1.1.320 and 1.1.321. Announced on Discord: 1.1.321.
 
-**Verification:** Clean build **5,078 Java tests** across 500 suites, 0 failures; wiki export zero drift; Python log-tool tests 31 passed; both server smoke checks PASS. Independent Opus review with fixes in `47ee5433`, then a second pass with fixes in `caa102c8`, which nobody has reviewed independently. Sandbox and rig: all five PASS, and all five old faults reproduced on 1.1.321. Jar `frens-1.1.322-release+1.21.11.jar` (md5 `e7778fa2f3c455d1e2a5a43af976f8c3`) staged in `.superpowers/releases/` with `Frens 1.1.322 Modrinth notes DRAFT.md`.
+**Verification:** Clean build **5,078 Java tests** across 500 suites, 0 failures; wiki export zero drift; Python log-tool tests 31 passed; both server smoke checks PASS. Independent Opus review with fixes in `47ee5433`, then a second pass with fixes in `caa102c8`. An independent review of that commit before the merge: safe to merge, nothing critical or important, four minor findings. Sandbox and rig: all five PASS, and all five old faults reproduced on 1.1.321. Jar `frens-1.1.322-release+1.21.11.jar` (md5 `e7778fa2f3c455d1e2a5a43af976f8c3`) staged in `.superpowers/releases/` with `Frens 1.1.322 Modrinth notes DRAFT.md`.
+
+**Next build candidates:** The four minor findings of that last review: a villager or pet on a closed middle floor of a tower with a ladder can still be shut in, so can somebody in the same closed room as the bot (older), the 10 second wait can be stale for a second hole, and the reason in chat can be wrong when the 60 second budget runs out.
 
 **Out of scope / still open:** three older callers of the forced block placement still don't look for people (see the changelog), an unrelated settings sync on a server older than 1.1.321 can still undo a quick second click, plus everything listed as open under 1.1.321.
 
-**Needs Bradley:** OK to push and merge, Nirn deploy, Modrinth upload, Discord post.
+**Needs Bradley:** the Discord post (draft in `.superpowers/releases/`).
 
 ## Session Handoff 2026-12-22 (1.1.321) — superseded by 1.1.322 above
 
