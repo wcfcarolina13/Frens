@@ -21,7 +21,7 @@ import net.wcfcarolina13.network.configNetworkManager;
  * unaffected). State is {@code mutedTextCategories} in settings.json5, saved on every
  * toggle.
  */
-public class ConfigureTextCategoriesScreen extends Screen {
+public class ConfigureTextCategoriesScreen extends Screen implements SettingsScreen {
 
     private static final int POPUP_WIDTH = 380;
     private static final int POPUP_HEIGHT = 210;
@@ -39,6 +39,12 @@ public class ConfigureTextCategoriesScreen extends Screen {
     public ConfigureTextCategoriesScreen(Screen parent) {
         super(Text.literal("§bScripted Text Categories"));
         this.parent = parent;
+    }
+
+    @Override
+    public void onSettingsSynced() {
+        this.clearChildren();
+        this.init();
     }
 
     @Override

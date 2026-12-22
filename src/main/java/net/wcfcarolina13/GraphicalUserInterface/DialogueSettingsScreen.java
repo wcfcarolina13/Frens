@@ -25,7 +25,7 @@ import java.util.function.IntSupplier;
  * settings.json5 on every change (autosave ruling), so closing any way never loses a value.
  * The toggles on the parent panel remain the on/off switches — a slider never means "off".
  */
-public class DialogueSettingsScreen extends Screen {
+public class DialogueSettingsScreen extends Screen implements SettingsScreen {
 
     private static final int POPUP_WIDTH = 360;
     private static final int POPUP_HEIGHT = 232;
@@ -44,6 +44,14 @@ public class DialogueSettingsScreen extends Screen {
     public DialogueSettingsScreen(Screen parent) {
         super(Text.literal("§bDialogue Frequency"));
         this.parent = parent;
+    }
+
+    @Override
+    public void onSettingsSynced() {
+        if (!isDragging()) {
+            this.clearChildren();
+            this.init();
+        }
     }
 
     @Override

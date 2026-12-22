@@ -27,7 +27,7 @@ import java.util.Map;
  * sections (Spawning, Behavior, Dialogue & AI).  The Permissions editor is reachable
  * via a footer button.
  */
-public class BotControlScreen extends Screen {
+public class BotControlScreen extends Screen implements SettingsScreen {
 
     // ── Global toggle definitions ─────────────────────────────────────────
 
@@ -265,17 +265,7 @@ public class BotControlScreen extends Screen {
         // resize and on returning from child screens (Adv…, Permissions); reloading there
         // silently discarded unsaved chip flips.
         if (!globalsLoaded) {
-            globalValues[RECRUITMENT_TOGGLE_INDEX] = Frens.CONFIG.isSurvivalRecruitmentMode();
-            globalValues[FORCE_PLACE_TOGGLE_INDEX] = Frens.CONFIG.isFortifyForcePlaceEnabled();
-            // Teleport toggle: ON = per-bot settings apply (null), OFF = globally disabled (false)
-            globalValues[TELEPORT_TOGGLE_INDEX] = Frens.CONFIG.getGlobalTeleportDuringSkills() == null;
-            globalValues[TEXT_TOGGLE_INDEX] = Frens.CONFIG.isTextDialogueEnabled();
-            globalValues[VOICE_TOGGLE_INDEX] = Frens.CONFIG.isVoicedDialogueEnabled();
-            globalValues[SOUL_CHAT_TOGGLE_INDEX] = Frens.CONFIG.isSoulsEnabled();
-            globalValues[SOUL_VOICE_TOGGLE_INDEX] = Frens.CONFIG.isSoulVoiceEnabled();
-            globalValues[BANTER_TOGGLE_INDEX] = Frens.CONFIG.isSoulBanterEnabled();
-            globalValues[ACTIVE_TOGGLE_INDEX] = Frens.CONFIG.isSoulBanterActiveEnabled();
-            globalValues[LOCAL_TOGGLE_INDEX] = Frens.CONFIG.isSoulLocalChatEnabled();
+            loadGlobals();
             globalsLoaded = true;
         } else if (returningFromAiSetup) {
             // The checklist's "Turn on" changes Soul Chat on the server (and the synced config
@@ -319,6 +309,29 @@ public class BotControlScreen extends Screen {
         panelY = panelTop;
         scrollAreaH = Math.max(1, panelH - 2);
 
+        rebuildSettingsWidgets();
+    }
+
+    private void loadGlobals() {
+        globalValues[RECRUITMENT_TOGGLE_INDEX] = Frens.CONFIG.isSurvivalRecruitmentMode();
+        globalValues[FORCE_PLACE_TOGGLE_INDEX] = Frens.CONFIG.isFortifyForcePlaceEnabled();
+        // Teleport toggle: ON = per-bot settings apply (null), OFF = globally disabled (false)
+        globalValues[TELEPORT_TOGGLE_INDEX] = Frens.CONFIG.getGlobalTeleportDuringSkills() == null;
+        globalValues[TEXT_TOGGLE_INDEX] = Frens.CONFIG.isTextDialogueEnabled();
+        globalValues[VOICE_TOGGLE_INDEX] = Frens.CONFIG.isVoicedDialogueEnabled();
+        globalValues[SOUL_CHAT_TOGGLE_INDEX] = Frens.CONFIG.isSoulsEnabled();
+        globalValues[SOUL_VOICE_TOGGLE_INDEX] = Frens.CONFIG.isSoulVoiceEnabled();
+        globalValues[BANTER_TOGGLE_INDEX] = Frens.CONFIG.isSoulBanterEnabled();
+        globalValues[ACTIVE_TOGGLE_INDEX] = Frens.CONFIG.isSoulBanterActiveEnabled();
+        globalValues[LOCAL_TOGGLE_INDEX] = Frens.CONFIG.isSoulLocalChatEnabled();
+    }
+
+    @Override
+    public void onSettingsSynced() {
+        loadGlobals();
+        soulChatTouched = false;
+        soulVoiceTouched = false;
+        dirtySettings.clear();
         rebuildSettingsWidgets();
     }
 

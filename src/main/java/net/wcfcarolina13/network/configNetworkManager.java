@@ -37,6 +37,9 @@ public final class configNetworkManager {
     // ------------------------------------------------------------------ client -> server
 
     /** Client-side: push the local config JSON to the server (no-op when the server lacks the mod). */
+    /** Client-side: this player's saves the server has not answered yet. */
+    public static final ConfigEditTracker SAVES = new ConfigEditTracker();
+
     public static void sendSaveConfigPacket(String json) {
         if (json == null) {
             return;
@@ -52,6 +55,7 @@ public final class configNetworkManager {
         try {
             if (net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.canSend(SaveConfigPayload.ID)) {
                 net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new SaveConfigPayload(json));
+                SAVES.sent();
             } else {
                 Frens.LOGGER.debug("sendSaveConfigPacket: server cannot receive frens:save_config, skipping");
             }

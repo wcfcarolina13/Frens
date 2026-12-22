@@ -109,6 +109,7 @@ public class FrensClient implements ClientModInitializer {
             preSyncSnapshot = null;
         }
         cfg.setRemoteAuthoritative(false);
+        net.wcfcarolina13.network.configNetworkManager.SAVES.reset();
         if (personalVoiceMaskDirty) {
             // mutedVoiceCategories is not a synced global, so after the restore above the config
             // holds this player's own settings plus the mask they changed while away.
@@ -852,6 +853,11 @@ public class FrensClient implements ClientModInitializer {
                 if (!syncClient.isInSingleplayer()) {
                     enterRemoteConfig();
                     ConfigJsonUtil.applyConfigJson(configJson);
+                }
+                // A refused save, or another operator's: an open screen must not keep showing the old value.
+                if (net.wcfcarolina13.network.configNetworkManager.SAVES.synced()
+                        && syncClient.currentScreen instanceof net.wcfcarolina13.GraphicalUserInterface.SettingsScreen shown) {
+                    shown.onSettingsSynced();
                 }
             });
         });
