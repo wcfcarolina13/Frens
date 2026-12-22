@@ -129,10 +129,11 @@ final class CarveRepairStandPolicy {
 
     /**
      * The closed spaces next to {@code hole} that would have no way out once it is closed. Empty when there are none.
-     * A ladder is as good as air here: it is a way out if it leads out. The bot itself doesn't climb, so nothing else counts it.
+     *
+     * @param climbs a ladder is as good as air: a way out if it leads out. True for players and frens, not for villagers and pets.
      */
-    static Set<Cell> shutOff(Cell hole, Collection<Cell> open, Cell bot, Grid grid) {
-        Grid closed = withClosed(climbable(grid), column(hole, open));
+    static Set<Cell> shutOff(Cell hole, Collection<Cell> open, Cell bot, Grid grid, boolean climbs) {
+        Grid closed = withClosed(climbs ? climbable(grid) : grid, column(hole, open));
         Set<Cell> shut = new HashSet<>();
         for (Cell part : column(hole, open)) {
             for (int[] n : NEIGHBOURS) {

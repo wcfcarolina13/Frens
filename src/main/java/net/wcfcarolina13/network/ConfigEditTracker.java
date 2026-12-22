@@ -44,7 +44,7 @@ public final class ConfigEditTracker {
      * {@link #synced}, which has to hear about every sync.
      *
      * @param answered the save it answers, or null
-     * @param numbered whether this server sends numbers back
+     * @param numbered whether this server sends numbers back, see {@link #synced}
      */
     public boolean accepts(String json, Integer answered, boolean numbered) {
         boolean outdated = isOutdated(answered, numbered);
@@ -72,7 +72,7 @@ public final class ConfigEditTracker {
     /** Made before the server saw a click that is on its way. An answer says so by its number, however late it is. */
     public boolean isOutdated(Integer answered, boolean numbered) {
         if (!numbered) {
-            return false;
+            return waiting > 1 && !overdue(); // one sync per save, so this answers an earlier one
         }
         return answered != null ? answered < lastSent : waiting > 0 && !overdue();
     }

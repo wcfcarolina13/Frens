@@ -709,6 +709,10 @@ public class FrensClient implements ClientModInitializer {
             tickNoBotsRestoreState(client);
             maybeWarnAboutAiPlayerConflict(client);
             tickListeningKey(client);
+            String overdueSettings = net.wcfcarolina13.network.configNetworkManager.SAVES.takeOverdue();
+            if (overdueSettings != null) {
+                showServerSettings(client, overdueSettings, true);
+            }
             if (client.currentScreen != null) {
                 return;
             }
@@ -856,11 +860,6 @@ public class FrensClient implements ClientModInitializer {
             tickSpellsAcquireHint(client);
             tickDirectionalMiningPreview(client);
             tickLookedAtBotStatusPeek(client);
-
-            String overdueSettings = net.wcfcarolina13.network.configNetworkManager.SAVES.takeOverdue();
-            if (overdueSettings != null) {
-                showServerSettings(client, overdueSettings, true);
-            }
         });
 
         ClientPlayNetworking.registerGlobalReceiver(net.wcfcarolina13.network.ConfigSyncPayload.ID, (payload, context) -> {

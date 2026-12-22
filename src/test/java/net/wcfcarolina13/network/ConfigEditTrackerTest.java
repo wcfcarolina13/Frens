@@ -49,7 +49,9 @@ class ConfigEditTrackerTest {
         ConfigEditTracker saves = new ConfigEditTracker();
         saves.sent();
         saves.sent();
+        assertFalse(saves.accepts("answer 1", null, false), "it can't have the second click");
         assertFalse(saves.synced(null, false));
+        assertTrue(saves.accepts("answer 2", null, false));
         assertTrue(saves.synced(null, false));
         saves.sent();
         saves.reset();
@@ -127,7 +129,9 @@ class ConfigEditTrackerTest {
         int asked = client.indexOf("SAVES.accepts(", sync);
         int applied = client.indexOf("showServerSettings(", sync);
         assertTrue(sync >= 0 && asked > sync && applied > asked);
-        assertTrue(client.contains("SAVES.takeOverdue()"), "settings held back for an answer that never came");
+        int overdue = client.indexOf("SAVES.takeOverdue()");
+        assertTrue(overdue > 0 && overdue < client.indexOf("if (client.currentScreen != null) {\n                return;"),
+                "settings held back for an answer that never came, also while a screen is open");
     }
 
     @Test

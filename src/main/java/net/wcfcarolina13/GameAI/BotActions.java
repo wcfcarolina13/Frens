@@ -1179,6 +1179,9 @@ public final class BotActions {
         return forceReplaceBlock(bot, target, prioritizedBlocks, other -> false);
     }
 
+    /** Why {@link #forceReplaceBlock} left a block out to spare somebody. */
+    public static final String SOMEBODY_IN_THE_WAY = "somebody-in-the-way";
+
     /** @param spare never place the block on anybody this is true for */
     public static PlaceResult forceReplaceBlock(ServerPlayerEntity bot, BlockPos target, List<Item> prioritizedBlocks,
                                                 java.util.function.Predicate<net.minecraft.entity.LivingEntity> spare) {
@@ -1199,7 +1202,7 @@ public final class BotActions {
             }
             if (!world.getEntitiesByClass(net.minecraft.entity.LivingEntity.class,
                     new net.minecraft.util.math.Box(target), spare).isEmpty()) {
-                return new PlaceResult(false, "somebody-in-the-way");
+                return new PlaceResult(false, SOMEBODY_IN_THE_WAY);
             }
             int slot = findPreferredBlockItemSlot(bot, prioritizedBlocks);
             if (slot == -1) {

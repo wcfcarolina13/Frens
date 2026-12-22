@@ -224,8 +224,8 @@ class CarveRepairStandPolicyTest {
             }
         };
         assertFalse(CarveRepairStandPolicy.walledIn(DEAD_END.get(0), OUTSIDE, door), "a room with a door is no sealed pocket");
-        assertFalse(CarveRepairStandPolicy.shutOff(DEAD_END.get(0), DEAD_END, OUTSIDE, ground(solid)).isEmpty());
-        assertTrue(CarveRepairStandPolicy.shutOff(DEAD_END.get(0), DEAD_END, OUTSIDE, door).isEmpty(), "whoever is inside has the door");
+        assertFalse(CarveRepairStandPolicy.shutOff(DEAD_END.get(0), DEAD_END, OUTSIDE, ground(solid), true).isEmpty());
+        assertTrue(CarveRepairStandPolicy.shutOff(DEAD_END.get(0), DEAD_END, OUTSIDE, door, true).isEmpty(), "whoever is inside has the door");
         solid.remove(FEET);
         solid.remove(new Cell(2, 1, 0));
         assertFalse(CarveRepairStandPolicy.walledIn(DEAD_END.get(0), OUTSIDE, ground(solid)), "there is a way in");
@@ -253,8 +253,8 @@ class CarveRepairStandPolicyTest {
         List<Cell> open = List.of(FEET, HEAD);
         Cell outside = new Cell(2, 1, 0);
         Set<Cell> room = Set.of(INSIDE, new Cell(0, 2, 0));
-        assertEquals(room, CarveRepairStandPolicy.shutOff(FEET, open, outside, grid));
-        assertEquals(room, CarveRepairStandPolicy.shutOff(HEAD, open, outside, grid));
+        assertEquals(room, CarveRepairStandPolicy.shutOff(FEET, open, outside, grid, true));
+        assertEquals(room, CarveRepairStandPolicy.shutOff(HEAD, open, outside, grid, true));
         Set<Cell> hall = new HashSet<>();
         for (int x = -6; x <= 6; x++) {
             for (int z = -6; z <= 6; z++) {
@@ -267,9 +267,9 @@ class CarveRepairStandPolicyTest {
         }
         List<Cell> gap = List.of(new Cell(6, 1, 0), new Cell(6, 2, 0));
         hall.removeAll(gap);
-        assertEquals(11 * 11 * 2, CarveRepairStandPolicy.shutOff(gap.get(0), gap, new Cell(8, 1, 0), ground(hall)).size(), "a whole room");
-        assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(FEET, open, INSIDE, grid), "the bot itself is the seal check's job");
-        assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(new Cell(5, 1, 0), List.of(), outside, ground(Set.of())), "open ground");
+        assertEquals(11 * 11 * 2, CarveRepairStandPolicy.shutOff(gap.get(0), gap, new Cell(8, 1, 0), ground(hall), true).size(), "a whole room");
+        assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(FEET, open, INSIDE, grid, true), "the bot itself is the seal check's job");
+        assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(new Cell(5, 1, 0), List.of(), outside, ground(Set.of()), true), "open ground");
         assertEquals("2 holes I dug are still open near 1, 2, 3: they are the only way to another hole or to someone inside.",
                 CarveRepairStandPolicy.report(0, 0, 0, 2, 0, 0, 0, "1, 2, 3"));
     }
@@ -314,9 +314,11 @@ class CarveRepairStandPolicyTest {
     void aLadderIsAWayOutWhenItLeadsOut() {
         List<Cell> open = List.of(FEET, HEAD);
         Cell outside = new Cell(2, 1, 0);
-        assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(FEET, open, outside, cellar(3, FEET, HEAD)));
+        assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(FEET, open, outside, cellar(3, FEET, HEAD), true));
+        assertEquals(Set.of(INSIDE), CarveRepairStandPolicy.shutOff(FEET, open, outside, cellar(3, FEET, HEAD), false),
+                "a villager or a pet doesn't take the ladder");
         assertEquals(Set.of(INSIDE, new Cell(0, 2, 0)),
-                CarveRepairStandPolicy.shutOff(FEET, open, outside, cellar(2, FEET, HEAD)),
+                CarveRepairStandPolicy.shutOff(FEET, open, outside, cellar(2, FEET, HEAD), true),
                 "this one ends at the ceiling, and whoever hangs on it is inside too");
     }
 
@@ -359,7 +361,17 @@ class CarveRepairStandPolicyTest {
         assertTrue(cleanup.contains("forceReplaceBlock(bot, pos, replacements, other -> isSomebody(other, bot))"),
                 "the forced placement skips vanilla's own check for people");
         assertTrue(cleanup.contains("state.isIn(net.minecraft.registry.tag.BlockTags.CLIMBABLE)"), "ladders are told to the policy");
+        assertTrue(cleanup.contains("e instanceof net.minecraft.entity.player.PlayerEntity ? shutForClimbers : shut"), "players and frens climb");
         assertTrue(cleanup.contains("CarveRepairStandPolicy.givesUp(who,"), "and so are people in the hole");
+    }
+
+    /** Vanilla placement refuses to bury people. The forced one has to ask itself, in the same tick as it places. */
+    @Test
+    void theForcedPlacementSparesPeople() throws IOException {
+        String actions = Files.readString(Path.of("src/main/java/net/wcfcarolina13/GameAI/BotActions.java"));
+        String forced = actions.substring(actions.indexOf("PlaceResult forceReplaceBlock(ServerPlayerEntity bot, BlockPos target, List<Item> prioritizedBlocks,"));
+        int asks = forced.indexOf("new net.minecraft.util.math.Box(target), spare).isEmpty()");
+        assertTrue(asks > forced.indexOf("callOnServerThread(") && asks < forced.indexOf("world.setBlockState("));
     }
 
     /** Every fortify job has to settle its carved holes before its layout is dropped. */
