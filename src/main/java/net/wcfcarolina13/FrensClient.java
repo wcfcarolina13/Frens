@@ -96,6 +96,20 @@ public class FrensClient implements ClientModInitializer {
         personalVoiceMaskDirty = true;
     }
 
+    /** @param settled no save of this player is still waiting for its answer */
+    private static void showServerSettings(MinecraftClient client, String configJson, boolean settled) {
+        // The host shares the server's own config object. Writing this copy back over it would
+        // drop the entry of any bot spawned since the copy was made.
+        if (!client.isInSingleplayer()) {
+            enterRemoteConfig();
+            ConfigJsonUtil.applyConfigJson(configJson);
+        }
+        // A refused save, or another operator's: an open screen must not keep showing the old value.
+        if (settled && client.currentScreen instanceof net.wcfcarolina13.GraphicalUserInterface.SettingsScreen shown) {
+            shown.onSettingsSynced();
+        }
+    }
+
     /** Restores the pre-sync local globals and re-enables local saving. */
     private static void leaveRemoteConfig() {
         net.wcfcarolina13.FilingSystem.ManualConfig cfg = net.wcfcarolina13.Frens.CONFIG;
@@ -842,6 +856,11 @@ public class FrensClient implements ClientModInitializer {
             tickSpellsAcquireHint(client);
             tickDirectionalMiningPreview(client);
             tickLookedAtBotStatusPeek(client);
+
+            String overdueSettings = net.wcfcarolina13.network.configNetworkManager.SAVES.takeOverdue();
+            if (overdueSettings != null) {
+                showServerSettings(client, overdueSettings, true);
+            }
         });
 
         ClientPlayNetworking.registerGlobalReceiver(net.wcfcarolina13.network.ConfigSyncPayload.ID, (payload, context) -> {
@@ -850,19 +869,10 @@ public class FrensClient implements ClientModInitializer {
             syncClient.execute(() -> {
                 Integer answered = ConfigJsonUtil.saveNumberOf(configJson);
                 boolean numbered = ConfigJsonUtil.answersByNumber(configJson);
-                if (net.wcfcarolina13.network.configNetworkManager.SAVES.isOutdated(answered, numbered)) {
-                    return;
-                }
-                // The host shares the server's own config object. Writing this copy back over it would
-                // drop the entry of any bot spawned since the copy was made.
-                if (!syncClient.isInSingleplayer()) {
-                    enterRemoteConfig();
-                    ConfigJsonUtil.applyConfigJson(configJson);
-                }
-                // A refused save, or another operator's: an open screen must not keep showing the old value.
-                if (net.wcfcarolina13.network.configNetworkManager.SAVES.synced(answered, numbered)
-                        && syncClient.currentScreen instanceof net.wcfcarolina13.GraphicalUserInterface.SettingsScreen shown) {
-                    shown.onSettingsSynced();
+                boolean current = net.wcfcarolina13.network.configNetworkManager.SAVES.accepts(configJson, answered, numbered);
+                boolean settled = net.wcfcarolina13.network.configNetworkManager.SAVES.synced(answered, numbered);
+                if (current) {
+                    showServerSettings(syncClient, configJson, settled);
                 }
             });
         });
@@ -877,6 +887,8 @@ public class FrensClient implements ClientModInitializer {
                     enterRemoteConfig();
                     ConfigJsonUtil.applyConfigJson(configJson);
                 }
+                // These are newer than anything held back for a missing answer.
+                net.wcfcarolina13.network.configNetworkManager.SAVES.accepts(configJson, null, false);
                 MinecraftClient client = MinecraftClient.getInstance();
                 Screen parent = client.currentScreen;
                 // /configMan opens Bot Controls (the old config hub's only live screen).

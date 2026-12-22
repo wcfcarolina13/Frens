@@ -56,6 +56,80 @@ class ConfigEditTrackerTest {
         assertTrue(saves.synced(null, false));
     }
 
+    /** Two quick clicks. The answer to the first one was made before the server saw the second, so it lacks it. */
+    @Test
+    void theAnswerToAnEarlierClickDoesNotReplaceALaterOne() {
+        ConfigEditTracker saves = new ConfigEditTracker();
+        int first = saves.next();
+        saves.sent();
+        int second = saves.next();
+        saves.sent();
+        assertFalse(saves.accepts("answer 1", first, true));
+        assertFalse(saves.synced(first, true));
+        assertTrue(saves.accepts("answer 2", second, true));
+        assertTrue(saves.synced(second, true));
+        assertNull(saves.takeOverdue(), "answer 2 has everything answer 1 had");
+    }
+
+    private long now;
+
+    @Test
+    void aSaveThatIsNeverAnsweredHoldsNothingUpForLong() {
+        ConfigEditTracker saves = new ConfigEditTracker(() -> now);
+        saves.sent();
+        assertFalse(saves.accepts("a bot spawned", null, true));
+        assertFalse(saves.accepts("another one", null, true));
+        now += ConfigEditTracker.ANSWER_WAIT_MS - 1;
+        assertNull(saves.takeOverdue(), "the answer can still come");
+        now += 1;
+        assertEquals("another one", saves.takeOverdue(), "the newest settings held back are shown after all");
+        assertNull(saves.takeOverdue());
+        assertTrue(saves.accepts("a third", null, true));
+        assertTrue(saves.synced(null, true), "and the open screen follows");
+        int next = saves.next();
+        saves.sent();
+        assertFalse(saves.accepts("a fourth", null, true), "the next save is waited for again");
+        assertTrue(saves.accepts("answer", next, true));
+        assertTrue(saves.synced(next, true));
+    }
+
+    /** Giving up on an answer must not bring the first problem back on a slow server. */
+    @Test
+    void aLateAnswerToAnEarlierClickStillDoesNotReplaceALaterOne() {
+        ConfigEditTracker saves = new ConfigEditTracker(() -> now);
+        int first = saves.next();
+        saves.sent();
+        int second = saves.next();
+        saves.sent();
+        now += ConfigEditTracker.ANSWER_WAIT_MS * 2;
+        assertFalse(saves.accepts("answer 1", first, true));
+        assertFalse(saves.synced(first, true), "the server is answering, so the second answer is due");
+        assertNull(saves.takeOverdue());
+        now += ConfigEditTracker.ANSWER_WAIT_MS;
+        assertEquals("answer 1", saves.takeOverdue(), "the second save got lost, so the first answer is what the server has");
+        assertTrue(saves.accepts("answer 2", second, true));
+    }
+
+    @Test
+    void nothingIsKeptFromTheServerThePlayerLeft() {
+        ConfigEditTracker saves = new ConfigEditTracker(() -> now);
+        saves.sent();
+        saves.accepts("old server", null, true);
+        saves.reset();
+        now += ConfigEditTracker.ANSWER_WAIT_MS;
+        assertNull(saves.takeOverdue());
+    }
+
+    @Test
+    void theClientAsksTheTrackerBeforeItAppliesASync() throws IOException {
+        String client = Files.readString(Path.of("src/main/java/net/wcfcarolina13/FrensClient.java"));
+        int sync = client.indexOf("registerGlobalReceiver(net.wcfcarolina13.network.ConfigSyncPayload.ID");
+        int asked = client.indexOf("SAVES.accepts(", sync);
+        int applied = client.indexOf("showServerSettings(", sync);
+        assertTrue(sync >= 0 && asked > sync && applied > asked);
+        assertTrue(client.contains("SAVES.takeOverdue()"), "settings held back for an answer that never came");
+    }
+
     @Test
     void theNumberTravelsInTheJson() {
         assertEquals(7, ConfigJsonUtil.saveNumberOf(ConfigJsonUtil.withSaveNumber("{\"a\":1}", 7)));
@@ -70,8 +144,9 @@ class ConfigEditTrackerTest {
         Path main = Path.of("src/main/java/net/wcfcarolina13");
         String client = Files.readString(main.resolve("FrensClient.java"));
         int sync = client.indexOf("registerGlobalReceiver(net.wcfcarolina13.network.ConfigSyncPayload.ID");
-        int told = client.indexOf("onSettingsSynced()", sync);
-        assertTrue(sync >= 0 && told > sync && told < client.indexOf("registerGlobalReceiver(OpenConfigPayload.ID"),
+        int shows = client.indexOf("showServerSettings(", sync);
+        assertTrue(sync >= 0 && shows > sync && shows < client.indexOf("registerGlobalReceiver(OpenConfigPayload.ID")
+                        && client.contains("shown.onSettingsSynced()"),
                 "the config sync has to reach the open screen");
         for (String screen : new String[] {"BotControlScreen", "ConfigureTextCategoriesScreen", "DialogueSettingsScreen"}) {
             assertTrue(Files.readString(main.resolve("GraphicalUserInterface/" + screen + ".java"))
