@@ -4,6 +4,8 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,6 +25,10 @@ final class CarveRepairStandPolicy {
     static final int MAX_SEARCH_CELLS = 12_000;
     static final int MAX_SEARCH_RADIUS = 48;
     private static final double REACH_SQ = 20.25D;
+    /** Open space bigger than this is not a pocket. */
+    private static final int POCKET_CELLS = 48;
+    private static final int AIR_RADIUS = 6;
+    private static final int[][] NEIGHBOURS = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
     private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
     private CarveRepairStandPolicy() {}
@@ -36,6 +42,9 @@ final class CarveRepairStandPolicy {
 
         /** This block can be stood on. */
         boolean supports(int x, int y, int z);
+
+        /** A full block nobody sees or walks through. False for doors, furniture and chunks that aren't loaded. */
+        boolean wall(int x, int y, int z);
     }
 
     enum Outcome { STAND, WOULD_SEAL, UNREACHABLE }
@@ -56,7 +65,65 @@ final class CarveRepairStandPolicy {
             public boolean supports(int x, int y, int z) {
                 return closed.contains(new Cell(x, y, z)) || grid.supports(x, y, z);
             }
+
+            @Override
+            public boolean wall(int x, int y, int z) {
+                return closed.contains(new Cell(x, y, z)) || grid.wall(x, y, z);
+            }
         };
+    }
+
+    /**
+     * Would closing {@code hole} wall in another open hole, so that nobody outside could close that one any more? The
+     * open holes right above and below count as closed too, since they go in one after the other.
+     */
+    static boolean wallsInAnother(Cell hole, Collection<Cell> open, Cell bot, Grid grid) {
+        Set<Cell> column = new HashSet<>();
+        column.add(hole);
+        for (Cell other : open) {
+            if (other.x() == hole.x() && other.z() == hole.z() && Math.abs(other.y() - hole.y()) <= 1) {
+                column.add(other);
+            }
+        }
+        Grid closed = withClosed(grid, column);
+        for (Cell other : open) {
+            if (!column.contains(other) && cutOff(other, bot, closed, false) && !cutOff(other, bot, grid, false)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The hole is inside solid blocks: no way to it, nothing to see, and nothing but wall around the pocket it is in. */
+    static boolean walledIn(Cell hole, Cell bot, Grid grid) {
+        return cutOff(hole, bot, grid, true);
+    }
+
+    private static boolean cutOff(Cell hole, Cell bot, Grid grid, boolean onlyByWalls) {
+        Set<Cell> seen = new HashSet<>();
+        ArrayDeque<Cell> open = new ArrayDeque<>();
+        seen.add(hole);
+        open.add(hole);
+        while (!open.isEmpty()) {
+            Cell at = open.poll();
+            if (at.x() == bot.x() && at.z() == bot.z() && (at.y() == bot.y() || at.y() == bot.y() + 1)) {
+                return false;
+            }
+            for (int[] n : NEIGHBOURS) {
+                Cell next = new Cell(at.x() + n[0], at.y() + n[1], at.z() + n[2]);
+                if (grid.clear(next.x(), next.y(), next.z())) {
+                    if (seen.add(next)) {
+                        if (seen.size() > POCKET_CELLS) {
+                            return false;
+                        }
+                        open.add(next);
+                    }
+                } else if (onlyByWalls && !grid.wall(next.x(), next.y(), next.z())) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /** With every hole closed, can the bot still walk around from {@code from}? */
@@ -66,39 +133,61 @@ final class CarveRepairStandPolicy {
                 && walkable(from, closed, OPEN_GROUND_CELLS).size() >= OPEN_GROUND_CELLS;
     }
 
-    /** The nearest cell (by walking) from which {@code hole} can be closed with the bot left on open ground. */
-    static Choice choose(Cell start, Cell hole, Collection<Cell> holes, Grid grid) {
+    /**
+     * The cell from which {@code hole} can be closed with the bot left on open ground. The one with the shortest way
+     * through the air to the hole comes first: a cell just behind a wall is close too, but can't see it.
+     *
+     * @param tried stands that were no good
+     */
+    static Choice choose(Cell start, Cell hole, Collection<Cell> holes, Set<Cell> tried, Grid grid) {
         Map<Cell, Cell> cameFrom = walkable(start, grid, MAX_SEARCH_CELLS);
         Grid closed = withClosed(grid, holes);
-        Set<Cell> free = new HashSet<>();
-        Set<Cell> shutIn = new HashSet<>();
-        boolean inReach = false;
-        for (Cell cell : cameFrom.keySet()) {
-            if (!reaches(cell, hole) || !standable(closed, cell.x(), cell.y(), cell.z())) {
-                continue;
+        Map<Cell, Integer> air = airDistance(hole, grid);
+        // The sort is stable, so of two equally close cells the one with the shorter walk comes first.
+        List<Cell> inReach = cameFrom.keySet().stream()
+                .filter(cell -> reaches(cell, hole) && standable(closed, cell.x(), cell.y(), cell.z()))
+                .sorted(Comparator.<Cell>comparingInt(cell ->
+                                air.getOrDefault(new Cell(cell.x(), cell.y() + 1, cell.z()), Integer.MAX_VALUE))
+                        .thenComparingDouble(cell -> distanceSq(cell, hole)))
+                .toList();
+        for (Cell cell : inReach) {
+            if (!tried.contains(cell) && staysFree(cell, holes, grid)) {
+                return new Choice(Outcome.STAND, pathTo(cell, cameFrom));
             }
-            inReach = true;
-            if (shutIn.contains(cell)) {
-                continue;
-            }
-            if (!free.contains(cell)) {
-                Set<Cell> around = walkable(cell, closed, OPEN_GROUND_CELLS).keySet();
-                if (around.size() < OPEN_GROUND_CELLS) {
-                    shutIn.add(cell);
-                    continue;
-                }
-                free.add(cell);
-            }
-            return new Choice(Outcome.STAND, pathTo(cell, cameFrom));
         }
-        return new Choice(inReach ? Outcome.WOULD_SEAL : Outcome.UNREACHABLE, List.of());
+        return new Choice(inReach.isEmpty() ? Outcome.UNREACHABLE : Outcome.WOULD_SEAL, List.of());
     }
 
-    static boolean reaches(Cell stand, Cell hole) {
+    /** Steps through open blocks from the hole, for the blocks close enough to matter. */
+    private static Map<Cell, Integer> airDistance(Cell hole, Grid grid) {
+        Map<Cell, Integer> steps = new HashMap<>();
+        ArrayDeque<Cell> open = new ArrayDeque<>();
+        steps.put(hole, 0);
+        open.add(hole);
+        while (!open.isEmpty()) {
+            Cell at = open.poll();
+            for (int[] n : NEIGHBOURS) {
+                Cell next = new Cell(at.x() + n[0], at.y() + n[1], at.z() + n[2]);
+                if (Math.abs(next.x() - hole.x()) <= AIR_RADIUS && Math.abs(next.y() - hole.y()) <= AIR_RADIUS
+                        && Math.abs(next.z() - hole.z()) <= AIR_RADIUS && !steps.containsKey(next)
+                        && grid.clear(next.x(), next.y(), next.z())) {
+                    steps.put(next, steps.get(at) + 1);
+                    open.add(next);
+                }
+            }
+        }
+        return steps;
+    }
+
+    private static double distanceSq(Cell stand, Cell hole) {
         double dx = hole.x() - stand.x();
         double dy = hole.y() + 0.5D - stand.y();
         double dz = hole.z() - stand.z();
-        return dx * dx + dy * dy + dz * dz <= REACH_SQ;
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    static boolean reaches(Cell stand, Cell hole) {
+        return distanceSq(stand, hole) <= REACH_SQ;
     }
 
     static boolean standable(Grid grid, int x, int y, int z) {
@@ -162,17 +251,25 @@ final class CarveRepairStandPolicy {
     }
 
     /** What the bot says once the job is over, or null when there is nothing to say. */
-    static String report(int closed, int wouldSeal, int unreachable, int failed, String where) {
+    static String report(int closed, int walledIn, int wouldSeal, int unreachable, int failed, String where) {
         int left = wouldSeal + unreachable + failed;
-        if (closed == 0 && left == 0) {
+        if (closed == 0 && walledIn == 0 && left == 0) {
             return null;
         }
         StringBuilder said = new StringBuilder();
         if (closed > 0) {
             said.append("Closed ").append(holes(closed)).append(" I had dug to get around.");
         }
-        if (left > 0) {
+        if (walledIn > 0) {
             if (closed > 0) {
+                said.append(' ');
+            }
+            said.append(holes(walledIn)).append(" I dug ").append(walledIn == 1 ? "is" : "are")
+                    .append(" shut inside solid blocks where I can't get to ").append(walledIn == 1 ? "it" : "them")
+                    .append(", so I left ").append(walledIn == 1 ? "it." : "them.");
+        }
+        if (left > 0) {
+            if (said.length() > 0) {
                 said.append(' ');
             }
             said.append(holes(left)).append(" I dug ").append(left == 1 ? "is" : "are").append(" still open near ")

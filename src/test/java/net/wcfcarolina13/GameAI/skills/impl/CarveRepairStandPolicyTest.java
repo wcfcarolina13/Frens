@@ -30,6 +30,11 @@ class CarveRepairStandPolicyTest {
             public boolean supports(int x, int y, int z) {
                 return !clear(x, y, z);
             }
+
+            @Override
+            public boolean wall(int x, int y, int z) {
+                return !clear(x, y, z);
+            }
         };
     }
 
@@ -57,12 +62,16 @@ class CarveRepairStandPolicyTest {
     void theBotWalksOutThroughTheHoleAndClosesItFromOutside() {
         Grid grid = ground(pocket(1, FEET, HEAD));
         List<Cell> holes = List.of(FEET, HEAD);
-        Choice choice = CarveRepairStandPolicy.choose(INSIDE, FEET, holes, grid);
+        Choice choice = CarveRepairStandPolicy.choose(INSIDE, FEET, holes, Set.of(), grid);
         assertEquals(Outcome.STAND, choice.outcome());
         assertEquals(INSIDE, choice.path().get(0));
         Cell stand = choice.path().get(choice.path().size() - 1);
         assertTrue(stand.x() > 1, "stands outside the pocket: " + stand);
         assertTrue(CarveRepairStandPolicy.staysFree(stand, holes, grid));
+        assertEquals(new Cell(2, 1, 0), stand, "right in front of the hole");
+        Choice next = CarveRepairStandPolicy.choose(INSIDE, FEET, holes, Set.of(stand), grid);
+        assertEquals(Outcome.STAND, next.outcome());
+        assertNotEquals(stand, next.path().get(next.path().size() - 1), "a stand that was no good is not tried again");
     }
 
     @Test
@@ -75,7 +84,7 @@ class CarveRepairStandPolicyTest {
     void aHoleThatDoesNotLeadOutIsLeftOpen() {
         // two layers of wall, only the inner one carved: every cell the bot can stand on is inside
         Grid grid = ground(pocket(2, FEET, HEAD));
-        Choice choice = CarveRepairStandPolicy.choose(INSIDE, HEAD, List.of(FEET, HEAD), grid);
+        Choice choice = CarveRepairStandPolicy.choose(INSIDE, HEAD, List.of(FEET, HEAD), Set.of(), grid);
         assertNotEquals(Outcome.STAND, choice.outcome());
         assertTrue(choice.path().isEmpty());
     }
@@ -98,7 +107,7 @@ class CarveRepairStandPolicyTest {
         solid.removeAll(holes);
         Grid grid = ground(solid);
         assertFalse(CarveRepairStandPolicy.staysFree(INSIDE, holes, grid));
-        Choice choice = CarveRepairStandPolicy.choose(INSIDE, holes.get(0), holes, grid);
+        Choice choice = CarveRepairStandPolicy.choose(INSIDE, holes.get(0), holes, Set.of(), grid);
         assertEquals(Outcome.STAND, choice.outcome());
         assertTrue(Math.abs(choice.path().get(choice.path().size() - 1).x()) > 3);
     }
@@ -107,7 +116,7 @@ class CarveRepairStandPolicyTest {
     void aHoleWithNoWayToItIsUnreachable() {
         Grid grid = ground(pocket(1));
         assertEquals(Outcome.UNREACHABLE,
-                CarveRepairStandPolicy.choose(INSIDE, new Cell(20, 1, 0), List.of(new Cell(20, 1, 0)), grid).outcome());
+                CarveRepairStandPolicy.choose(INSIDE, new Cell(20, 1, 0), List.of(new Cell(20, 1, 0)), Set.of(), grid).outcome());
     }
 
     @Test
@@ -117,7 +126,7 @@ class CarveRepairStandPolicyTest {
             solid.add(new Cell(3, 1, z));
         }
         Cell hole = new Cell(8, 2, 0);
-        Choice choice = CarveRepairStandPolicy.choose(INSIDE, hole, List.of(hole), ground(solid));
+        Choice choice = CarveRepairStandPolicy.choose(INSIDE, hole, List.of(hole), Set.of(), ground(solid));
         assertEquals(Outcome.STAND, choice.outcome());
         for (int i = 1; i < choice.path().size(); i++) {
             Cell a = choice.path().get(i - 1);
@@ -129,10 +138,89 @@ class CarveRepairStandPolicyTest {
 
     @Test
     void thePlayerHearsWhatWasLeftOpenAndWhy() {
-        assertNull(CarveRepairStandPolicy.report(0, 0, 0, 0, ""));
-        assertEquals("Closed 2 holes I had dug to get around.", CarveRepairStandPolicy.report(2, 0, 0, 0, ""));
+        assertNull(CarveRepairStandPolicy.report(0, 0, 0, 0, 0, ""));
+        assertEquals("Closed 2 holes I had dug to get around.", CarveRepairStandPolicy.report(2, 0, 0, 0, 0, ""));
         assertEquals("1 hole I dug is still open near 1, 2, 3: closing it would shut me in.",
-                CarveRepairStandPolicy.report(0, 1, 0, 0, "1, 2, 3"));
+                CarveRepairStandPolicy.report(0, 0, 1, 0, 0, "1, 2, 3"));
+    }
+
+    /** The room at the origin, a hole dug west into its thick wall, and the way out dug east. Seen in the game 2026-12-22. */
+    private static final List<Cell> DEAD_END = List.of(new Cell(-1, 1, 0), new Cell(-1, 2, 0));
+    private static final List<Cell> WAY_OUT = List.of(FEET, HEAD, new Cell(2, 1, 0), new Cell(2, 2, 0));
+    private static final Cell OUTSIDE = new Cell(3, 1, 0);
+
+    @Test
+    void theWayOutStaysOpenWhileAHoleBehindItIs() {
+        Set<Cell> solid = pocket(2, WAY_OUT.toArray(new Cell[0]));
+        solid.removeAll(DEAD_END);
+        List<Cell> open = new java.util.ArrayList<>(DEAD_END);
+        open.addAll(WAY_OUT);
+        for (Cell exit : WAY_OUT) {
+            assertTrue(CarveRepairStandPolicy.wallsInAnother(exit, open, OUTSIDE, ground(solid)), "closed too early: " + exit);
+        }
+        for (Cell deep : DEAD_END) {
+            assertFalse(CarveRepairStandPolicy.wallsInAnother(deep, open, OUTSIDE, ground(solid)));
+        }
+        solid.addAll(DEAD_END);
+        solid.addAll(List.of(FEET, HEAD));
+        assertFalse(CarveRepairStandPolicy.wallsInAnother(WAY_OUT.get(2), WAY_OUT.subList(2, 4), OUTSIDE, ground(solid)),
+                "with the deep holes closed the way out can be closed");
+    }
+
+    @Test
+    void theStandIsWhereTheHoleCanBeSeen() {
+        // the dead end is two blocks from the open ground west of it, behind a wall, and further from the way out
+        Set<Cell> solid = pocket(2, WAY_OUT.toArray(new Cell[0]));
+        solid.removeAll(DEAD_END);
+        List<Cell> open = new java.util.ArrayList<>(DEAD_END);
+        open.addAll(WAY_OUT);
+        Choice choice = CarveRepairStandPolicy.choose(OUTSIDE, DEAD_END.get(0), open, Set.of(), ground(solid));
+        assertEquals(Outcome.STAND, choice.outcome());
+        assertEquals(OUTSIDE, choice.path().get(choice.path().size() - 1));
+    }
+
+    @Test
+    void onlyAHoleInsideSolidBlocksIsGivenUp() {
+        Set<Cell> solid = pocket(2, DEAD_END.toArray(new Cell[0]));
+        assertTrue(CarveRepairStandPolicy.walledIn(DEAD_END.get(0), OUTSIDE, ground(solid)));
+        assertFalse(CarveRepairStandPolicy.walledIn(DEAD_END.get(0), INSIDE, ground(solid)), "the bot is in there");
+        Grid door = new Grid() {
+            private final Grid blocks = ground(solid);
+
+            @Override
+            public boolean clear(int x, int y, int z) {
+                return blocks.clear(x, y, z);
+            }
+
+            @Override
+            public boolean supports(int x, int y, int z) {
+                return blocks.supports(x, y, z);
+            }
+
+            @Override
+            public boolean wall(int x, int y, int z) {
+                return blocks.wall(x, y, z) && !(x == 1 && z == 0);
+            }
+        };
+        assertFalse(CarveRepairStandPolicy.walledIn(DEAD_END.get(0), OUTSIDE, door), "a room with a door is no sealed pocket");
+        solid.remove(FEET);
+        solid.remove(new Cell(2, 1, 0));
+        assertFalse(CarveRepairStandPolicy.walledIn(DEAD_END.get(0), OUTSIDE, ground(solid)), "there is a way in");
+        assertEquals("2 holes I dug are shut inside solid blocks where I can't get to them, so I left them.",
+                CarveRepairStandPolicy.report(0, 2, 0, 0, 0, ""));
+    }
+
+    /** All three places that close a carved hole ask first whether it would wall in another. */
+    @Test
+    void noRepairPathClosesTheWayOutFirst() throws IOException {
+        Path dir = Path.of("src/main/java/net/wcfcarolina13/GameAI/skills/impl");
+        String carve = Files.readString(dir.resolve("FortifyCarveHelper.java"));
+        String cleanup = Files.readString(dir.resolve("FortifyCleanupProcessor.java"));
+        assertTrue(carve.indexOf("wallsInOpenRepair(") > 0
+                && carve.indexOf("wallsInOpenRepair(") < carve.indexOf("tryReplaceMinedBlock(bot, world, pos, repair.state()"));
+        assertTrue(cleanup.indexOf("if (wallsInOpenRepair(") > 0
+                && cleanup.indexOf("if (wallsInOpenRepair(") < cleanup.indexOf("tryReplaceMinedBlock(bot, world, pos, task.originalState"));
+        assertTrue(cleanup.contains("why = \"wallsInAnother\";"));
     }
 
     /** Every fortify job has to settle its carved holes before its layout is dropped. */

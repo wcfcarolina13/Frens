@@ -943,6 +943,11 @@ final class FortifyCarveHelper {
                 LOGGER.info("[FortifyNav] Carve repair skip pos={} reason=seal-risk exitsAfter=0", pos.toShortString());
                 continue;
             }
+            if (cleanupProcessor.wallsInOpenRepair(bot, world, pos, pending.stream().map(DeferredRepair::pos).toList())) {
+                unresolved.add(repair);
+                LOGGER.info("[FortifyNav] Carve repair skip pos={} reason=walls-in-another", pos.toShortString());
+                continue;
+            }
             if (bot.getBlockPos().equals(pos) || bot.getBlockPos().up().equals(pos)) {
                 unresolved.add(repair);
                 continue;
