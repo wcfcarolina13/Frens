@@ -2,6 +2,50 @@
 
 Historical record and reasoning. `RALPH_TASK.md` is the source of truth for what’s next (active lineup at the top, backlog at the bottom).
 
+## 1.1.320 (2026-12-21): An admin command gives a fren off a real player's ID its own, with an undo
+
+On top of `1.1.319` (`4985d7ba`): `e2602ad2` (commands), `89cc96f3` (server smoke), `d18d115e` (Guide and wiki), `6482809f` and `80dcd5db` (review fixes), `886e61af` (settings-save test), `0e9fd367` (startup note). Clean build: **5,019 Java tests** across 495 XML suites (4,994 -> 5,019, +25, none removed), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift; Python log-tool tests: **31 tests** passed; the `serverSmoke` check: **PASS in 22 s** (72 command lines run, 119 parsed, all 101 direct children of `/bot` covered); the `serverSmokeOnline` check, now four starts of one world: **PASS in 54 s**.
+
+### `/bot admin move_id`, `move_id_undo`, `move_id_cancel` (operators, host, console)
+
+- Why: before `192db889` (1.1.317) a fren made on an online-mode server could get the ID of the real account with its name. If that player joins, the two clash and use one player data file.
+- `move_id <fren>` explains and changes nothing. With `confirm` the fren is saved and leaves, and the change is queued. It runs at the next start (`SERVER_STARTING`), before any store has read its file.
+- Moved: inventory snapshots (with their `Uuid` tag), the memory folder, and the fren's ID in other frens' `mind.json` and events, party scenes, death record, fishing, hunting and travel sessions, spawn scaffold blocks, and the settings. No blind search and replace: `FrenIdRewriteRules` names the fields that hold a fren, and a player with the same ID keeps theirs.
+- Every file is backed up in `<world>/frens/id-migration-backup/` with a manifest (fren-only or shared, and which fields changed). A change that fails or is cut off is put back from it. If that fails too, the fren can't spawn until a later start has done it.
+- `move_id_undo` restores the fren's own files from the backup. In shared files it only switches the ID back.
+- Refused while the fren is dead, busy or travelling, when two frens have one ID, and when another world on the install has a fren with that name.
+
+### Rulings
+
+- (Bradley, 2026-12-21) Queue and run at the next start; no live rewrite, no offline tool.
+- (Bradley, 2026-12-21) Same name in another world: refuse, no override, because the settings keep one ID per name.
+- (Bradley, 2026-12-21) The player keeps the `.dat`, stats and advancements. Cost: a player who never joined starts with the fren's items unless the admin deletes the file. The dry run names it.
+- (Bradley, 2026-12-21) Undo restores only the fren's own files, keeps a backup of its own, warns and needs a confirm.
+- An undo is not refused when the player has played since the move. Cost if wrong: the fren is saved over that player's items. It warns, and its backup holds a copy as of the restart.
+- `move_id_cancel` was added, so a queued change can be called off.
+
+### Review
+
+Independent review (Opus) of the code, one fix wave and a scoped re-review, then a second small fix for what that found. The online smoke check caught a mistake in that second fix (a moved fren was refused as half changed), fixed before the commit. `80dcd5db` and `0e9fd367` came after the re-review and had no reviewer of their own; the unit tests, both smoke checks and the rig ran on them.
+
+Deferred: while a fren is half changed, recruitment, summon and sleep log-off don't say why it doesn't appear (`/bot spawn` does). Pets keep the old ID as owner.
+
+### Sandbox check
+
+Two-player rig, offline-mode server, an op and a non-op client, muted and hidden. A test fren was given the non-op's ID. All PASS:
+
+- The clash is real: the non-op hung at login while the fren was online, their items were replaced by the fren's, and killing the fren deleted their player file.
+- The dry run changed no file and named the player's files. A non-op can't see the commands. Refusals for an unknown fren, nothing to undo and nothing queued read as intended.
+- Move at the next start (`[id-migration] moved ... files=9 fields=18`): the fren kept its items, XP and memories, and the player's file and every entry that names them as a player were unchanged. Both were online together. Killing the fren no longer touched the player's file. The queued move also survived a force-killed server.
+- Undo (`[id-migration] undone ... files=15 fields=10`): the fren's own files were back as at the move, shared files kept what was saved since apart from the ID, and the backup held the newer items and memories and the player's file. Cancel and queue again worked.
+- An operator's Bot Controls save, from a screen opened before the move was queued and again after the move, never changed the ID. `SharedConfig` has no ID field and the server saves its own map. `SharedConfigSnapshotTest` pins that.
+
+Found and fixed on the rig: the note about a finished or failed change never reached the admin who joined (`0e9fd367`), seen in chat after the fix.
+
+Open: one server stop in this session never got past `Saving worlds` (the server thread kept ticking the chunk manager, 106 `UNKNOWN` chunk tickets were renewed each pass) and had to be killed. It came after a clash, a move confirm and about four minutes online. It didn't come back in 12 other stops, 8 of them controls that replayed parts of the sequence. No Frens code was on the server thread or queued, the removed fren held no chunk, and all 26 earlier rig stops in the logs finished. Cause unknown.
+
+**Field checks:** none added. Not covered: a real online-mode server with a second real Minecraft account.
+
 ## 1.1.319 (2026-12-20): Protected zone [Show]/[Hide] state synced from server for remote clients
 
 One fix on top of `1.1.318` (`c82bce44`): `33f40bcf`. Clean build `./gradlew --offline --console=plain --max-workers=1 clean build`: **4,994 Java tests** across 493 XML suites (4,988 -> 4,994, +6, none removed), 0 failures, 0 errors, 0 skipped; `./gradlew wikiExport` zero drift; Python log-tool tests: **31 tests** passed; `./gradlew serverSmoke`: **PASS in 24 s** (69 command lines run, 114 parsed, all 100 direct children of `/bot` covered); `./gradlew serverSmokeOnline`: **PASS in 30 s**.

@@ -4,7 +4,19 @@ The newest session handoff comes first, then "Recovered deferrals", then the bac
 Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded handoffs and old session notes are in
 `docs/handoffs/ARCHIVE_2026.md`. History is `changelog.md`.
 
-## Session Handoff 2026-12-20 (1.1.319) — next session starts here
+## Session Handoff 2026-12-21 (1.1.320) — next session starts here
+
+**State:** 1.1.320 = 1.1.319 (`4985d7ba`) plus `/bot admin move_id`, `move_id_undo` and `move_id_cancel` (`e2602ad2`..`0e9fd367`): gives a fren that lives under a real player's ID its own, at the next start, with backups and an undo. Details, rulings and deferrals in `changelog.md` "1.1.320". Not pushed, not on Nirn, not on Modrinth, not posted.
+
+**Verification:** Clean build **5,019 Java tests** across 495 suites, 0 failures; wiki export zero drift; Python log-tool tests 31 passed; both server smoke checks PASS (the online one now starts the world four times: move, restart, undo). Independent Opus review plus re-review (`80dcd5db` and `0e9fd367` came after it). Jar `frens-1.1.320-release+1.21.11.jar` (35,677,196 bytes, md5 `5629fe347c2bef08706386561c559f24`, sha256 `8d8f781caff11948faabf3cfc66a18c748c7659f6fc83418631b7c0442839d32`) staged in `.superpowers/releases/` with `Frens 1.1.320 Modrinth notes DRAFT.md`.
+
+**Two-player rig check:** PASS: clash reproduced, dry run, non-op refused, move, both online together, kill no longer touches the player file, undo, cancel, operator settings saves. One bug found and fixed (startup note). Details in `changelog.md` "1.1.320". Rig restored to the 1.1.319 jar and its old files.
+
+**Out of scope / still open:** a real online-mode server with a second real account, a server stop that hung once at `Saving worlds` (not reproduced, see the changelog), the general `SharedConfig` overwrite fix (an operator's save replaces newer per-bot settings, next build), Guide search chatbot, Lane 1 HUMAN session, and remaining P3 items below.
+
+**Needs Bradley:** OK to push local `main`, Nirn deploy, Modrinth upload, Discord post.
+
+## Session Handoff 2026-12-20 (1.1.319) — superseded by 1.1.320 above
 
 **State:** 1.1.319 = 1.1.318 (`c82bce44`, pushed) plus protected zone `[Show]`/`[Hide]` remote-client sync (`33f40bcf`: server includes per-viewer `viewing` in `ZoneListPayload` via Minecraft-free `ZoneListCodec`, pushes `sendZoneList(player)` after `ZoneToggleViewPayload`, `BaseManagerScreen` stops reading server-side `ZoneVisualizerService`, and `FrensClient` clears cached zones on disconnect). Details in `changelog.md` "1.1.319". Local `main` only: not pushed, not on Nirn, not on Modrinth, not posted.
 
@@ -1514,7 +1526,7 @@ User-flagged batch from in-game observation against deployed 1.1.93 (latest.log:
 - [ ] **Named-hostile-mob pacifism: in-game verification (reopened 2026-10-17)** — no field phase covers it and the "6-item test plan" it cites was not found in the old session notes or `docs/superpowers/specs/` (the notes are now in `docs/handoffs/ARCHIVE_2026.md`). Verify: a name-tagged hostile is not engaged, flee still fires when it deals damage, `/bot attack_named_mobs on|off|toggle` and the Admin row flip it. Original line: implemented in `aeef62a` (1.1.55). `BotCombatPolicyService.shouldBotAttack` gates engagement; named hostiles still appear in scans so flee fires on damage; per-bot `attackNamedMobs` opt-in toggle reachable via `/bot attack_named_mobs <on|off|toggle> [target]` and the Admin tab "Attack Named Mobs" row. **Manual in-game verification still pending.**
 - [x] **`CompanionSpellsScreen` cleanup — partial**: Audited 2026-05-06. The legacy screen is **not** fully decommissioned — it's still reached via the dedicated `KEY_OPEN_SPELLS` keybind path in [FrensClient.java:660 → 1578](src/main/java/net/wcfcarolina13/FrensClient.java#L660), the recruit-contact key fall-through after recruitment, and the temporary `-` go-to-spells override (when holding a spell trigger item). `isEyeSpellOnCooldown` / `armEyeSpellCooldown` are also still consumed inside `FrensClient` itself, not just the legacy screen. So the original "delete the file" plan would break the keybind UX. What WAS removable: the dead `openSpellsMenu` method in `BotPlayerInventoryScreen` — defined but never called. Removed in 1.1.68. Open follow-up: decide whether to migrate the `KEY_OPEN_SPELLS` keybind path to also use the unified Spells tab (would let us actually delete the legacy screen) or accept the dual UX as intentional.
 - [x] ✅ 1.1.207 (changelog "Command pruning review": the Actions-tab Regroup entry is gone, Spells keeps it; the `Return Home` vs `Home` label question below was not part of that fix) **Actions-tab Regroup duplicate**: `Regroup` lives in both the Actions tab (`Orders & Travel`) and the Spells tab (Movement). Users may hit the Actions-tab version first; it runs `/bot companion come` which the server then rejects if artifacts are missing. Decide: keep both with a visible "gated" indicator on the Actions copy, or remove Regroup from Actions and leave it in Spells only. Same question for `Return Home` (Actions) vs `Home` (Spells) — distinct actions (`RETURN_HOME` vs `COMPANION_HOME`) so this may just need clearer labels.
-- [ ] **Admin command to move a fren off a real player's ID** (Bradley, 2026-12-15: backlog). Since `192db889` new frens
+- [x] ✅ 1.1.320 **Admin command to move a fren off a real player's ID** (Bradley, 2026-12-15: backlog). Since `192db889` new frens
       on online-mode servers get their own ID, but a fren that already lives under a real account's ID keeps it. If that
       player joins, both use one player data file, and the fren's death deletes it (found by reading the code, not tested).
       The command gives one named fren a new ID and moves or rewrites everything stored by ID: inventory snapshot, vanilla
