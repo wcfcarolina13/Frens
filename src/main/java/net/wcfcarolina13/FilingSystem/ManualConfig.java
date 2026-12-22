@@ -235,6 +235,7 @@ public class ManualConfig {
         this.remoteAuthoritative = remoteAuthoritative;
         if (!remoteAuthoritative) {
             this.remoteWorldKey = null;
+            this.syncedBotControls = null;
         }
     }
 
@@ -244,6 +245,26 @@ public class ManualConfig {
      * Transient so Gson never serializes it.
      */
     private transient volatile String remoteWorldKey;
+
+    /** Per-bot settings as a remote server last sent them; null when it can't take a partial save. */
+    private transient volatile Map<String, Map<String, BotControlSettings>> syncedBotControls;
+
+    Map<String, Map<String, BotControlSettings>> getSyncedBotControls() {
+        return syncedBotControls;
+    }
+
+    /** Keeps copies, so later edits of the live entries still differ from these. */
+    void setSyncedBotControls(Map<String, Map<String, BotControlSettings>> synced) {
+        Map<String, Map<String, BotControlSettings>> copy = new HashMap<>();
+        synced.forEach((alias, worlds) -> {
+            Map<String, BotControlSettings> worldCopy = new HashMap<>();
+            worlds.forEach((worldKey, settings) -> {
+                if (settings != null) worldCopy.put(worldKey, settings.copy());
+            });
+            copy.put(alias, worldCopy);
+        });
+        this.syncedBotControls = copy;
+    }
 
     public void setRemoteWorldKey(String remoteWorldKey) {
         this.remoteWorldKey = remoteWorldKey == null || remoteWorldKey.isBlank() ? null : remoteWorldKey.trim();
@@ -651,6 +672,16 @@ public class ManualConfig {
         }
         // No world key: defaults that are never stored, so an edit without a world is not kept.
         return new BotControlSettings();
+    }
+
+    /** Stores one bot's settings for one world. An unclaimed migrated entry is not a world, so it is left alone. */
+    void putBotControl(String alias, String worldKey, BotControlSettings settings) {
+        if (alias == null || alias.isBlank() || worldKey == null || worldKey.isBlank() || settings == null
+                || LegacyBotControlMigrationPolicy.LEGACY_KEY.equals(worldKey)) {
+            return;
+        }
+        getOrCreateBotControl(alias, worldKey);
+        resolveNestedAliasEntry(getBotControlsByWorld(), alias).put(worldKey, settings);
     }
 
     /**
@@ -1465,7 +1496,22 @@ public class ManualConfig {
         }
     }
 
-    public static class BotControlSettings {
+    public static class BotControlSettings implements Cloneable {
+        /** Every field is a primitive or immutable, so a shallow clone is a full copy. */
+        public BotControlSettings copy() {
+            try {
+                return (BotControlSettings) super.clone();
+            } catch (CloneNotSupportedException e) {
+                throw new AssertionError(e);
+            }
+        }
+
+        /** Same value in every saved field. */
+        boolean sameAs(BotControlSettings other) {
+            Gson gson = new Gson();
+            return other != null && gson.toJson(this).equals(gson.toJson(other));
+        }
+
         /** @deprecated Legacy field kept for JSON backward compat; no longer drives any behavior. */
         @Deprecated @SuppressWarnings("unused")
         private boolean autoSpawn;

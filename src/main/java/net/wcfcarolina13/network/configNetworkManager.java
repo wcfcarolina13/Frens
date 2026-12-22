@@ -222,7 +222,7 @@ public final class configNetworkManager {
                     return;
                 }
                 SharedConfig before = SharedConfig.capture(Frens.CONFIG);
-                if (!ConfigJsonUtil.applyConfigJson(json)) {
+                if (!ConfigJsonUtil.applySaveJson(json, Frens.CONFIG)) {
                     Frens.LOGGER.warn("Config save from {} could not be applied", sender.getName().getString());
                     sendConfigSync(sender);
                     return;

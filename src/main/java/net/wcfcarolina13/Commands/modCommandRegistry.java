@@ -2260,6 +2260,8 @@ public class modCommandRegistry {
                 }
                 // Manual /bot spawn always clears shelved state (user wants the bot back).
                 ctrl.setAutoSpawnOnLoad(true);
+                // An operator's open or later Bot Controls has to show these, not a guess.
+                net.wcfcarolina13.network.configNetworkManager.broadcastConfigSync(server);
             }
         }
 
@@ -6277,6 +6279,7 @@ public class modCommandRegistry {
         }
         if (!sessionOnly && !targets.isEmpty()) {
             Frens.CONFIG.save();
+            net.wcfcarolina13.network.configNetworkManager.broadcastConfigSync(server);
         }
         if (!targets.isEmpty()) {
             String summary = formatBotList(targets, isAll);

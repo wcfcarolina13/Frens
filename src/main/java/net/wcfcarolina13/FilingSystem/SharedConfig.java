@@ -58,6 +58,12 @@ public class SharedConfig {
      * never by {@link #capture}, so a client save never carries one.
      */
     public String serverWorldKey;
+    /**
+     * True on server to client sends from 1.1.321 on: this server merges the per-bot entries of a
+     * save, so the client may send only the ones it changed. An older server replaces its whole
+     * map with what it gets, and has to be sent all of them.
+     */
+    public Boolean mergesBotControls;
 
     public SharedConfig() {
     }
@@ -104,8 +110,42 @@ public class SharedConfig {
         return snapshot;
     }
 
-    /** Applies every non-null field of this snapshot onto {@code config}. No-op for null input. */
+    /**
+     * What a client sends when it saves: {@link #capture}, but with only the per-bot entries it
+     * changed since the server's last sync. The rest of its copy may be out of date by now.
+     */
+    public static SharedConfig captureForSave(ManualConfig config) {
+        SharedConfig snapshot = capture(config);
+        Map<String, Map<String, ManualConfig.BotControlSettings>> synced =
+                config == null ? null : config.getSyncedBotControls();
+        if (synced == null) {
+            return snapshot;
+        }
+        snapshot.botControlsByWorld.forEach((alias, worlds) -> worlds.entrySet().removeIf(
+                entry -> entry.getValue() == null
+                        || entry.getValue().sameAs(synced.getOrDefault(alias, Map.of()).get(entry.getKey()))));
+        snapshot.botControlsByWorld.values().removeIf(Map::isEmpty);
+        return snapshot;
+    }
+
+    /**
+     * Applies every non-null field of this snapshot onto {@code config}, replacing its per-bot
+     * settings with the ones carried here. For a full copy: the server's sync, or the snapshot
+     * put back on disconnect. No-op for null input.
+     */
     public void applyTo(ManualConfig config) {
+        apply(config, false);
+    }
+
+    /**
+     * Applies a client's save. Per-bot entries are merged: a client knows only the bots that
+     * existed at its last sync, so an entry it does not carry is not a request to delete it.
+     */
+    public void applySaveTo(ManualConfig config) {
+        apply(config, true);
+    }
+
+    private void apply(ManualConfig config, boolean mergeBotControls) {
         if (config == null) {
             return;
         }
@@ -154,9 +194,17 @@ public class SharedConfig {
         if (soulVoiceEnabled != null) config.setSoulVoiceEnabled(soulVoiceEnabled);
         if (botControlsByWorld != null) {
             Map<String, Map<String, ManualConfig.BotControlSettings>> staged = copyBotControls(botControlsByWorld);
-            Map<String, Map<String, ManualConfig.BotControlSettings>> live = config.getBotControlsByWorld();
-            live.clear();
-            live.putAll(staged);
+            if (mergeBotControls) {
+                staged.forEach((alias, worlds) -> worlds.forEach(
+                        (worldKey, settings) -> config.putBotControl(alias, worldKey, settings)));
+            } else {
+                Map<String, Map<String, ManualConfig.BotControlSettings>> live = config.getBotControlsByWorld();
+                live.clear();
+                live.putAll(staged);
+                if (Boolean.TRUE.equals(mergesBotControls) && config.isRemoteAuthoritative()) {
+                    config.setSyncedBotControls(staged);
+                }
+            }
         }
         // Only a client holding a remote server's config keeps the key (single player and the
         // server itself read their own world key directly).

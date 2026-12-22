@@ -847,10 +847,12 @@ public class FrensClient implements ClientModInitializer {
             String configJson = payload.configJson();
             MinecraftClient syncClient = context.client();
             syncClient.execute(() -> {
+                // The host shares the server's own config object. Writing this copy back over it would
+                // drop the entry of any bot spawned since the copy was made.
                 if (!syncClient.isInSingleplayer()) {
                     enterRemoteConfig();
+                    ConfigJsonUtil.applyConfigJson(configJson);
                 }
-                ConfigJsonUtil.applyConfigJson(configJson);
             });
         });
 
@@ -862,8 +864,8 @@ public class FrensClient implements ClientModInitializer {
                 // become this client's local settings. No-op once the JOIN sync already ran.
                 if (!openClient.isInSingleplayer()) {
                     enterRemoteConfig();
+                    ConfigJsonUtil.applyConfigJson(configJson);
                 }
-                ConfigJsonUtil.applyConfigJson(configJson);
                 MinecraftClient client = MinecraftClient.getInstance();
                 Screen parent = client.currentScreen;
                 // /configMan opens Bot Controls (the old config hub's only live screen).

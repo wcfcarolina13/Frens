@@ -106,7 +106,7 @@ public class ConfigureTextCategoriesScreen extends Screen {
 
     private void persist() {
         Frens.CONFIG.save();
-        configNetworkManager.sendSaveConfigPacket(ConfigJsonUtil.configToJson());
+        configNetworkManager.sendSaveConfigPacket(ConfigJsonUtil.saveToJson());
     }
 
     private void rebuild() {

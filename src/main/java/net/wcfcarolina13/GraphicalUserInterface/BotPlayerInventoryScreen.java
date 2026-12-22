@@ -6626,7 +6626,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
         Frens.CONFIG.save();
         if (Frens.CONFIG.isRemoteAuthoritative()) {
             net.wcfcarolina13.network.configNetworkManager.sendSaveConfigPacket(
-                    net.wcfcarolina13.network.ConfigJsonUtil.configToJson());
+                    net.wcfcarolina13.network.ConfigJsonUtil.saveToJson());
         }
     }
 
@@ -6648,7 +6648,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
         if (Frens.CONFIG.isRemoteAuthoritative()) {
             // save() is skipped while connected to a server, so push the change there instead.
             net.wcfcarolina13.network.configNetworkManager.sendSaveConfigPacket(
-                    net.wcfcarolina13.network.ConfigJsonUtil.configToJson());
+                    net.wcfcarolina13.network.ConfigJsonUtil.saveToJson());
         }
         net.wcfcarolina13.PathFinding.PathFinder.ACTIVE =
                 net.wcfcarolina13.PathFinding.PathFinderDefaultPolicy.fromSaved(Frens.CONFIG.getPathfinder());
@@ -6666,7 +6666,7 @@ public class BotPlayerInventoryScreen extends HandledScreen<BotPlayerInventorySc
         if (Frens.CONFIG.isRemoteAuthoritative()) {
             // save() is skipped while connected to a server, so push the change there instead.
             net.wcfcarolina13.network.configNetworkManager.sendSaveConfigPacket(
-                    net.wcfcarolina13.network.ConfigJsonUtil.configToJson());
+                    net.wcfcarolina13.network.ConfigJsonUtil.saveToJson());
         }
     }
 

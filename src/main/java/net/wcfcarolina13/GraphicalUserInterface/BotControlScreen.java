@@ -440,7 +440,14 @@ public class BotControlScreen extends Screen {
             boolean teleportDuringSkills, boolean followTeleport,
             boolean pauseOnFullInventory,
             boolean teleportDuringDropSweep, boolean autoRegroupOnLost,
-            boolean voicedDialogue) {}
+            boolean voicedDialogue) {
+        static SettingsSnapshot of(ManualConfig.BotControlSettings s) {
+            return new SettingsSnapshot(s.isAutoRespawnOnDeath(), s.isAutoSpawnOnLoad(),
+                    canonicalSpawnModeForUi(s.getSpawnMode()), s.getGameMode(), s.getFailsafeSpawnMode(),
+                    s.isTeleportDuringSkills(), s.isFollowTeleport(), s.isPauseOnFullInventory(),
+                    s.isTeleportDuringDropSweep(), s.isAutoRegroupOnLost(), s.isVoicedDialogue());
+        }
+    }
 
     private record SettingEntry(String label, String desc,
                                 CyclingButtonWidget<?> widget, int widgetW) {}
@@ -465,7 +472,7 @@ public class BotControlScreen extends Screen {
         boolean autoRegroup = Boolean.TRUE.equals(ws.get(9).getValue());
         boolean voicedDialogue = Boolean.TRUE.equals(ws.get(10).getValue());
 
-        dirtySettings.put(selectedAlias, new SettingsSnapshot(
+        SettingsSnapshot shown = new SettingsSnapshot(
                 autoRespawn,
                 autoSpawnOnLoad,
                 spawnModeValue instanceof String s ? s : "admin",
@@ -477,7 +484,18 @@ public class BotControlScreen extends Screen {
                 teleportSweep,
                 autoRegroup,
                 voicedDialogue
-        ));
+        );
+        // Looking at a bot is not an edit: only a changed switch gives it settings of its own.
+        String worldKey = editWorldKey();
+        if (worldKey != null && !shown.equals(SettingsSnapshot.of(savedOrDefault(selectedAlias, worldKey)))) {
+            dirtySettings.put(selectedAlias, shown);
+        }
+    }
+
+    /** What {@code alias} runs on now: its own settings, else the "default" profile, else the built-in ones. */
+    private static ManualConfig.BotControlSettings savedOrDefault(String alias, String worldKey) {
+        ManualConfig.BotControlSettings saved = Frens.CONFIG.getEffectiveBotControl(alias, worldKey);
+        return saved != null ? saved : new ManualConfig.BotControlSettings();
     }
 
     private void rebuildSettingsWidgets() {
@@ -496,35 +514,22 @@ public class BotControlScreen extends Screen {
             // edit here could never be saved, so the per-bot panel shows a message instead.
             return;
         }
-        ManualConfig.BotControlSettings cfg =
-                Frens.CONFIG.getOrCreateBotControl(selectedAlias, clientWorldKey);
-        boolean autoRespawn = snap != null ? snap.autoRespawnOnDeath : cfg.isAutoRespawnOnDeath();
-        boolean autoSpawnOnLoad = snap != null ? snap.autoSpawnOnLoad : cfg.isAutoSpawnOnLoad();
-        String spawnMode = snap != null ? snap.spawnMode : cfg.getSpawnMode();
-        String spawnModeUi = canonicalSpawnModeForUi(spawnMode);
-        String gameMode = snap != null ? snap.gameMode : cfg.getGameMode();
-        String failsafe = snap != null ? snap.failsafeSpawnMode : cfg.getFailsafeSpawnMode();
-        boolean teleSkills = snap != null ? snap.teleportDuringSkills : cfg.isTeleportDuringSkills();
-        boolean followTp = snap != null ? snap.followTeleport : cfg.isFollowTeleport();
-        boolean pauseInv = snap != null ? snap.pauseOnFullInventory : cfg.isPauseOnFullInventory();
-        boolean teleDrop = snap != null ? snap.teleportDuringDropSweep : cfg.isTeleportDuringDropSweep();
-        boolean autoRegroup = snap != null ? snap.autoRegroupOnLost : cfg.isAutoRegroupOnLost();
-        boolean voiced = snap != null ? snap.voicedDialogue : cfg.isVoicedDialogue();
+        SettingsSnapshot v = snap != null ? snap : SettingsSnapshot.of(savedOrDefault(selectedAlias, clientWorldKey));
 
         List<SettingEntry> spawning = new ArrayList<>();
-        spawning.add(makeOnOff("Auto Respawn", "Respawn on death (skip resurrection ritual).", autoRespawn, TOGGLE_W));
+        spawning.add(makeOnOff("Auto Respawn", "Respawn on death (skip resurrection ritual).", v.autoRespawnOnDeath, TOGGLE_W));
         spawning.add(makeOnOff("Auto Spawn on Load",
                 "Automatically spawn this bot when the world loads. Turn off to keep the bot shelved until manually spawned.",
-                autoSpawnOnLoad, TOGGLE_W));
+                v.autoSpawnOnLoad, TOGGLE_W));
         spawning.add(makeString("Spawn Mode", "Questing or Admin. Both use full gameplay presets.",
-                spawnModeUi, "questing", "admin",
-                v -> Text.of("questing".equals(v) ? "Questing" : "Admin"), WIDE_TOGGLE_W));
+                v.spawnMode, "questing", "admin",
+                o -> Text.of("questing".equals(o) ? "Questing" : "Admin"), WIDE_TOGGLE_W));
         spawning.add(makeString("Game Mode", "Minecraft gamemode (inventory, damage, etc).",
-                gameMode, "survival", "creative",
-                v -> Text.of("creative".equals(v) ? "Creative" : "Survival"), WIDE_TOGGLE_W));
+                v.gameMode, "survival", "creative",
+                o -> Text.of("creative".equals(o) ? "Creative" : "Survival"), WIDE_TOGGLE_W));
         spawning.add(makeString("Failsafe Spawn", "Fallback spawn point when bed/anchor are unavailable.",
-                failsafe, "world_spawn", "owner_bed", "saved_base",
-                v -> Text.of(switch (v) {
+                v.failsafeSpawnMode, "world_spawn", "owner_bed", "saved_base",
+                o -> Text.of(switch (o) {
                     case "owner_bed" -> "Owner Bed";
                     case "saved_base" -> "Saved Base";
                     default -> "World Spawn";
@@ -532,15 +537,15 @@ public class BotControlScreen extends Screen {
         settingGroups.add(new SettingGroup("Spawning", spawning));
 
         List<SettingEntry> behavior = new ArrayList<>();
-        behavior.add(makeOnOff("Teleport During Skills", "Allows short recovery teleports if a bot gets badly stuck during skills like mining, building, or escape logic.", teleSkills, TOGGLE_W));
-        behavior.add(makeOnOff("Follow Teleport", "Wolf-style catch-up: the bot teleports near you when it falls far behind or gets stuck during follow. Does not affect skill or sweep teleport.", followTp, TOGGLE_W));
-        behavior.add(makeOnOff("Pause on Full Inventory", "Pauses the current job when inventory is full so the bot does not keep working and waste drops. Use resume after unloading.", pauseInv, TOGGLE_W));
-        behavior.add(makeOnOff("Teleport During Sweeps", "Lets cleanup/drop-sweep runs use teleport shortcuts so the bot can gather scattered drops faster after combat, mining, or building.", teleDrop, TOGGLE_W));
-        behavior.add(makeOnOff("Auto-Regroup on Lost", "When the bot loses you at a drop-off, it will automatically regroup after a delay instead of waiting indefinitely. Risky but keeps the bot moving.", autoRegroup, TOGGLE_W));
+        behavior.add(makeOnOff("Teleport During Skills", "Allows short recovery teleports if a bot gets badly stuck during skills like mining, building, or escape logic.", v.teleportDuringSkills, TOGGLE_W));
+        behavior.add(makeOnOff("Follow Teleport", "Wolf-style catch-up: the bot teleports near you when it falls far behind or gets stuck during follow. Does not affect skill or sweep teleport.", v.followTeleport, TOGGLE_W));
+        behavior.add(makeOnOff("Pause on Full Inventory", "Pauses the current job when inventory is full so the bot does not keep working and waste drops. Use resume after unloading.", v.pauseOnFullInventory, TOGGLE_W));
+        behavior.add(makeOnOff("Teleport During Sweeps", "Lets cleanup/drop-sweep runs use teleport shortcuts so the bot can gather scattered drops faster after combat, mining, or building.", v.teleportDuringDropSweep, TOGGLE_W));
+        behavior.add(makeOnOff("Auto-Regroup on Lost", "When the bot loses you at a drop-off, it will automatically regroup after a delay instead of waiting indefinitely. Risky but keeps the bot moving.", v.autoRegroupOnLost, TOGGLE_W));
         settingGroups.add(new SettingGroup("Behavior", behavior));
 
         List<SettingEntry> dialogue = new ArrayList<>();
-        dialogue.add(makeOnOff("Voiced Dialogue (this bot)", "Per-bot override under the global Scripted Voice master: both must be ON for this bot's pre-baked voice lines to play. Category muting lives under the Scripted Voice row's Adv… button. Soul TTS is separate (Soul Voice).", voiced, TOGGLE_W));
+        dialogue.add(makeOnOff("Voiced Dialogue (this bot)", "Per-bot override under the global Scripted Voice master: both must be ON for this bot's pre-baked voice lines to play. Category muting lives under the Scripted Voice row's Adv… button. Soul TTS is separate (Soul Voice).", v.voicedDialogue, TOGGLE_W));
         settingGroups.add(new SettingGroup("Dialogue & AI: per-bot overrides", dialogue));
     }
 
@@ -558,7 +563,7 @@ public class BotControlScreen extends Screen {
         return Frens.CONFIG.botControlEditWorldKey(integratedKey);
     }
 
-    private String canonicalSpawnModeForUi(String raw) {
+    private static String canonicalSpawnModeForUi(String raw) {
         // Fresh/unknown bots default to "admin" to match the BotControlSettings
         // field default in ManualConfig. Saved "training" bots also show as admin.
         String normalized = net.wcfcarolina13.GameAI.services.SpawnModePolicy.normalizeOrNull(raw);
@@ -664,8 +669,10 @@ public class BotControlScreen extends Screen {
                 autoRespawnJustEnabled.add(entry.getKey());
             }
         }
+        // Written now. Kept, they would be written again with every later save, over newer values.
+        dirtySettings.clear();
         config.save();
-        configNetworkManager.sendSaveConfigPacket(ConfigJsonUtil.configToJson());
+        configNetworkManager.sendSaveConfigPacket(ConfigJsonUtil.saveToJson());
 
         // 2026-08-29 field fix: per-bot settings edited mid-session were written to config but
         // never pushed into SkillPreferences for ALREADY-SPAWNED bots — applyToBot only ran at
@@ -1065,7 +1072,7 @@ public class BotControlScreen extends Screen {
         }
         Frens.CONFIG.save();
         // save() is skipped on a remote server: the server keeps the change only once it gets it.
-        configNetworkManager.sendSaveConfigPacket(ConfigJsonUtil.configToJson());
+        configNetworkManager.sendSaveConfigPacket(ConfigJsonUtil.saveToJson());
 
         // Drop any staged per-bot edits and rebuild so the settings panel reflects
         // the new live config values.
@@ -1104,7 +1111,7 @@ public class BotControlScreen extends Screen {
             }
         }
         Frens.CONFIG.save();
-        configNetworkManager.sendSaveConfigPacket(ConfigJsonUtil.configToJson());
+        configNetworkManager.sendSaveConfigPacket(ConfigJsonUtil.saveToJson());
 
         dirtySettings.clear();
         rebuildSettingsWidgets();

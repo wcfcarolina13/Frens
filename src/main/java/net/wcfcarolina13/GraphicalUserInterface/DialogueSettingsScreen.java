@@ -108,7 +108,7 @@ public class DialogueSettingsScreen extends Screen {
             return;
         }
         Frens.CONFIG.save();
-        configNetworkManager.sendSaveConfigPacket(ConfigJsonUtil.configToJson());
+        configNetworkManager.sendSaveConfigPacket(ConfigJsonUtil.saveToJson());
     }
 
     /** One slider: label + rate on the knob, resulting cadence as a grey caption. */

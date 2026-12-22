@@ -87,7 +87,7 @@ class SharedConfigSnapshotTest {
         ManualConfig server = newRealConfig();
         server.setBotProfile("Jake", newId);
         server.setBotProfile("Nobo", "33333333-3333-4333-8333-333333333333");
-        assertTrue(net.wcfcarolina13.network.ConfigJsonUtil.applyConfigJson(sent.toString(), server));
+        assertTrue(net.wcfcarolina13.network.ConfigJsonUtil.applySaveJson(sent.toString(), server));
 
         assertEquals("creative", server.getBotControlsByWorld().get("Jake").get("world:server").getGameMode(), "the save was applied");
         assertEquals(newId, server.getBotProfileUuid("Jake"));
@@ -261,5 +261,115 @@ class SharedConfigSnapshotTest {
         assertFalse(cfg.toSavedJson().has("pathfinder"));
         cfg.setPathfinderChoice(net.wcfcarolina13.PathFinding.PathFinderChoice.UNIFIED);
         assertEquals("unified", cfg.toSavedJson().get("pathfinder").getAsString());
+    }
+
+    private static final String WORLD = "Rig#1";
+
+    /** A remote operator's client that has just received {@code server}'s sync. */
+    private static ManualConfig joinedClient(ManualConfig server) throws Exception {
+        ManualConfig client = newRealConfig();
+        client.setRemoteAuthoritative(true);
+        sync(server, client);
+        return client;
+    }
+
+    private static void sync(ManualConfig server, ManualConfig client) {
+        assertTrue(net.wcfcarolina13.network.ConfigJsonUtil.applyConfigJson(
+                net.wcfcarolina13.network.ConfigJsonUtil.configToJson(server, WORLD), client));
+    }
+
+    private static void save(ManualConfig client, ManualConfig server) {
+        assertTrue(net.wcfcarolina13.network.ConfigJsonUtil.applySaveJson(
+                net.wcfcarolina13.network.ConfigJsonUtil.saveToJson(client), server));
+    }
+
+    @Test
+    void aBotSpawnedSinceTheOperatorJoinedKeepsItsSettings() throws Exception {
+        ManualConfig server = newRealConfig();
+        server.getOrCreateBotControl("Jake", WORLD);
+        ManualConfig client = joinedClient(server);
+
+        server.getOrCreateBotControl("Newbie", WORLD).setSpawnMode("questing");
+        client.getOrCreateBotControl("Jake", WORLD).setGameMode("creative");
+        save(client, server);
+
+        assertEquals("creative", server.getEffectiveBotControl("Jake", WORLD).getGameMode());
+        assertTrue(server.getBotControlsByWorld().containsKey("Newbie"), "the save erased the new bot's settings");
+        assertEquals("questing", server.getEffectiveBotControl("Newbie", WORLD).getSpawnMode());
+    }
+
+    @Test
+    void aSaveFromAnOlderClientDoesNotEraseEither() throws Exception {
+        ManualConfig server = newRealConfig();
+        ManualConfig oldClient = newRealConfig();
+        oldClient.getOrCreateBotControl("Jake", WORLD).setGameMode("creative");
+        server.getOrCreateBotControl("Jake", "Other#2").setFollowTeleport(true);
+        server.getOrCreateBotControl("Newbie", WORLD).setSpawnMode("questing");
+
+        // The full copy, as 1.1.320 sends it.
+        assertTrue(net.wcfcarolina13.network.ConfigJsonUtil.applySaveJson(
+                net.wcfcarolina13.network.ConfigJsonUtil.configToJson(oldClient), server));
+
+        assertEquals("questing", server.getEffectiveBotControl("Newbie", WORLD).getSpawnMode());
+        assertEquals("creative", server.getEffectiveBotControl("Jake", WORLD).getGameMode());
+        assertTrue(server.getEffectiveBotControl("Jake", "Other#2").isFollowTeleport(), "another world's settings are kept");
+    }
+
+    @Test
+    void aSaveCarriesOnlyTheBotsThatWereChanged() throws Exception {
+        ManualConfig server = newRealConfig();
+        server.getOrCreateBotControl("Jake", WORLD);
+        server.getOrCreateBotControl("Bob", WORLD);
+        ManualConfig client = joinedClient(server);
+
+        // Changed on the server after the sync; the client's copy of Bob is out of date.
+        server.getOrCreateBotControl("Bob", WORLD).setAutoSpawnOnLoad(false);
+        client.getOrCreateBotControl("Jake", WORLD).setGameMode("creative");
+        save(client, server);
+        assertFalse(server.getEffectiveBotControl("Bob", WORLD).isAutoSpawnOnLoad(), "the save put Bob's old value back");
+
+        // The next sync starts a new comparison, and a switch turned back is still a change.
+        sync(server, client);
+        client.getOrCreateBotControl("Jake", WORLD).setGameMode("survival");
+        save(client, server);
+        assertEquals("survival", server.getEffectiveBotControl("Jake", WORLD).getGameMode());
+    }
+
+    @Test
+    void anOlderServerIsStillSentEveryBot() throws Exception {
+        ManualConfig server = newRealConfig();
+        server.getOrCreateBotControl("Jake", WORLD);
+        ManualConfig client = newRealConfig();
+        client.setRemoteAuthoritative(true);
+        // No mergesBotControls: a server that replaces its map with whatever a save carries.
+        assertTrue(net.wcfcarolina13.network.ConfigJsonUtil.applyConfigJson(
+                net.wcfcarolina13.network.ConfigJsonUtil.configToJson(server), client));
+
+        assertTrue(net.wcfcarolina13.network.ConfigJsonUtil.saveToJson(client).contains("\"Jake\""));
+    }
+
+    @Test
+    void aBotForgottenOnTheServerLeavesTheClientWithTheNextSync() throws Exception {
+        ManualConfig server = newRealConfig();
+        server.getOrCreateBotControl("Jake", WORLD);
+        ManualConfig client = joinedClient(server);
+        server.removeBotEntry("Jake");
+        sync(server, client);
+        assertTrue(client.getBotControlsByWorld().isEmpty());
+        save(client, server);
+        assertTrue(server.getBotControlsByWorld().isEmpty(), "a later save must not bring the bot back");
+    }
+
+    @Test
+    void aSaveMatchesTheBotWhateverTheCaseAndNeverBringsAMigratedEntryBack() throws Exception {
+        ManualConfig server = newRealConfig();
+        server.getOrCreateBotControl("Jake", WORLD).setGameMode("survival");
+        ManualConfig client = newRealConfig();
+        client.getOrCreateBotControl("jake", WORLD).setGameMode("creative");
+        client.getBotControlsByWorld().get("jake").put(LegacyBotControlMigrationPolicy.LEGACY_KEY, new ManualConfig.BotControlSettings());
+        save(client, server);
+        assertEquals(1, server.getBotControlsByWorld().size());
+        assertEquals("creative", server.getEffectiveBotControl("Jake", WORLD).getGameMode());
+        assertFalse(server.getBotControlsByWorld().get("Jake").containsKey(LegacyBotControlMigrationPolicy.LEGACY_KEY));
     }
 }

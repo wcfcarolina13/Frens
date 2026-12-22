@@ -23,15 +23,20 @@ public final class ConfigJsonUtil {
         return parseObject(s) != null;
     }
 
-    /** Snapshot of {@code Frens.CONFIG}; {@code "{}"} when it is unavailable. */
-    public static String configToJson() {
+    /** What this client sends to save {@code Frens.CONFIG}; {@code "{}"} when it is unavailable. */
+    public static String saveToJson() {
         ManualConfig config = null;
         try {
             config = net.wcfcarolina13.Frens.CONFIG;
         } catch (Throwable ignored) {
             // Frens may not be initialised (unit tests, datagen) — fall through to "{}".
         }
-        return configToJson(config);
+        return saveToJson(config);
+    }
+
+    /** See {@link SharedConfig#captureForSave}. */
+    public static String saveToJson(ManualConfig config) {
+        return config == null ? "{}" : GSON.toJson(SharedConfig.captureForSave(config));
     }
 
     /** Snapshot of {@code config} as JSON; {@code "{}"} when {@code config} is null. */
@@ -44,7 +49,8 @@ public final class ConfigJsonUtil {
 
     /**
      * Server to client snapshot: {@link #configToJson(ManualConfig)} plus the server's current
-     * world key, so a remote client's per-bot edits land under that world.
+     * world key, so a remote client's per-bot edits land under that world, and the note that
+     * this server merges them.
      */
     public static String configToJson(ManualConfig config, String serverWorldKey) {
         if (config == null) {
@@ -52,6 +58,7 @@ public final class ConfigJsonUtil {
         }
         SharedConfig snapshot = SharedConfig.capture(config);
         snapshot.serverWorldKey = serverWorldKey;
+        snapshot.mergesBotControls = true;
         return GSON.toJson(snapshot);
     }
 
@@ -66,6 +73,11 @@ public final class ConfigJsonUtil {
         return applyConfigJson(json, config);
     }
 
+    /** Server side: applies a client's save ({@link SharedConfig#applySaveTo}) onto {@code target}. */
+    public static boolean applySaveJson(String json, ManualConfig target) {
+        return apply(json, target, true);
+    }
+
     /**
      * Merges the shared fields carried by {@code json} onto {@code target}. Fields absent from
      * the JSON keep the target's current value.
@@ -74,6 +86,10 @@ public final class ConfigJsonUtil {
      *         or malformed / non-object JSON.
      */
     public static boolean applyConfigJson(String json, ManualConfig target) {
+        return apply(json, target, false);
+    }
+
+    private static boolean apply(String json, ManualConfig target, boolean clientSave) {
         if (target == null) {
             warn("applyConfigJson: no target config, ignoring payload");
             return false;
@@ -89,7 +105,11 @@ public final class ConfigJsonUtil {
                 warn("applyConfigJson: config JSON deserialized to null, ignoring payload");
                 return false;
             }
-            snapshot.applyTo(target);
+            if (clientSave) {
+                snapshot.applySaveTo(target);
+            } else {
+                snapshot.applyTo(target);
+            }
             return true;
         } catch (RuntimeException e) {
             warn("applyConfigJson: failed to apply config JSON: " + e);
