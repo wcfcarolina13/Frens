@@ -6,13 +6,15 @@ Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded ha
 
 ## Session Handoff 2026-12-22 (1.1.321) — next session starts here
 
-**State:** 1.1.321 = 1.1.320 (`19cf5d53`) plus fixes for what the 1.1.319 sandbox checks found (`5b49b461`..`190258ab`): an operator's save keeps other bots' settings, new bots start from the default profile, settings screens follow the server's answer, wool (crash and chest, #109), carved holes get closed (#50), the partial cleanup message (#146), and five loose ends of `/bot admin move_id`. Details, rulings and deferrals in `changelog.md` "1.1.321". On a branch, not pushed, not on Nirn, not on Modrinth, not posted.
+**State:** 1.1.321 = 1.1.320 (`19cf5d53`) plus fixes for what the 1.1.319 sandbox checks found (`5b49b461`..`190258ab`): an operator's save keeps other bots' settings, new bots start from the default profile, settings screens follow the server's answer, wool (crash and chest, #109), carved holes get closed (#50), the partial cleanup message (#146), and five loose ends of `/bot admin move_id`. Details, rulings and deferrals in `changelog.md` "1.1.321". Pushed to `main` (`19cf5d53..e2f8ec31`, CI green) and deployed to Nirn on 2026-12-22, not yet played there. Not on Modrinth, not posted.
 
-**Verification:** Clean build **5,065 Java tests** across 500 suites, 0 failures; wiki export zero drift; Python log-tool tests 31 passed; both server smoke checks PASS. Independent Opus review plus a second pass (`190258ab` came after it). Sandbox and rig results in `changelog.md` "1.1.321". Jar `frens-1.1.321-release+1.21.11.jar` (md5 `634abfa42229333f36b50cd26e86fb59`) staged in `.superpowers/releases/` with `Frens 1.1.321 Modrinth notes DRAFT.md`.
+**Verification:** Clean build **5,065 Java tests** across 500 suites, 0 failures; wiki export zero drift; Python log-tool tests 31 passed; both server smoke checks PASS. Independent Opus review plus a second pass, and a separate review of `190258ab` and the release commit before the push: nothing critical or important. Sandbox and rig results in `changelog.md` "1.1.321". Jar `frens-1.1.321-release+1.21.11.jar` (md5 `634abfa42229333f36b50cd26e86fb59`) staged in `.superpowers/releases/` with `Frens 1.1.321 Modrinth notes DRAFT.md`.
+
+**Next build candidates:** From the review of `190258ab`, for the next build (all minor): the answer to an earlier save can undo a later quick click on Text Categories (`ConfigEditTracker`), the immediate carve repair doesn't check whether somebody stands in the gap (`FortifyCarveHelper`, older), a passer-by in a hole leaves it open for that job with the wrong reason in chat, a ladder isn't counted as a way out, and a save that never gets an answer keeps later syncs out until reconnect.
 
 **Out of scope / still open:** a dead end five or more blocks deep stays open inside the wall (reported in chat), a remote operator can't clear the global "Teleport During Skills" override, two fortify jobs at once share one layout, a real online-mode server with a second real account, the server stop that hung once at `Saving worlds` (not seen again), Guide search chatbot, Lane 1 HUMAN session, and remaining P3 items below.
 
-**Needs Bradley:** OK to merge and push, Nirn deploy, Modrinth upload (nothing after 1.1.317 is there yet, so 1.1.321 can go up alone with combined notes), Discord post.
+**Needs Bradley:** Modrinth upload (nothing after 1.1.317 is there yet, so 1.1.321 can go up alone with combined notes), Discord post.
 
 ## Session Handoff 2026-12-21 (1.1.320) — superseded by 1.1.321 above
 

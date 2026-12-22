@@ -37,7 +37,9 @@ On top of `1.1.320` (`19cf5d53`). Clean build: **5,065 Java tests** across 500 X
 
 ### Review
 
-Independent review (Opus): no critical findings, two important (a closed hole could shut in somebody else, the default profile could switch off the ritual) and eight minor. `67f9ebbf` fixed nine. The second pass found five small gaps, fixed in `190258ab`, which had no reviewer of its own.
+Independent review (Opus): no critical findings, two important (a closed hole could shut in somebody else, the default profile could switch off the ritual) and eight minor. `67f9ebbf` fixed nine. The second pass found five small gaps, fixed in `190258ab`. A fresh reviewer read that commit and the release commit before the push: no critical or important findings, five minor ones left for the next build.
+
+Left for the next build: the answer to an earlier save can undo a later quick click on Text Categories (`ConfigEditTracker`), the immediate carve repair doesn't check whether somebody stands in the gap (`FortifyCarveHelper`, older), a passer-by in a hole leaves it open for that job with the wrong reason in chat, a ladder isn't counted as a way out, and a save that never gets an answer keeps later syncs out until reconnect.
 
 Deferred: a dead end five or more blocks deep can't be reached from outside, so it is left and reported as shut in. A remote operator can't clear the global "Teleport During Skills" override (a null is dropped from the JSON, older than this build). Two fortify jobs at once share one layout and queue, also older.
 
