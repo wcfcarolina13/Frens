@@ -6,6 +6,8 @@ import net.minecraft.nbt.NbtSizeTracker;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.WorldSavePath;
 import net.fabricmc.loader.api.FabricLoader;
 import net.wcfcarolina13.ChatUtils.ChatUtils;
@@ -513,7 +515,8 @@ public final class FrenIdMoveService {
             return;
         }
         for (String note : STARTUP_NOTES) {
-            ChatUtils.sendSystemMessage(player.getCommandSource(), note);
+            // Not through ChatUtils: it looks the player up in the player list, and a joining player isn't in it yet.
+            player.sendMessage(Text.literal(note).formatted(Formatting.GRAY), false);
         }
         STARTUP_NOTES.clear();
     }
