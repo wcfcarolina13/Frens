@@ -27,6 +27,9 @@ final class CarveRepairStandPolicy {
     private static final double REACH_SQ = 20.25D;
     /** Open space bigger than this is not a pocket. */
     private static final int POCKET_CELLS = 48;
+    /** Somebody can be shut in a whole room. */
+    private static final int ROOM_CELLS = 1_500;
+    private static final Leak NOWHERE = (x, y, z) -> false;
     private static final int AIR_RADIUS = 6;
     private static final int[][] NEIGHBOURS = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
     private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
@@ -45,6 +48,13 @@ final class CarveRepairStandPolicy {
 
         /** A full block nobody sees or walks through. False for doors, furniture and chunks that aren't loaded. */
         boolean wall(int x, int y, int z);
+
+        /** A door, gate or trapdoor: a way out for whoever is behind it. */
+        boolean opens(int x, int y, int z);
+    }
+
+    private interface Leak {
+        boolean at(int x, int y, int z);
     }
 
     enum Outcome { STAND, WOULD_SEAL, UNREACHABLE }
@@ -70,6 +80,11 @@ final class CarveRepairStandPolicy {
             public boolean wall(int x, int y, int z) {
                 return closed.contains(new Cell(x, y, z)) || grid.wall(x, y, z);
             }
+
+            @Override
+            public boolean opens(int x, int y, int z) {
+                return !closed.contains(new Cell(x, y, z)) && grid.opens(x, y, z);
+            }
         };
     }
 
@@ -81,7 +96,7 @@ final class CarveRepairStandPolicy {
         Set<Cell> column = column(hole, open);
         Grid closed = withClosed(grid, column);
         for (Cell other : open) {
-            if (!column.contains(other) && cutOff(other, bot, closed, false) && !cutOff(other, bot, grid, false)) {
+            if (!column.contains(other) && cutOff(other, bot, closed, NOWHERE) && !cutOff(other, bot, grid, NOWHERE)) {
                 return true;
             }
         }
@@ -101,10 +116,10 @@ final class CarveRepairStandPolicy {
 
     /** The hole is inside solid blocks: no way to it, nothing to see, and nothing but wall around the pocket it is in. */
     static boolean walledIn(Cell hole, Cell bot, Grid grid) {
-        return cutOff(hole, bot, grid, true);
+        return cutOff(hole, bot, grid, (x, y, z) -> !grid.wall(x, y, z));
     }
 
-    /** The small spaces next to {@code hole} that would have no way out once it is closed. Empty when there are none. */
+    /** The closed spaces next to {@code hole} that would have no way out once it is closed. Empty when there are none. */
     static Set<Cell> shutOff(Cell hole, Collection<Cell> open, Cell bot, Grid grid) {
         Grid closed = withClosed(grid, column(hole, open));
         Set<Cell> shut = new HashSet<>();
@@ -112,19 +127,19 @@ final class CarveRepairStandPolicy {
             for (int[] n : NEIGHBOURS) {
                 Cell next = new Cell(part.x() + n[0], part.y() + n[1], part.z() + n[2]);
                 if (closed.clear(next.x(), next.y(), next.z()) && !shut.contains(next)) {
-                    shut.addAll(pocket(next, bot, closed, false));
+                    shut.addAll(pocket(next, bot, closed, closed::opens, ROOM_CELLS));
                 }
             }
         }
         return shut;
     }
 
-    private static boolean cutOff(Cell hole, Cell bot, Grid grid, boolean onlyByWalls) {
-        return !pocket(hole, bot, grid, onlyByWalls).isEmpty();
+    private static boolean cutOff(Cell hole, Cell bot, Grid grid, Leak leak) {
+        return !pocket(hole, bot, grid, leak, POCKET_CELLS).isEmpty();
     }
 
-    /** The space {@code hole} is in when it is small and the bot is not in it, otherwise nothing. */
-    private static Set<Cell> pocket(Cell hole, Cell bot, Grid grid, boolean onlyByWalls) {
+    /** The space {@code hole} is in when it has at most {@code max} cells, no leak and no bot in it, otherwise nothing. */
+    private static Set<Cell> pocket(Cell hole, Cell bot, Grid grid, Leak leak, int max) {
         Set<Cell> seen = new HashSet<>();
         ArrayDeque<Cell> open = new ArrayDeque<>();
         seen.add(hole);
@@ -138,12 +153,12 @@ final class CarveRepairStandPolicy {
                 Cell next = new Cell(at.x() + n[0], at.y() + n[1], at.z() + n[2]);
                 if (grid.clear(next.x(), next.y(), next.z())) {
                     if (seen.add(next)) {
-                        if (seen.size() > POCKET_CELLS) {
+                        if (seen.size() > max) {
                             return Set.of();
                         }
                         open.add(next);
                     }
-                } else if (onlyByWalls && !grid.wall(next.x(), next.y(), next.z())) {
+                } else if (leak.at(next.x(), next.y(), next.z())) {
                     return Set.of();
                 }
             }

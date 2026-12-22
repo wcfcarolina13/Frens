@@ -35,6 +35,11 @@ class CarveRepairStandPolicyTest {
             public boolean wall(int x, int y, int z) {
                 return !clear(x, y, z);
             }
+
+            @Override
+            public boolean opens(int x, int y, int z) {
+                return false;
+            }
         };
     }
 
@@ -201,8 +206,15 @@ class CarveRepairStandPolicyTest {
             public boolean wall(int x, int y, int z) {
                 return blocks.wall(x, y, z) && !(x == 1 && z == 0);
             }
+
+            @Override
+            public boolean opens(int x, int y, int z) {
+                return x == 1 && z == 0;
+            }
         };
         assertFalse(CarveRepairStandPolicy.walledIn(DEAD_END.get(0), OUTSIDE, door), "a room with a door is no sealed pocket");
+        assertFalse(CarveRepairStandPolicy.shutOff(DEAD_END.get(0), DEAD_END, OUTSIDE, ground(solid)).isEmpty());
+        assertTrue(CarveRepairStandPolicy.shutOff(DEAD_END.get(0), DEAD_END, OUTSIDE, door).isEmpty(), "whoever is inside has the door");
         solid.remove(FEET);
         solid.remove(new Cell(2, 1, 0));
         assertFalse(CarveRepairStandPolicy.walledIn(DEAD_END.get(0), OUTSIDE, ground(solid)), "there is a way in");
@@ -232,6 +244,19 @@ class CarveRepairStandPolicyTest {
         Set<Cell> room = Set.of(INSIDE, new Cell(0, 2, 0));
         assertEquals(room, CarveRepairStandPolicy.shutOff(FEET, open, outside, grid));
         assertEquals(room, CarveRepairStandPolicy.shutOff(HEAD, open, outside, grid));
+        Set<Cell> hall = new HashSet<>();
+        for (int x = -6; x <= 6; x++) {
+            for (int z = -6; z <= 6; z++) {
+                for (int y = 1; y <= 3; y++) {
+                    if (y == 3 || Math.abs(x) == 6 || Math.abs(z) == 6) {
+                        hall.add(new Cell(x, y, z));
+                    }
+                }
+            }
+        }
+        List<Cell> gap = List.of(new Cell(6, 1, 0), new Cell(6, 2, 0));
+        hall.removeAll(gap);
+        assertEquals(11 * 11 * 2, CarveRepairStandPolicy.shutOff(gap.get(0), gap, new Cell(8, 1, 0), ground(hall)).size(), "a whole room");
         assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(FEET, open, INSIDE, grid), "the bot itself is the seal check's job");
         assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(new Cell(5, 1, 0), List.of(), outside, ground(Set.of())), "open ground");
         assertEquals("2 holes I dug are still open near 1, 2, 3: they are the only way to another hole or to someone inside.",

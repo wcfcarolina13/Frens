@@ -342,7 +342,7 @@ final class FortifyCleanupProcessor {
     }
 
     /**
-     * Is a player, another fren, a villager or a pet in a small space that this hole is the only way out of? The seal
+     * Is a player, another fren, a villager or a pet in the hole, or in a space it is the only way out of? The seal
      * check looks after the bot that does the closing, and nobody else.
      */
     private boolean someoneInside(ServerPlayerEntity bot, ServerWorld world, BlockPos pos, java.util.Collection<BlockPos> open) {
@@ -350,10 +350,8 @@ final class FortifyCleanupProcessor {
         CarveRepairStandPolicy.Cell at = cell(bot.getBlockPos());
         Set<CarveRepairStandPolicy.Cell> shut = new java.util.HashSet<>(
                 CarveRepairStandPolicy.shutOff(cell(pos), open.stream().map(FortifyCleanupProcessor::cell).toList(), at, grid));
-        if (shut.isEmpty()) {
-            return false;
-        }
-        net.minecraft.util.math.Box box = new net.minecraft.util.math.Box(pos);
+        net.minecraft.util.math.Box hole = new net.minecraft.util.math.Box(pos);
+        net.minecraft.util.math.Box box = hole;
         for (CarveRepairStandPolicy.Cell c : shut) {
             box = box.union(new net.minecraft.util.math.Box(new BlockPos(c.x(), c.y(), c.z())));
         }
@@ -364,7 +362,7 @@ final class FortifyCleanupProcessor {
                         && (e instanceof net.minecraft.entity.player.PlayerEntity
                         || e instanceof net.minecraft.entity.passive.MerchantEntity
                         || e instanceof net.minecraft.entity.passive.TameableEntity pet && pet.isTamed())
-                        && (shut.contains(cell(e.getBlockPos())) || shut.contains(cell(e.getBlockPos().up())))).isEmpty(), 2_000L, true);
+                        && (e.getBoundingBox().intersects(hole) || shut.contains(cell(e.getBlockPos())) || shut.contains(cell(e.getBlockPos().up())))).isEmpty(), 2_000L, true);
     }
 
     /** Closing this carved hole now would wall in another one that is still open, or somebody. */
@@ -484,6 +482,14 @@ final class FortifyCleanupProcessor {
             public boolean wall(int x, int y, int z) {
                 BlockState state = blocks.isLoaded(x, z) ? blocks.state(x, y, z) : null;
                 return state != null && state.isOpaqueFullCube();
+            }
+
+            @Override
+            public boolean opens(int x, int y, int z) {
+                BlockState state = blocks.isLoaded(x, z) ? blocks.state(x, y, z) : null;
+                return state != null && (state.getBlock() instanceof net.minecraft.block.DoorBlock
+                        || state.getBlock() instanceof net.minecraft.block.FenceGateBlock
+                        || state.getBlock() instanceof net.minecraft.block.TrapdoorBlock);
             }
         };
     }

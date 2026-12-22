@@ -640,8 +640,8 @@ public class WoolSkill implements Skill {
         return false;
     }
 
-    /** Items one chest trip moved, and how many of them were wool. */
-    private record Stored(int items, int wool) {
+    /** Items one chest trip moved, how many of them were wool, and whether the bag holds more that could go in a chest. */
+    private record Stored(int items, int wool, boolean more) {
     }
 
     /**
@@ -676,6 +676,9 @@ public class WoolSkill implements Skill {
                 items += stored.items();
                 wool += stored.wool();
             }
+            if (stored != null && !stored.more()) {
+                break; // the rest of the bag is not for a chest
+            }
         }
         if (items > 0) {
             ChatUtils.sendSystemMessage(source, wool > 0
@@ -694,7 +697,7 @@ public class WoolSkill implements Skill {
         Inventory chest = state.getBlock() instanceof ChestBlock block
                 ? ChestBlock.getInventory(block, state, world, chestPos, true) : null;
         if (chest == null) {
-            return new Stored(0, 0);
+            return new Stored(0, 0, true);
         }
         Inventory bag = bot.getInventory();
         List<WoolDepositPolicy.Kind> kinds = new ArrayList<>();
@@ -707,6 +710,7 @@ public class WoolSkill implements Skill {
         }
         int items = 0;
         int wool = 0;
+        boolean more = false;
         for (int slot : WoolDepositPolicy.slotsToStore(kinds)) {
             ItemStack stack = bag.getStack(slot);
             int moved = insertInto(chest, stack);
@@ -714,10 +718,11 @@ public class WoolSkill implements Skill {
             if (kinds.get(slot) == WoolDepositPolicy.Kind.WOOL) {
                 wool += moved;
             }
+            more |= !stack.isEmpty();
         }
         chest.markDirty();
         bag.markDirty();
-        return new Stored(items, wool);
+        return new Stored(items, wool, more);
     }
 
     /** Moves as much of {@code stack} into {@code inv} as fits, onto matching stacks first. Returns the number moved. */

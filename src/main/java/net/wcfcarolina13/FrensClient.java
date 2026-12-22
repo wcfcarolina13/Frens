@@ -848,6 +848,11 @@ public class FrensClient implements ClientModInitializer {
             String configJson = payload.configJson();
             MinecraftClient syncClient = context.client();
             syncClient.execute(() -> {
+                Integer answered = ConfigJsonUtil.saveNumberOf(configJson);
+                boolean numbered = ConfigJsonUtil.answersByNumber(configJson);
+                if (net.wcfcarolina13.network.configNetworkManager.SAVES.isOutdated(answered, numbered)) {
+                    return;
+                }
                 // The host shares the server's own config object. Writing this copy back over it would
                 // drop the entry of any bot spawned since the copy was made.
                 if (!syncClient.isInSingleplayer()) {
@@ -855,8 +860,7 @@ public class FrensClient implements ClientModInitializer {
                     ConfigJsonUtil.applyConfigJson(configJson);
                 }
                 // A refused save, or another operator's: an open screen must not keep showing the old value.
-                if (net.wcfcarolina13.network.configNetworkManager.SAVES.synced(
-                        ConfigJsonUtil.saveNumberOf(configJson), ConfigJsonUtil.answersByNumber(configJson))
+                if (net.wcfcarolina13.network.configNetworkManager.SAVES.synced(answered, numbered)
                         && syncClient.currentScreen instanceof net.wcfcarolina13.GraphicalUserInterface.SettingsScreen shown) {
                     shown.onSettingsSynced();
                 }

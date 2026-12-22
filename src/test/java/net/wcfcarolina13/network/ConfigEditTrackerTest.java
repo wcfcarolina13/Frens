@@ -35,8 +35,12 @@ class ConfigEditTrackerTest {
         ConfigEditTracker saves = new ConfigEditTracker();
         int number = saves.next();
         saves.sent();
+        assertTrue(saves.isOutdated(null, true));
+        assertFalse(saves.isOutdated(number, true));
+        assertFalse(saves.isOutdated(null, false), "an older server gives no hint");
         assertFalse(saves.synced(null, true));
         assertTrue(saves.synced(number, true));
+        assertFalse(saves.isOutdated(null, true));
         assertTrue(saves.synced(null, true), "with nothing waiting, another operator's change is shown");
     }
 

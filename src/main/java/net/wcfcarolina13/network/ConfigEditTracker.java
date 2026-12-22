@@ -36,6 +36,11 @@ public final class ConfigEditTracker {
         return waiting == 0;
     }
 
+    /** A sync made before the server saw a click that is on its way. Its old values must not replace that click. */
+    public boolean isOutdated(Integer answered, boolean numbered) {
+        return numbered && answered == null && waiting > 0;
+    }
+
     /** Left the server: answers still owed will not come. */
     public void reset() {
         waiting = 0;
