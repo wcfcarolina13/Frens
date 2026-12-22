@@ -2,7 +2,7 @@ package net.wcfcarolina13.GameAI.skills.impl;
 
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
-import net.minecraft.block.entity.ChestBlockEntity;
+import net.minecraft.block.ChestBlock;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.passive.SheepEntity;
 import net.minecraft.inventory.Inventory;
@@ -48,16 +48,17 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Peaceful wool collection: shears adult sheep, collects drops, and deposits blocks if inventory is tight.
+ * Peaceful wool collection: shears adult sheep, collects drops, and when the bag is nearly full puts
+ * the wool (and building blocks, if that is not enough) in a chest near the sheep.
  */
 public class WoolSkill implements Skill {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("skill-wool");
-    private static final int MIN_FREE_SLOTS = 5;
     private static final int PEN_SEARCH_RADIUS = 14;
     private static final int WILD_SEARCH_RADIUS = 48;
     private static final int SHEEP_VERTICAL_RANGE = 18;
     private static final int CHEST_SEARCH_RADIUS = 10;
+    private static final int MAX_CHESTS_TRIED = 4;
     private static final long SCAN_TIMEOUT_MS = 2000L;
     private static final int SUNSET_TIME_OF_DAY = 12000; // day phase; stop when sun starts going down
     private static final long MAX_JOB_MILLIS = 30 * 60_000L; // hard cap (day is ~20 minutes)
@@ -112,7 +113,7 @@ public class WoolSkill implements Skill {
             return SkillExecutionResult.failure("Too late to start wool run.");
         }
 
-        ensureInventorySpace(bot, world, source);
+        int woolStored = ensureInventorySpace(bot, world, source, startPos);
         ChatUtils.sendSystemMessage(source, "Collecting at least " + minWoolToCollect + " wool before sunset.");
         ChatUtils.sendSystemMessage(source, "Looking for sheep within " + radius + " blocks (line-of-sight only).");
 
@@ -120,6 +121,8 @@ public class WoolSkill implements Skill {
         Set<UUID> failedSheepIds = new HashSet<>(); // Track sheep we couldn't reach to avoid oscillating
         long lastFailedClearTime = System.currentTimeMillis();
         int stuckExploreCycles = 0;
+        boolean targetReached = false;
+        boolean headBack = false;
         final long FAILED_CLEAR_INTERVAL_MS = 30_000L; // Reset failed list every 30 seconds to allow wool regrowth
 
         while (System.currentTimeMillis() - startedAt < MAX_JOB_MILLIS) {
@@ -137,12 +140,16 @@ public class WoolSkill implements Skill {
             int now = (int) (world.getTimeOfDay() % 24000L);
             if (now >= SUNSET_TIME_OF_DAY) {
                 ChatUtils.sendSystemMessage(source, "It's getting late, I'm heading back.");
-                returnFromWool(bot, source, startPos, followTargetUuid);
+                headBack = true;
                 break;
             }
 
-            if (!ensureWoolCapacityOrDeposit(bot, world, source)) {
-                break;
+            if (countFreeSlots(bot) == 0) {
+                woolStored += ensureInventorySpace(bot, world, source, startPos);
+                if (countFreeSlots(bot) == 0) {
+                    ChatUtils.sendSystemMessage(source, "I don't have space for more wool. I need a nearby chest to store items.");
+                    break;
+                }
             }
 
             // Opportunistic sweep: pick up nearby drops before finding next sheep
@@ -237,19 +244,26 @@ public class WoolSkill implements Skill {
                 return SkillExecutionResult.failure("Wool job stopped.");
             }
 
-            int collected = countWoolItems(bot.getInventory()) - woolAtStart;
+            int collected = WoolDepositPolicy.gathered(countWoolItems(bot.getInventory()), woolStored, woolAtStart);
             if (collected >= minWoolToCollect) {
                 ChatUtils.sendSystemMessage(source, "Collected at least " + minWoolToCollect + " wool, heading back.");
-                DropSweeper.sweep(source, 14.0, 6.0, 12, 7000L);
-                returnFromWool(bot, source, startPos, followTargetUuid);
-                return SkillExecutionResult.success("Collected " + collected + " wool and sheared " + sheared + " sheep.");
+                targetReached = true;
+                headBack = true;
+                break;
             }
         }
 
-        DropSweeper.sweep(source, 14.0, 6.0, 12, 9000L);
+        // Pick up what is left and store it here, where the chest is, before walking off.
+        DropSweeper.sweep(source, 14.0, 6.0, 12, targetReached ? 7000L : 9000L);
+        int collected = WoolDepositPolicy.gathered(countWoolItems(bot.getInventory()), woolStored, woolAtStart);
+        ensureInventorySpace(bot, world, source, startPos);
+        if (headBack) {
+            returnFromWool(bot, source, startPos, followTargetUuid);
+        }
 
-        ensureInventorySpace(bot, world, source); // final deposit pass
-
+        if (targetReached) {
+            return SkillExecutionResult.success("Collected " + collected + " wool and sheared " + sheared + " sheep.");
+        }
         if (sheared == 0) {
             return SkillExecutionResult.failure("No shearable sheep found nearby.");
         }
@@ -289,12 +303,16 @@ public class WoolSkill implements Skill {
         return 0;
     }
 
+    private static boolean isWool(ItemStack stack) {
+        return stack.getItem().getTranslationKey().contains("wool");
+    }
+
     private int countWoolItems(Inventory inv) {
         int total = 0;
         for (int i = 0; i < inv.size(); i++) {
             ItemStack stack = inv.getStack(i);
             if (stack.isEmpty()) continue;
-            if (stack.getItem().getTranslationKey().contains("wool")) {
+            if (isWool(stack)) {
                 total += stack.getCount();
             }
         }
@@ -620,104 +638,117 @@ public class WoolSkill implements Skill {
         return false;
     }
 
-    private void ensureInventorySpace(ServerPlayerEntity bot, ServerWorld world, ServerCommandSource source) {
-        int free = countFreeSlots(bot.getInventory());
-        if (free >= MIN_FREE_SLOTS) {
-            return;
+    /** Items one chest trip moved, and how many of them were wool. */
+    private record Stored(int items, int wool) {
+    }
+
+    /**
+     * When the bag is nearly full, puts wool and then building blocks in a chest near the bot or near
+     * where the run started. Tries the nearest chests until one takes something.
+     *
+     * @return how much wool went in
+     */
+    private int ensureInventorySpace(ServerPlayerEntity bot, ServerWorld world, ServerCommandSource source, BlockPos startPos) {
+        if (!WoolDepositPolicy.isTight(countFreeSlots(bot))) {
+            return 0;
         }
-        BlockPos chestPos = findNearbyChest(world, bot.getBlockPos(), CHEST_SEARCH_RADIUS);
-        if (chestPos == null) {
+        List<BlockPos> chests = findNearbyChests(world, bot.getBlockPos(), startPos);
+        if (chests.isEmpty()) {
             ChatUtils.sendSystemMessage(source, "Inventory is tight and no chest nearby, proceeding anyway.");
-            return;
+            return 0;
         }
-        boolean reached = moveNextTo(bot, source, chestPos);
-        if (!reached || !BlockInteractionService.canInteract(bot, chestPos)) {
-            ChatUtils.sendSystemMessage(source, "I found a chest, but I can't reach it from here.");
-            return;
-        }
-        // The chest read and the item move both belong on the server thread (getBlockEntity
-        // is null off it, and this skill body runs on a worker).
-        Integer moved = callOnServer(world, () -> {
-            ChestBlockEntity chest = world.getBlockEntity(chestPos) instanceof ChestBlockEntity c ? c : null;
-            return chest == null ? null : depositPreferred(bot.getInventory(), chest);
-        });
-        if (moved == null) {
-            return;
-        }
-        ChatUtils.sendSystemMessage(source, moved > 0 ? "Stored " + moved + " items to free space." : "Chest is full, continuing.");
-    }
-
-    private static <T> T callOnServer(ServerWorld world, java.util.function.Supplier<T> task) {
-        MinecraftServer server = world.getServer();
-        if (server == null || server.isOnThread()) {
-            return task.get();
-        }
-        java.util.concurrent.CompletableFuture<T> future = new java.util.concurrent.CompletableFuture<>();
-        server.execute(() -> {
-            try {
-                future.complete(task.get());
-            } catch (Throwable t) {
-                future.completeExceptionally(t);
+        boolean reachedOne = false;
+        for (BlockPos chestPos : chests) {
+            if (SkillManager.shouldAbortSkill(bot)) {
+                return 0;
             }
-        });
-        try {
-            return future.get(1000L, java.util.concurrent.TimeUnit.MILLISECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return null;
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private int depositPreferred(Inventory from, Inventory to) {
-        int moved = 0;
-        for (int i = 0; i < from.size(); i++) {
-            ItemStack stack = from.getStack(i);
-            if (stack.isEmpty()) continue;
-            if (!DEPOSIT_PREFERRED.contains(stack.getItem())) continue;
-            ItemStack copy = stack.copy();
-            ItemStack leftover = insertInto(to, copy);
-            int deposited = copy.getCount() - leftover.getCount();
-            if (deposited > 0) {
-                stack.decrement(deposited);
-                moved += deposited;
+            if (!moveNextTo(bot, source, chestPos) || !BlockInteractionService.canInteract(bot, chestPos)) {
+                continue;
             }
-            if (countFreeSlots(from) >= MIN_FREE_SLOTS) {
-                break;
+            reachedOne = true;
+            Stored stored = SupplyServerHop.call(world.getServer(), () -> storeIn(bot, world, chestPos), SCAN_TIMEOUT_MS, null);
+            if (stored != null && stored.items() > 0) {
+                LOGGER.info("Wool: stored {} items ({} wool) in chest at {}", stored.items(), stored.wool(), chestPos.toShortString());
+                ChatUtils.sendSystemMessage(source, stored.wool() > 0
+                        ? "Stored " + stored.items() + " items in the chest, " + stored.wool() + " of them wool."
+                        : "Stored " + stored.items() + " items to free space.");
+                return stored.wool();
             }
         }
-        return moved;
+        ChatUtils.sendSystemMessage(source, reachedOne ? "I couldn't put anything in the chest, continuing."
+                : "I found a chest, but I can't reach it from here.");
+        return 0;
     }
 
-    private ItemStack insertInto(Inventory inv, ItemStack stack) {
-        ItemStack remaining = stack.copy();
-        for (int i = 0; i < inv.size(); i++) {
+    /** Server thread only. */
+    private static Stored storeIn(ServerPlayerEntity bot, ServerWorld world, BlockPos chestPos) {
+        BlockState state = world.getBlockState(chestPos);
+        Inventory chest = state.getBlock() instanceof ChestBlock block
+                ? ChestBlock.getInventory(block, state, world, chestPos, true) : null;
+        if (chest == null) {
+            return new Stored(0, 0);
+        }
+        Inventory bag = bot.getInventory();
+        List<WoolDepositPolicy.Kind> kinds = new ArrayList<>();
+        for (int i = 0; i < WoolDepositPolicy.MAIN_SLOTS; i++) {
+            ItemStack stack = bag.getStack(i);
+            kinds.add(stack.isEmpty() ? WoolDepositPolicy.Kind.EMPTY
+                    : isWool(stack) ? WoolDepositPolicy.Kind.WOOL
+                    : DEPOSIT_PREFERRED.contains(stack.getItem()) ? WoolDepositPolicy.Kind.BUILDING_BLOCKS
+                    : WoolDepositPolicy.Kind.OTHER);
+        }
+        int items = 0;
+        int wool = 0;
+        for (int slot : WoolDepositPolicy.slotsToStore(kinds)) {
+            ItemStack stack = bag.getStack(slot);
+            int moved = insertInto(chest, stack);
+            items += moved;
+            if (kinds.get(slot) == WoolDepositPolicy.Kind.WOOL) {
+                wool += moved;
+            }
+        }
+        chest.markDirty();
+        bag.markDirty();
+        return new Stored(items, wool);
+    }
+
+    /** Moves as much of {@code stack} into {@code inv} as fits, onto matching stacks first. Returns the number moved. */
+    private static int insertInto(Inventory inv, ItemStack stack) {
+        int before = stack.getCount();
+        for (int i = 0; i < inv.size() && !stack.isEmpty(); i++) {
             ItemStack slot = inv.getStack(i);
-            if (slot.isEmpty()) {
-                inv.setStack(i, remaining);
-                return ItemStack.EMPTY;
-            }
-            if (ItemStack.areItemsEqual(slot, remaining) && ItemStack.areEqual(slot, remaining) && slot.getCount() < slot.getMaxCount()) {
-                int canAdd = Math.min(slot.getMaxCount() - slot.getCount(), remaining.getCount());
-                slot.increment(canAdd);
-                remaining.decrement(canAdd);
-                if (remaining.isEmpty()) {
-                    return ItemStack.EMPTY;
+            if (!slot.isEmpty() && ItemStack.areItemsAndComponentsEqual(slot, stack)) {
+                int canAdd = Math.min(slot.getMaxCount() - slot.getCount(), stack.getCount());
+                if (canAdd > 0) {
+                    slot.increment(canAdd);
+                    stack.decrement(canAdd);
                 }
             }
         }
-        return remaining;
-    }
-
-    private BlockPos findNearbyChest(ServerWorld world, BlockPos origin, int radius) {
-        for (BlockPos pos : BlockPos.iterate(origin.add(-radius, -1, -radius), origin.add(radius, 2, radius))) {
-            BlockState state = world.getBlockState(pos);
-            if (state.isOf(net.minecraft.block.Blocks.CHEST) || state.isOf(net.minecraft.block.Blocks.TRAPPED_CHEST)) {
-                return pos.toImmutable();
+        for (int i = 0; i < inv.size() && !stack.isEmpty(); i++) {
+            if (inv.getStack(i).isEmpty()) {
+                inv.setStack(i, stack.split(stack.getCount()));
             }
         }
-        return null;
+        return before - stack.getCount();
+    }
+
+    /** Chests near the bot or the start of the run, nearest to the bot first, at most {@link #MAX_CHESTS_TRIED}. */
+    private List<BlockPos> findNearbyChests(ServerWorld world, BlockPos botPos, BlockPos startPos) {
+        Set<BlockPos> found = new HashSet<>();
+        for (BlockPos origin : List.of(botPos, startPos)) {
+            for (BlockPos pos : BlockPos.iterate(origin.add(-CHEST_SEARCH_RADIUS, -1, -CHEST_SEARCH_RADIUS),
+                    origin.add(CHEST_SEARCH_RADIUS, 2, CHEST_SEARCH_RADIUS))) {
+                BlockState state = world.getBlockState(pos);
+                if (state.isOf(Blocks.CHEST) || state.isOf(Blocks.TRAPPED_CHEST)) {
+                    found.add(pos.toImmutable());
+                }
+            }
+        }
+        return found.stream()
+                .sorted(java.util.Comparator.comparingDouble(botPos::getSquaredDistance))
+                .limit(MAX_CHESTS_TRIED)
+                .toList();
     }
 
     private boolean moveNextTo(ServerPlayerEntity bot, ServerCommandSource source, BlockPos target) {
@@ -850,21 +881,6 @@ public class WoolSkill implements Skill {
         return false;
     }
 
-    private boolean ensureWoolCapacityOrDeposit(ServerPlayerEntity bot, ServerWorld world, ServerCommandSource source) {
-        int free = countFreeSlots(bot.getInventory());
-        if (free > 0) {
-            return true;
-        }
-        // If inventory is full, try deposit. If still full, stop with an explanation.
-        ensureInventorySpace(bot, world, source);
-        free = countFreeSlots(bot.getInventory());
-        if (free > 0) {
-            return true;
-        }
-        ChatUtils.sendSystemMessage(source, "I don't have space for more wool. I need a nearby chest to store items.");
-        return false;
-    }
-
     private int findShearsSlot(ServerPlayerEntity bot) {
         for (int i = 0; i < bot.getInventory().size(); i++) {
             ItemStack stack = bot.getInventory().getStack(i);
@@ -884,12 +900,9 @@ public class WoolSkill implements Skill {
         return -1;
     }
 
-    private int countFreeSlots(Inventory inv) {
-        int free = 0;
-        for (int i = 0; i < inv.size(); i++) {
-            if (inv.getStack(i).isEmpty()) free++;
-        }
-        return free;
+    private static int countFreeSlots(ServerPlayerEntity bot) {
+        Inventory bag = bot.getInventory();
+        return WoolDepositPolicy.freeSlots(slot -> bag.getStack(slot).isEmpty());
     }
 
     private void sleep(int ms) {
