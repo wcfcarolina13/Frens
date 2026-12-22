@@ -288,6 +288,9 @@ final class WoodcutCleanupDiagnostics {
     /** What a run that found nothing says when its scans did not reach the whole region in time. */
     static final String PARTIAL_SCAN_LINE = "I checked what I could reach in time and found nothing to clean up.";
 
+    /** Added to the count when a run removed something but part of the area could not be checked. */
+    static final String PARTIAL_AREA_NOTE = " I couldn't check the whole area, so there may be more.";
+
     /**
      * A run that would say "Nothing left to clean up here." although its scans never covered the
      * whole region: it removed nothing, so it cannot vouch for the part it did not look at.
@@ -330,7 +333,8 @@ final class WoodcutCleanupDiagnostics {
         if (isUncoveredNothingToDo(success, logsMined, scaffoldMined, fullyCovered)) {
             return PARTIAL_SCAN_LINE;
         }
-        return playerLine(success, logsMined, scaffoldMined, blockedOnlyByProtection);
+        String line = playerLine(success, logsMined, scaffoldMined, blockedOnlyByProtection);
+        return success && !fullyCovered ? line + PARTIAL_AREA_NOTE : line;
     }
 
     static String playerLine(boolean success, int logsMined, int scaffoldMined, boolean blockedOnlyByProtection) {

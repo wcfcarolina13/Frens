@@ -404,7 +404,9 @@ class WoodcutCleanupSkillTest {
         assertEquals(WoodcutCleanupDiagnostics.PARTIAL_SCAN_LINE,
                 WoodcutCleanupDiagnostics.playerLine(true, 0, 0, false, false));
         assertEquals("Nothing left to clean up here.", WoodcutCleanupDiagnostics.playerLine(true, 0, 0, false, true));
-        assertEquals("Cleaned up 1 log.", WoodcutCleanupDiagnostics.playerLine(true, 1, 0, false, false));
+        assertEquals("Cleaned up 1 log. I couldn't check the whole area, so there may be more.",
+                WoodcutCleanupDiagnostics.playerLine(true, 1, 0, false, false));
+        assertEquals("Cleaned up 3 logs.", WoodcutCleanupDiagnostics.playerLine(true, 3, 0, false, true));
         assertEquals("I couldn't reach the blocks left here.", WoodcutCleanupDiagnostics.playerLine(false, 0, 0, false, false));
         String line = WoodcutCleanupDiagnostics.PARTIAL_SCAN_LINE;
         assertFalse(line.contains("\u2014") || line.contains("\u2013") || line.contains(";"), line);
