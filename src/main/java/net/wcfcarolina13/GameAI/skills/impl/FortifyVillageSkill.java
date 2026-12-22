@@ -4633,16 +4633,6 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
     }
 
 
-    /**
-     * Replace a mined block. For layout blocks ({@code mandatory=true}), uses the
-     * wall material fallback lists and logs a warning on failure so auto-patch can
-     * repair it. For non-layout blocks, best-effort with common materials.
-     */
-    boolean replaceMinedBlock(ServerPlayerEntity bot, ServerWorld world, BlockPos pos,
-                              BlockState originalState, boolean mandatory) {
-        return cleanupProcessor.replaceMinedBlock(bot, world, pos, originalState, mandatory);
-    }
-
     // ── Navigation ──────────────────────────────────────────────
 
     /**
@@ -5034,12 +5024,8 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         walkToTarget(source, bot, walkTarget, 3_500L, "fortify-gate:carve-exit");
 
         // Replace mined blocks (mandatory — they are layout blocks)
-        for (BlockPos pos : mined) {
-            BlockState original = currentLayoutBlockState(pos);
-            if (original != null) {
-                replaceMinedBlock(bot, world, pos, original, true);
-            }
-        }
+        cleanupProcessor.closeGap(bot, world, mined.stream()
+                .map(pos -> new DeferredRepair(pos, currentLayoutBlockState(pos), true)).toList(), "fortify-gate:carve-exit");
 
         boolean outside = !isInsideCurrentFortificationHull(bot);
         if (outside) {

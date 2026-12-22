@@ -38,7 +38,7 @@ final class CarveRepairStandPolicy {
 
     record Cell(int x, int y, int z) {}
 
-    /** The two facts about a block that walking needs. */
+    /** What a block means to somebody who wants to get past it. */
     interface Grid {
         /** A body can be in this block. */
         boolean clear(int x, int y, int z);
@@ -51,6 +51,9 @@ final class CarveRepairStandPolicy {
 
         /** A door, gate or trapdoor: a way out for whoever is behind it. */
         boolean opens(int x, int y, int z);
+
+        /** A ladder, vine or scaffolding: a body can climb through it, but not walk. */
+        boolean climbs(int x, int y, int z);
     }
 
     private interface Leak {
@@ -84,6 +87,11 @@ final class CarveRepairStandPolicy {
             @Override
             public boolean opens(int x, int y, int z) {
                 return !closed.contains(new Cell(x, y, z)) && grid.opens(x, y, z);
+            }
+
+            @Override
+            public boolean climbs(int x, int y, int z) {
+                return !closed.contains(new Cell(x, y, z)) && grid.climbs(x, y, z);
             }
         };
     }
@@ -119,9 +127,12 @@ final class CarveRepairStandPolicy {
         return cutOff(hole, bot, grid, (x, y, z) -> !grid.wall(x, y, z));
     }
 
-    /** The closed spaces next to {@code hole} that would have no way out once it is closed. Empty when there are none. */
+    /**
+     * The closed spaces next to {@code hole} that would have no way out once it is closed. Empty when there are none.
+     * A ladder is as good as air here: it is a way out if it leads out. The bot itself doesn't climb, so nothing else counts it.
+     */
     static Set<Cell> shutOff(Cell hole, Collection<Cell> open, Cell bot, Grid grid) {
-        Grid closed = withClosed(grid, column(hole, open));
+        Grid closed = withClosed(climbable(grid), column(hole, open));
         Set<Cell> shut = new HashSet<>();
         for (Cell part : column(hole, open)) {
             for (int[] n : NEIGHBOURS) {
@@ -132,6 +143,35 @@ final class CarveRepairStandPolicy {
             }
         }
         return shut;
+    }
+
+    private static Grid climbable(Grid grid) {
+        return new Grid() {
+            @Override
+            public boolean clear(int x, int y, int z) {
+                return grid.clear(x, y, z) || grid.climbs(x, y, z);
+            }
+
+            @Override
+            public boolean supports(int x, int y, int z) {
+                return grid.supports(x, y, z);
+            }
+
+            @Override
+            public boolean wall(int x, int y, int z) {
+                return grid.wall(x, y, z);
+            }
+
+            @Override
+            public boolean opens(int x, int y, int z) {
+                return grid.opens(x, y, z);
+            }
+
+            @Override
+            public boolean climbs(int x, int y, int z) {
+                return grid.climbs(x, y, z);
+            }
+        };
     }
 
     private static boolean cutOff(Cell hole, Cell bot, Grid grid, Leak leak) {
@@ -290,9 +330,30 @@ final class CarveRepairStandPolicy {
         return path;
     }
 
+    /** Who a hole can't be closed on right now. NO_ANSWER: the server didn't say in time. */
+    enum Occupied { NOBODY, IN_THE_HOLE, BEHIND_IT, NO_ANSWER }
+
+    /** How long one job waits, all holes together, for people to walk on. */
+    static final long PASSER_BY_WAIT_MS = 10_000L;
+
+    /**
+     * Why the bot gives up on a hole it just failed to close, or null to try again.
+     *
+     * @param reason what was wrong when nobody was in the way
+     * @param lastStand there is no other place left to try from
+     */
+    static String givesUp(Occupied who, String reason, boolean lastStand, long waitedMs) {
+        return switch (who) {
+            case BEHIND_IT -> "NEEDED";
+            case IN_THE_HOLE -> waitedMs < PASSER_BY_WAIT_MS ? null : "OCCUPIED";
+            case NO_ANSWER -> waitedMs < PASSER_BY_WAIT_MS ? null : reason;
+            case NOBODY -> lastStand ? reason : null;
+        };
+    }
+
     /** What the bot says once the job is over, or null when there is nothing to say. */
-    static String report(int closed, int walledIn, int wouldSeal, int needed, int unreachable, int failed, String where) {
-        int left = wouldSeal + needed + unreachable + failed;
+    static String report(int closed, int walledIn, int wouldSeal, int needed, int occupied, int unreachable, int failed, String where) {
+        int left = wouldSeal + needed + occupied + unreachable + failed;
         if (closed == 0 && walledIn == 0 && left == 0) {
             return null;
         }
@@ -320,6 +381,9 @@ final class CarveRepairStandPolicy {
             }
             if (needed > 0) {
                 why.add((needed == 1 ? "it is" : "they are") + " the only way to another hole or to someone inside");
+            }
+            if (occupied > 0) {
+                why.add("somebody was standing in " + (occupied == 1 ? "it" : "them"));
             }
             if (unreachable > 0) {
                 why.add("I can't walk to where I'd close " + (unreachable == 1 ? "it" : "them"));

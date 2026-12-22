@@ -1176,6 +1176,12 @@ public final class BotActions {
      * (e.g., carve repairs after breaking wall blocks for navigation).
      */
     public static PlaceResult forceReplaceBlock(ServerPlayerEntity bot, BlockPos target, List<Item> prioritizedBlocks) {
+        return forceReplaceBlock(bot, target, prioritizedBlocks, other -> false);
+    }
+
+    /** @param spare never place the block on anybody this is true for */
+    public static PlaceResult forceReplaceBlock(ServerPlayerEntity bot, BlockPos target, List<Item> prioritizedBlocks,
+                                                java.util.function.Predicate<net.minecraft.entity.LivingEntity> spare) {
         PlaceResult fallback = new PlaceResult(false, "timeout-or-thread-error");
         return callOnServerThread(bot, () -> {
             ServerWorld world = bot.getCommandSource().getWorld();
@@ -1190,6 +1196,10 @@ public final class BotActions {
 
             if (!world.getBlockState(target).isAir()) {
                 return new PlaceResult(true, null); // already filled
+            }
+            if (!world.getEntitiesByClass(net.minecraft.entity.LivingEntity.class,
+                    new net.minecraft.util.math.Box(target), spare).isEmpty()) {
+                return new PlaceResult(false, "somebody-in-the-way");
             }
             int slot = findPreferredBlockItemSlot(bot, prioritizedBlocks);
             if (slot == -1) {

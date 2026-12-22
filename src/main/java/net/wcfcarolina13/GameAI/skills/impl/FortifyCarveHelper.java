@@ -467,45 +467,12 @@ final class FortifyCarveHelper {
                     // Non-mandatory blocks are natural terrain broken during navigation;
                     // backfilling them blocks the bot's own escape/travel path.
                     boolean replaceTopDown = emergencyTrapSearch || (moved && preferHeadFirstEscapeOrder);
-                    if (replaceTopDown) {
-                        if (overheadOriginal != null && overheadMandatory) {
-                            ReplaceBlockResult result = cleanupProcessor.tryReplaceMinedBlock(bot, world, overheadPos, overheadOriginal, overheadMandatory, replaceContext);
-                            if (!result.success()) {
-                                cleanupProcessor.queueMandatoryCarveRepairIfNeeded(bot, world, overheadPos, overheadOriginal, overheadMandatory, replaceContext);
-                            }
-                        }
-                        if (headOriginal != null && headMandatory) {
-                            ReplaceBlockResult result = cleanupProcessor.tryReplaceMinedBlock(bot, world, headPos, headOriginal, headMandatory, replaceContext);
-                            if (!result.success()) {
-                                cleanupProcessor.queueMandatoryCarveRepairIfNeeded(bot, world, headPos, headOriginal, headMandatory, replaceContext);
-                            }
-                        }
-                        if (feetOriginal != null && feetMandatory) {
-                            ReplaceBlockResult result = cleanupProcessor.tryReplaceMinedBlock(bot, world, feetPos, feetOriginal, feetMandatory, replaceContext);
-                            if (!result.success()) {
-                                cleanupProcessor.queueMandatoryCarveRepairIfNeeded(bot, world, feetPos, feetOriginal, feetMandatory, replaceContext);
-                            }
-                        }
-                    } else {
-                        if (feetOriginal != null && feetMandatory) {
-                            ReplaceBlockResult result = cleanupProcessor.tryReplaceMinedBlock(bot, world, feetPos, feetOriginal, feetMandatory, replaceContext);
-                            if (!result.success()) {
-                                cleanupProcessor.queueMandatoryCarveRepairIfNeeded(bot, world, feetPos, feetOriginal, feetMandatory, replaceContext);
-                            }
-                        }
-                        if (headOriginal != null && headMandatory) {
-                            ReplaceBlockResult result = cleanupProcessor.tryReplaceMinedBlock(bot, world, headPos, headOriginal, headMandatory, replaceContext);
-                            if (!result.success()) {
-                                cleanupProcessor.queueMandatoryCarveRepairIfNeeded(bot, world, headPos, headOriginal, headMandatory, replaceContext);
-                            }
-                        }
-                        if (overheadOriginal != null && overheadMandatory) {
-                            ReplaceBlockResult result = cleanupProcessor.tryReplaceMinedBlock(bot, world, overheadPos, overheadOriginal, overheadMandatory, replaceContext);
-                            if (!result.success()) {
-                                cleanupProcessor.queueMandatoryCarveRepairIfNeeded(bot, world, overheadPos, overheadOriginal, overheadMandatory, replaceContext);
-                            }
-                        }
-                    }
+                    List<DeferredRepair> gap = new ArrayList<>();
+                    if (overheadMandatory) gap.add(new DeferredRepair(overheadPos, overheadOriginal, overheadMandatory));
+                    if (headMandatory) gap.add(new DeferredRepair(headPos, headOriginal, headMandatory));
+                    if (feetMandatory) gap.add(new DeferredRepair(feetPos, feetOriginal, feetMandatory));
+                    if (!replaceTopDown) Collections.reverse(gap);
+                    cleanupProcessor.closeGap(bot, world, gap, replaceContext);
                 }
 
                 if (moved) {

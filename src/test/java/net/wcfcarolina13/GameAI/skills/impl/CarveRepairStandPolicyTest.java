@@ -3,6 +3,7 @@ package net.wcfcarolina13.GameAI.skills.impl;
 import net.wcfcarolina13.GameAI.skills.impl.CarveRepairStandPolicy.Cell;
 import net.wcfcarolina13.GameAI.skills.impl.CarveRepairStandPolicy.Choice;
 import net.wcfcarolina13.GameAI.skills.impl.CarveRepairStandPolicy.Grid;
+import net.wcfcarolina13.GameAI.skills.impl.CarveRepairStandPolicy.Occupied;
 import net.wcfcarolina13.GameAI.skills.impl.CarveRepairStandPolicy.Outcome;
 import org.junit.jupiter.api.Test;
 
@@ -38,6 +39,11 @@ class CarveRepairStandPolicyTest {
 
             @Override
             public boolean opens(int x, int y, int z) {
+                return false;
+            }
+
+            @Override
+            public boolean climbs(int x, int y, int z) {
                 return false;
             }
         };
@@ -143,10 +149,10 @@ class CarveRepairStandPolicyTest {
 
     @Test
     void thePlayerHearsWhatWasLeftOpenAndWhy() {
-        assertNull(CarveRepairStandPolicy.report(0, 0, 0, 0, 0, 0, ""));
-        assertEquals("Closed 2 holes I had dug to get around.", CarveRepairStandPolicy.report(2, 0, 0, 0, 0, 0, ""));
+        assertNull(CarveRepairStandPolicy.report(0, 0, 0, 0, 0, 0, 0, ""));
+        assertEquals("Closed 2 holes I had dug to get around.", CarveRepairStandPolicy.report(2, 0, 0, 0, 0, 0, 0, ""));
         assertEquals("1 hole I dug is still open near 1, 2, 3: closing it would shut me in.",
-                CarveRepairStandPolicy.report(0, 0, 1, 0, 0, 0, "1, 2, 3"));
+                CarveRepairStandPolicy.report(0, 0, 1, 0, 0, 0, 0, "1, 2, 3"));
     }
 
     /** The room at the origin, a hole dug west into its thick wall, and the way out dug east. Seen in the game 2026-12-22. */
@@ -211,6 +217,11 @@ class CarveRepairStandPolicyTest {
             public boolean opens(int x, int y, int z) {
                 return x == 1 && z == 0;
             }
+
+            @Override
+            public boolean climbs(int x, int y, int z) {
+                return false;
+            }
         };
         assertFalse(CarveRepairStandPolicy.walledIn(DEAD_END.get(0), OUTSIDE, door), "a room with a door is no sealed pocket");
         assertFalse(CarveRepairStandPolicy.shutOff(DEAD_END.get(0), DEAD_END, OUTSIDE, ground(solid)).isEmpty());
@@ -219,7 +230,7 @@ class CarveRepairStandPolicyTest {
         solid.remove(new Cell(2, 1, 0));
         assertFalse(CarveRepairStandPolicy.walledIn(DEAD_END.get(0), OUTSIDE, ground(solid)), "there is a way in");
         assertEquals("2 holes I dug are shut inside solid blocks where I can't get to them, so I left them.",
-                CarveRepairStandPolicy.report(0, 2, 0, 0, 0, 0, ""));
+                CarveRepairStandPolicy.report(0, 2, 0, 0, 0, 0, 0, ""));
     }
 
     /** All three places that close a carved hole ask first whether it would wall in another. */
@@ -260,7 +271,95 @@ class CarveRepairStandPolicyTest {
         assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(FEET, open, INSIDE, grid), "the bot itself is the seal check's job");
         assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(new Cell(5, 1, 0), List.of(), outside, ground(Set.of())), "open ground");
         assertEquals("2 holes I dug are still open near 1, 2, 3: they are the only way to another hole or to someone inside.",
-                CarveRepairStandPolicy.report(0, 0, 0, 2, 0, 0, "1, 2, 3"));
+                CarveRepairStandPolicy.report(0, 0, 0, 2, 0, 0, 0, "1, 2, 3"));
+    }
+
+    /** A cellar with a carved hole in its side and a one-block ladder shaft up through its roof. */
+    private static Grid cellar(int ladderTop, Cell... carved) {
+        Set<Cell> solid = pocket(1, carved);
+        solid.removeIf(c -> c.x() == 0 && c.z() == 0);
+        if (ladderTop < 3) {
+            solid.add(new Cell(0, 3, 0));
+        }
+        Grid blocks = ground(solid);
+        return new Grid() {
+            @Override
+            public boolean clear(int x, int y, int z) {
+                return blocks.clear(x, y, z) && !climbs(x, y, z);
+            }
+
+            @Override
+            public boolean supports(int x, int y, int z) {
+                return blocks.supports(x, y, z);
+            }
+
+            @Override
+            public boolean wall(int x, int y, int z) {
+                return blocks.wall(x, y, z);
+            }
+
+            @Override
+            public boolean opens(int x, int y, int z) {
+                return false;
+            }
+
+            @Override
+            public boolean climbs(int x, int y, int z) {
+                return x == 0 && z == 0 && y >= 2 && y <= ladderTop;
+            }
+        };
+    }
+
+    @Test
+    void aLadderIsAWayOutWhenItLeadsOut() {
+        List<Cell> open = List.of(FEET, HEAD);
+        Cell outside = new Cell(2, 1, 0);
+        assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(FEET, open, outside, cellar(3, FEET, HEAD)));
+        assertEquals(Set.of(INSIDE, new Cell(0, 2, 0)),
+                CarveRepairStandPolicy.shutOff(FEET, open, outside, cellar(2, FEET, HEAD)),
+                "this one ends at the ceiling, and whoever hangs on it is inside too");
+    }
+
+    /** Somebody walking through the hole is waited for. Somebody who lives behind it isn't. */
+    @Test
+    void aPasserByGetsTimeToWalkOn() {
+        long wait = CarveRepairStandPolicy.PASSER_BY_WAIT_MS;
+        for (Occupied who : List.of(Occupied.IN_THE_HOLE, Occupied.NO_ANSWER)) {
+            assertNull(CarveRepairStandPolicy.givesUp(who, "FAILED", true, 0L), "tried again: " + who);
+            assertNull(CarveRepairStandPolicy.givesUp(who, "FAILED", true, wait - 1));
+        }
+        assertEquals("OCCUPIED", CarveRepairStandPolicy.givesUp(Occupied.IN_THE_HOLE, "FAILED", false, wait));
+        assertEquals("FAILED", CarveRepairStandPolicy.givesUp(Occupied.NO_ANSWER, "FAILED", false, wait));
+        assertEquals("NEEDED", CarveRepairStandPolicy.givesUp(Occupied.BEHIND_IT, "FAILED", false, 0L));
+        assertNull(CarveRepairStandPolicy.givesUp(Occupied.NOBODY, "UNREACHABLE", false, 0L), "another stand");
+        assertEquals("UNREACHABLE", CarveRepairStandPolicy.givesUp(Occupied.NOBODY, "UNREACHABLE", true, 0L));
+    }
+
+    @Test
+    void thePlayerHearsThatSomebodyStoodInTheHole() {
+        assertEquals("1 hole I dug is still open near 1, 2, 3: somebody was standing in it.",
+                CarveRepairStandPolicy.report(0, 0, 0, 0, 1, 0, 0, "1, 2, 3"));
+        assertEquals("2 holes I dug are still open near 1, 2, 3: somebody was standing in them.",
+                CarveRepairStandPolicy.report(0, 0, 0, 0, 2, 0, 0, "1, 2, 3"));
+    }
+
+    /** The repair right after breaking through asks who is in the gap, like the queued ones, and never buries anybody. */
+    @Test
+    void theRepairRightAfterTheBreakLooksForPeopleFirst() throws IOException {
+        Path dir = Path.of("src/main/java/net/wcfcarolina13/GameAI/skills/impl");
+        String carve = Files.readString(dir.resolve("FortifyCarveHelper.java"));
+        int from = carve.indexOf("// Walk through the gap toward a point");
+        int to = carve.indexOf("Break-through success", from);
+        assertTrue(from > 0 && to > from);
+        assertFalse(carve.substring(from, to).contains("tryReplaceMinedBlock("), "closed without looking");
+        assertFalse(Files.readString(dir.resolve("FortifyVillageSkill.java")).contains("replaceMinedBlock("), "the gate exit too");
+        String cleanup = Files.readString(dir.resolve("FortifyCleanupProcessor.java"));
+        String gap = cleanup.substring(cleanup.indexOf("void closeGap("));
+        assertTrue(gap.indexOf("stillNeeded(") > 0 && gap.indexOf("stillNeeded(") < gap.indexOf("tryReplaceMinedBlock("));
+        assertTrue(cleanup.contains("forceReplaceBlock(bot, pos, replacements, other -> isSomebody(other, bot))"),
+                "the forced placement skips vanilla's own check for people");
+        assertTrue(cleanup.contains("state.isIn(net.minecraft.registry.tag.BlockTags.CLIMBABLE)"), "ladders are told to the policy");
+        assertTrue(cleanup.contains("CarveRepairStandPolicy.givesUp(who,"), "and so are people in the hole");
     }
 
     /** Every fortify job has to settle its carved holes before its layout is dropped. */
