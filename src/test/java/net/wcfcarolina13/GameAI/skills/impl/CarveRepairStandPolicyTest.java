@@ -138,10 +138,10 @@ class CarveRepairStandPolicyTest {
 
     @Test
     void thePlayerHearsWhatWasLeftOpenAndWhy() {
-        assertNull(CarveRepairStandPolicy.report(0, 0, 0, 0, 0, ""));
-        assertEquals("Closed 2 holes I had dug to get around.", CarveRepairStandPolicy.report(2, 0, 0, 0, 0, ""));
+        assertNull(CarveRepairStandPolicy.report(0, 0, 0, 0, 0, 0, ""));
+        assertEquals("Closed 2 holes I had dug to get around.", CarveRepairStandPolicy.report(2, 0, 0, 0, 0, 0, ""));
         assertEquals("1 hole I dug is still open near 1, 2, 3: closing it would shut me in.",
-                CarveRepairStandPolicy.report(0, 0, 1, 0, 0, "1, 2, 3"));
+                CarveRepairStandPolicy.report(0, 0, 1, 0, 0, 0, "1, 2, 3"));
     }
 
     /** The room at the origin, a hole dug west into its thick wall, and the way out dug east. Seen in the game 2026-12-22. */
@@ -207,7 +207,7 @@ class CarveRepairStandPolicyTest {
         solid.remove(new Cell(2, 1, 0));
         assertFalse(CarveRepairStandPolicy.walledIn(DEAD_END.get(0), OUTSIDE, ground(solid)), "there is a way in");
         assertEquals("2 holes I dug are shut inside solid blocks where I can't get to them, so I left them.",
-                CarveRepairStandPolicy.report(0, 2, 0, 0, 0, ""));
+                CarveRepairStandPolicy.report(0, 2, 0, 0, 0, 0, ""));
     }
 
     /** All three places that close a carved hole ask first whether it would wall in another. */
@@ -216,11 +216,26 @@ class CarveRepairStandPolicyTest {
         Path dir = Path.of("src/main/java/net/wcfcarolina13/GameAI/skills/impl");
         String carve = Files.readString(dir.resolve("FortifyCarveHelper.java"));
         String cleanup = Files.readString(dir.resolve("FortifyCleanupProcessor.java"));
-        assertTrue(carve.indexOf("wallsInOpenRepair(") > 0
-                && carve.indexOf("wallsInOpenRepair(") < carve.indexOf("tryReplaceMinedBlock(bot, world, pos, repair.state()"));
-        assertTrue(cleanup.indexOf("if (wallsInOpenRepair(") > 0
-                && cleanup.indexOf("if (wallsInOpenRepair(") < cleanup.indexOf("tryReplaceMinedBlock(bot, world, pos, task.originalState"));
-        assertTrue(cleanup.contains("why = \"wallsInAnother\";"));
+        assertTrue(carve.indexOf("stillNeeded(") > 0
+                && carve.indexOf("stillNeeded(") < carve.indexOf("tryReplaceMinedBlock(bot, world, pos, repair.state()"));
+        assertTrue(cleanup.indexOf("if (stillNeeded(") > 0
+                && cleanup.indexOf("if (stillNeeded(") < cleanup.indexOf("tryReplaceMinedBlock(bot, world, pos, task.originalState"));
+        assertTrue(cleanup.contains("why = \"stillNeeded\";"));
+    }
+
+    /** Closing a hole from outside must not shut in whoever is still behind it. */
+    @Test
+    void theSpaceBehindAHoleIsKnownBeforeItIsClosed() {
+        Grid grid = ground(pocket(1, FEET, HEAD));
+        List<Cell> open = List.of(FEET, HEAD);
+        Cell outside = new Cell(2, 1, 0);
+        Set<Cell> room = Set.of(INSIDE, new Cell(0, 2, 0));
+        assertEquals(room, CarveRepairStandPolicy.shutOff(FEET, open, outside, grid));
+        assertEquals(room, CarveRepairStandPolicy.shutOff(HEAD, open, outside, grid));
+        assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(FEET, open, INSIDE, grid), "the bot itself is the seal check's job");
+        assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(new Cell(5, 1, 0), List.of(), outside, ground(Set.of())), "open ground");
+        assertEquals("2 holes I dug are still open near 1, 2, 3: they are the only way to another hole or to someone inside.",
+                CarveRepairStandPolicy.report(0, 0, 0, 2, 0, 0, "1, 2, 3"));
     }
 
     /** Every fortify job has to settle its carved holes before its layout is dropped. */

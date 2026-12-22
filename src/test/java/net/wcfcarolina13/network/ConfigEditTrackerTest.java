@@ -13,27 +13,52 @@ class ConfigEditTrackerTest {
     @Test
     void theAnswerToTheOnlySaveIsShown() {
         ConfigEditTracker saves = new ConfigEditTracker();
+        int number = saves.next();
         saves.sent();
-        assertTrue(saves.synced());
+        assertTrue(saves.synced(number, true));
     }
 
     @Test
     void theAnswerToAnEarlierClickIsNot() {
         ConfigEditTracker saves = new ConfigEditTracker();
+        int first = saves.next();
         saves.sent();
+        int second = saves.next();
         saves.sent();
-        assertFalse(saves.synced());
-        assertTrue(saves.synced());
+        assertFalse(saves.synced(first, true));
+        assertTrue(saves.synced(second, true));
+    }
+
+    /** A bot spawning sends a sync too. It was made before the server saw the click, so it still has the old value. */
+    @Test
+    void aSyncForAnotherReasonIsNoAnswer() {
+        ConfigEditTracker saves = new ConfigEditTracker();
+        int number = saves.next();
+        saves.sent();
+        assertFalse(saves.synced(null, true));
+        assertTrue(saves.synced(number, true));
+        assertTrue(saves.synced(null, true), "with nothing waiting, another operator's change is shown");
     }
 
     @Test
-    void anotherOperatorsChangeIsShown() {
+    void anOlderServerAnswersEachSaveWithOneSync() {
         ConfigEditTracker saves = new ConfigEditTracker();
-        assertTrue(saves.synced());
-        assertTrue(saves.synced());
+        saves.sent();
+        saves.sent();
+        assertFalse(saves.synced(null, false));
+        assertTrue(saves.synced(null, false));
         saves.sent();
         saves.reset();
-        assertTrue(saves.synced());
+        assertTrue(saves.synced(null, false));
+    }
+
+    @Test
+    void theNumberTravelsInTheJson() {
+        assertEquals(7, ConfigJsonUtil.saveNumberOf(ConfigJsonUtil.withSaveNumber("{\"a\":1}", 7)));
+        assertEquals("{\"a\":1}", ConfigJsonUtil.withSaveNumber("{\"a\":1}", null));
+        assertNull(ConfigJsonUtil.saveNumberOf("{\"saveNumber\":\"x\"}"));
+        assertFalse(ConfigJsonUtil.answersByNumber("{}"));
+        assertTrue(ConfigJsonUtil.answersByNumber("{\"mergesBotControls\":true}"));
     }
 
     @Test

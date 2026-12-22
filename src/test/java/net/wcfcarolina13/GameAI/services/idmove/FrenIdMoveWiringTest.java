@@ -37,7 +37,7 @@ class FrenIdMoveWiringTest {
     @Test
     void aFrenWithAnUnreadableChangeStaysOut() throws IOException {
         inOrder("GameAI/services/idmove/FrenIdMoveService.java",
-                "HALF_CHANGED.contains(key) || UNREADABLE.containsKey(key)", "queue.aliasesOf(e.file()", "UNREADABLE.put(");
+                "UNREADABLE.containsKey(FrenIdMoveQueue.fileName(alias)", "queue.aliasesOf(e.file()", "UNREADABLE.put(e.file().getFileName()");
     }
 
     @Test

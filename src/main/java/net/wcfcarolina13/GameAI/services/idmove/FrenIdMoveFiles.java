@@ -443,6 +443,7 @@ public final class FrenIdMoveFiles {
         }
         // All of it is checked before the first write. A file that is still as it was needs no backup.
         List<String> lost = new ArrayList<>();
+        java.util.Set<String> noCopy = new java.util.HashSet<>();
         for (Entry e : m.files) {
             if (!isFrenOnly(e) && (e.from == null || !e.from.equals(e.to))) {
                 throw new IOException("a shared file can't be added, moved or removed: " + e.from + " -> " + e.to);
@@ -454,7 +455,12 @@ public final class FrenIdMoveFiles {
                 target(e, e.to);
             }
             if (e.replacedBackup != null && !Files.isRegularFile(inside(dir, e.replacedBackup))) {
-                lost.add(e.to);
+                noCopy.add(e.to);
+                Path there = target(e, e.to);
+                // Neither missing nor ours: the change never got to it.
+                if (!Files.exists(there) || sha256(Files.readAllBytes(there)).equals(e.written)) {
+                    lost.add(e.to);
+                }
             }
         }
         for (Entry e : m.files) {
@@ -481,7 +487,7 @@ public final class FrenIdMoveFiles {
             Path file = target(e, e.to);
             if (e.replacedBackup == null) {
                 Files.deleteIfExists(file);
-            } else if (!lost.contains(e.to)) {
+            } else if (!noCopy.contains(e.to)) {
                 AtomicStoreWriter.writeBytes(file, Files.readAllBytes(inside(dir, e.replacedBackup)));
             } else if (Files.exists(file) && sha256(Files.readAllBytes(file)).equals(e.written)) {
                 // What was here before is gone with its backup copy. Only this fren's own copy is left to clear away.

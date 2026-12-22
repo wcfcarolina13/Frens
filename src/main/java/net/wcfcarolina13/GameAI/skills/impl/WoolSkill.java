@@ -183,6 +183,7 @@ public class WoolSkill implements Skill {
                     if (WoolExplorePolicy.shouldGiveUp(stuckExploreCycles)) {
                         LOGGER.warn("Wool: {} consecutive stuck explore cycles; stopping", stuckExploreCycles);
                         ChatUtils.sendSystemMessage(source, "I'm stuck and can't reach any sheep, so I'm stopping wool.");
+                        ensureInventorySpace(bot, world, source, startPos);
                         return SkillExecutionResult.failure("Stuck: could not reach any sheep.");
                     }
                     sleep((int) WoolExplorePolicy.STUCK_PAUSE_MS);
@@ -212,6 +213,7 @@ public class WoolSkill implements Skill {
             if (!ensureShearsEquipped(bot)) {
                 LOGGER.warn("Lost shears, attempting to re-equip or craft");
                 if (!ensureShears(bot, source)) {
+                    ensureInventorySpace(bot, world, source, startPos);
                     return SkillExecutionResult.failure("Lost shears and cannot replace.");
                 }
             }
@@ -644,7 +646,7 @@ public class WoolSkill implements Skill {
 
     /**
      * When the bag is nearly full, puts wool and then building blocks in a chest near the bot or near
-     * where the run started. Tries the nearest chests until one takes something.
+     * where the run started. Goes on to the next chest while the bag is still nearly full.
      *
      * @return how much wool went in
      */
@@ -658,9 +660,11 @@ public class WoolSkill implements Skill {
             return 0;
         }
         boolean reachedOne = false;
+        int items = 0;
+        int wool = 0;
         for (BlockPos chestPos : chests) {
-            if (SkillManager.shouldAbortSkill(bot)) {
-                return 0;
+            if (SkillManager.shouldAbortSkill(bot) || !WoolDepositPolicy.isTight(countFreeSlots(bot))) {
+                break;
             }
             if (!moveNextTo(bot, source, chestPos) || !BlockInteractionService.canInteract(bot, chestPos)) {
                 continue;
@@ -669,15 +673,19 @@ public class WoolSkill implements Skill {
             Stored stored = SupplyServerHop.call(world.getServer(), () -> storeIn(bot, world, chestPos), SCAN_TIMEOUT_MS, null);
             if (stored != null && stored.items() > 0) {
                 LOGGER.info("Wool: stored {} items ({} wool) in chest at {}", stored.items(), stored.wool(), chestPos.toShortString());
-                ChatUtils.sendSystemMessage(source, stored.wool() > 0
-                        ? "Stored " + stored.items() + " items in the chest, " + stored.wool() + " of them wool."
-                        : "Stored " + stored.items() + " items to free space.");
-                return stored.wool();
+                items += stored.items();
+                wool += stored.wool();
             }
         }
-        ChatUtils.sendSystemMessage(source, reachedOne ? "I couldn't put anything in the chest, continuing."
-                : "I found a chest, but I can't reach it from here.");
-        return 0;
+        if (items > 0) {
+            ChatUtils.sendSystemMessage(source, wool > 0
+                    ? "Stored " + items + " items in the chest, " + wool + " of them wool."
+                    : "Stored " + items + " items to free space.");
+        } else if (!SkillManager.shouldAbortSkill(bot)) {
+            ChatUtils.sendSystemMessage(source, reachedOne ? "I couldn't put anything in the chest, continuing."
+                    : "I found a chest, but I can't reach it from here.");
+        }
+        return wool;
     }
 
     /** Server thread only. */

@@ -47,10 +47,15 @@ public final class FrenIdMoveQueue {
         this.dir = world.resolve("frens/id-migration");
     }
 
-    private Path file(String alias) {
+    /** Where the waiting change of this fren is kept. */
+    public static String fileName(String alias) {
         // The hash keeps "New.Bot" and "New_Bot" apart, which have the same name once sanitized.
-        return dir.resolve("pending-" + BotAliasFileName.sanitize(alias) + "-"
-                + Integer.toHexString(alias.toLowerCase(Locale.ROOT).hashCode()) + ".json");
+        return "pending-" + BotAliasFileName.sanitize(alias) + "-"
+                + Integer.toHexString(alias.toLowerCase(Locale.ROOT).hashCode()) + ".json";
+    }
+
+    private Path file(String alias) {
+        return dir.resolve(fileName(alias));
     }
 
     public Pending get(String alias) throws IOException {

@@ -287,8 +287,6 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         ServerWorld world = (ServerWorld) bot.getEntityWorld();
         MinecraftServer server = world.getServer();
 
-        cleanupHelper.setWorldKey(FortificationPersistenceService.serverWorldKey(server, world));
-
         // Parse arguments
         String args = getArgument(context);
         if (args != null && !args.isBlank()) {
@@ -462,6 +460,7 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         }
 
         this.currentLayout = layout;
+        cleanupHelper.setWorldKey(FortificationPersistenceService.serverWorldKey(server, world));
         entombmentHelper.updateLayout(layout);
         this.gateRoutingFailures = 0;
         try {
@@ -932,6 +931,7 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         }
 
         this.currentLayout = layout;
+        cleanupHelper.setWorldKey(FortificationPersistenceService.serverWorldKey(server, world));
         entombmentHelper.updateLayout(layout);
         this.gateRoutingFailures = 0;
         try {
@@ -1956,6 +1956,7 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
                                             Set<Integer> completedEdges, int startEdgeIndex,
                                             int priorBlocksPlaced) {
         this.currentLayout = layout;
+        cleanupHelper.setWorldKey(FortificationPersistenceService.serverWorldKey(server, world));
         entombmentHelper.updateLayout(layout);
         this.gateRoutingFailures = 0;
         try {

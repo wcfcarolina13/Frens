@@ -434,6 +434,19 @@ class FrenIdMoveFilesTest {
         assertFalse(Files.exists(dir.resolve("manifest.json")));
     }
 
+    /** The server died before it got to that file: the original is still there, so nothing is gone. */
+    @Test
+    void aReplacedFileThatWasNeverReachedIsNotReportedAsGone() throws IOException {
+        String target = INV + "bob_" + NEW + ".nbt";
+        write(target, "an old leftover");
+        Map<String, String> before = tree();
+        Path dir = move();
+        Files.delete(dir.resolve(target));
+        write(target, "an old leftover");
+        assertEquals(List.of(), files.putBack(dir, "move", "Bob", OLD, NEW, finish(() -> { })));
+        assertEquals(before, tree());
+    }
+
     @Test
     void aBackupThatIsReallyNeededStopsPuttingBackBeforeTheFirstWrite() throws IOException {
         Path dir = move();

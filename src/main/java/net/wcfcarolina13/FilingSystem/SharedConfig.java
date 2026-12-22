@@ -64,6 +64,8 @@ public class SharedConfig {
      * map with what it gets, and has to be sent all of them.
      */
     public Boolean mergesBotControls;
+    /** The number of a client's save, and in the sync that answers it. See {@link net.wcfcarolina13.network.ConfigEditTracker}. */
+    public Integer saveNumber;
 
     public SharedConfig() {
     }

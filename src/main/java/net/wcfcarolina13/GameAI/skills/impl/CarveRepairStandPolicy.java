@@ -78,13 +78,7 @@ final class CarveRepairStandPolicy {
      * open holes right above and below count as closed too, since they go in one after the other.
      */
     static boolean wallsInAnother(Cell hole, Collection<Cell> open, Cell bot, Grid grid) {
-        Set<Cell> column = new HashSet<>();
-        column.add(hole);
-        for (Cell other : open) {
-            if (other.x() == hole.x() && other.z() == hole.z() && Math.abs(other.y() - hole.y()) <= 1) {
-                column.add(other);
-            }
-        }
+        Set<Cell> column = column(hole, open);
         Grid closed = withClosed(grid, column);
         for (Cell other : open) {
             if (!column.contains(other) && cutOff(other, bot, closed, false) && !cutOff(other, bot, grid, false)) {
@@ -94,12 +88,43 @@ final class CarveRepairStandPolicy {
         return false;
     }
 
+    private static Set<Cell> column(Cell hole, Collection<Cell> open) {
+        Set<Cell> column = new HashSet<>();
+        column.add(hole);
+        for (Cell other : open) {
+            if (other.x() == hole.x() && other.z() == hole.z() && Math.abs(other.y() - hole.y()) <= 1) {
+                column.add(other);
+            }
+        }
+        return column;
+    }
+
     /** The hole is inside solid blocks: no way to it, nothing to see, and nothing but wall around the pocket it is in. */
     static boolean walledIn(Cell hole, Cell bot, Grid grid) {
         return cutOff(hole, bot, grid, true);
     }
 
+    /** The small spaces next to {@code hole} that would have no way out once it is closed. Empty when there are none. */
+    static Set<Cell> shutOff(Cell hole, Collection<Cell> open, Cell bot, Grid grid) {
+        Grid closed = withClosed(grid, column(hole, open));
+        Set<Cell> shut = new HashSet<>();
+        for (Cell part : column(hole, open)) {
+            for (int[] n : NEIGHBOURS) {
+                Cell next = new Cell(part.x() + n[0], part.y() + n[1], part.z() + n[2]);
+                if (closed.clear(next.x(), next.y(), next.z()) && !shut.contains(next)) {
+                    shut.addAll(pocket(next, bot, closed, false));
+                }
+            }
+        }
+        return shut;
+    }
+
     private static boolean cutOff(Cell hole, Cell bot, Grid grid, boolean onlyByWalls) {
+        return !pocket(hole, bot, grid, onlyByWalls).isEmpty();
+    }
+
+    /** The space {@code hole} is in when it is small and the bot is not in it, otherwise nothing. */
+    private static Set<Cell> pocket(Cell hole, Cell bot, Grid grid, boolean onlyByWalls) {
         Set<Cell> seen = new HashSet<>();
         ArrayDeque<Cell> open = new ArrayDeque<>();
         seen.add(hole);
@@ -107,23 +132,23 @@ final class CarveRepairStandPolicy {
         while (!open.isEmpty()) {
             Cell at = open.poll();
             if (at.x() == bot.x() && at.z() == bot.z() && (at.y() == bot.y() || at.y() == bot.y() + 1)) {
-                return false;
+                return Set.of();
             }
             for (int[] n : NEIGHBOURS) {
                 Cell next = new Cell(at.x() + n[0], at.y() + n[1], at.z() + n[2]);
                 if (grid.clear(next.x(), next.y(), next.z())) {
                     if (seen.add(next)) {
                         if (seen.size() > POCKET_CELLS) {
-                            return false;
+                            return Set.of();
                         }
                         open.add(next);
                     }
                 } else if (onlyByWalls && !grid.wall(next.x(), next.y(), next.z())) {
-                    return false;
+                    return Set.of();
                 }
             }
         }
-        return true;
+        return seen;
     }
 
     /** With every hole closed, can the bot still walk around from {@code from}? */
@@ -251,8 +276,8 @@ final class CarveRepairStandPolicy {
     }
 
     /** What the bot says once the job is over, or null when there is nothing to say. */
-    static String report(int closed, int walledIn, int wouldSeal, int unreachable, int failed, String where) {
-        int left = wouldSeal + unreachable + failed;
+    static String report(int closed, int walledIn, int wouldSeal, int needed, int unreachable, int failed, String where) {
+        int left = wouldSeal + needed + unreachable + failed;
         if (closed == 0 && walledIn == 0 && left == 0) {
             return null;
         }
@@ -277,6 +302,9 @@ final class CarveRepairStandPolicy {
             List<String> why = new ArrayList<>();
             if (wouldSeal > 0) {
                 why.add("closing " + (wouldSeal == 1 ? "it" : "them") + " would shut me in");
+            }
+            if (needed > 0) {
+                why.add((needed == 1 ? "it is" : "they are") + " the only way to another hole or to someone inside");
             }
             if (unreachable > 0) {
                 why.add("I can't walk to where I'd close " + (unreachable == 1 ? "it" : "them"));

@@ -386,4 +386,14 @@ class SharedConfigSnapshotTest {
         assertEquals(new ManualConfig.BotControlSettings().isAutoRespawnOnDeath(),
                 cfg.getOrCreateBotControl("New", "w#2").isAutoRespawnOnDeath(), "the profile is per world");
     }
+
+    /** "On" is written with every click in Bot Controls. Copied, it would switch off a recruited fren's resurrection ritual. */
+    @Test
+    void aNewBotDoesNotTakeAutoRespawnOnFromTheProfile() throws Exception {
+        ManualConfig cfg = newRealConfig();
+        cfg.getOrCreateBotControl("default", "w#1").setAutoRespawnOnDeath(true);
+        ManualConfig.BotControlSettings fresh = cfg.getOrCreateBotControl("Recruit", "w#1");
+        fresh.setSpawnMode("play");
+        assertFalse(fresh.isAutoRespawnOnDeath());
+    }
 }

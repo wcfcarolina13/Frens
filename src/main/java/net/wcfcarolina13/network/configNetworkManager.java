@@ -36,14 +36,15 @@ public final class configNetworkManager {
 
     // ------------------------------------------------------------------ client -> server
 
-    /** Client-side: push the local config JSON to the server (no-op when the server lacks the mod). */
     /** Client-side: this player's saves the server has not answered yet. */
     public static final ConfigEditTracker SAVES = new ConfigEditTracker();
 
+    /** Client-side: push the local config JSON to the server (no-op when the server lacks the mod). */
     public static void sendSaveConfigPacket(String json) {
         if (json == null) {
             return;
         }
+        json = ConfigJsonUtil.withSaveNumber(json, SAVES.next());
         if (!ConfigPayloadSizePolicy.fitsSavePayload(json)) {
             // The encode runs later in the netty pipeline, so the catch below could never stop an
             // overflow from disconnecting the player (finding 15). Skip the send instead.
@@ -128,12 +129,18 @@ public final class configNetworkManager {
 
     /** Server-side: push the authoritative shared config to a single real player. */
     public static void sendConfigSync(ServerPlayerEntity player) {
+        sendConfigSync(player, null);
+    }
+
+    /** @param answers the number of {@code player}'s save that this answers, or null */
+    private static void sendConfigSync(ServerPlayerEntity player, Integer answers) {
         if (!isRealPlayer(player)) {
             return;
         }
         try {
             if (ServerPlayNetworking.canSend(player, ConfigSyncPayload.ID)) {
-                ServerPlayNetworking.send(player, new ConfigSyncPayload(serverConfigJson(player.getEntityWorld().getServer())));
+                ServerPlayNetworking.send(player, new ConfigSyncPayload(ConfigJsonUtil.withSaveNumber(
+                        serverConfigJson(player.getEntityWorld().getServer()), answers)));
             }
         } catch (Throwable t) {
             Frens.LOGGER.warn("sendConfigSync failed: {}", String.valueOf(t));
@@ -142,6 +149,11 @@ public final class configNetworkManager {
 
     /** Server-side: push the authoritative shared config to every connected real player. */
     public static void broadcastConfigSync(MinecraftServer server) {
+        broadcastConfigSync(server, null, null);
+    }
+
+    /** For {@code saver} it is also the answer to the save numbered {@code answers}. */
+    private static void broadcastConfigSync(MinecraftServer server, ServerPlayerEntity saver, Integer answers) {
         if (server == null) {
             return;
         }
@@ -152,7 +164,8 @@ public final class configNetworkManager {
             }
             try {
                 if (ServerPlayNetworking.canSend(player, ConfigSyncPayload.ID)) {
-                    ServerPlayNetworking.send(player, new ConfigSyncPayload(json));
+                    ServerPlayNetworking.send(player, new ConfigSyncPayload(
+                            player == saver ? ConfigJsonUtil.withSaveNumber(json, answers) : json));
                 }
             } catch (Throwable t) {
                 Frens.LOGGER.warn("broadcastConfigSync failed for {}: {}", player.getName().getString(), String.valueOf(t));
@@ -210,6 +223,7 @@ public final class configNetworkManager {
                 return;
             }
             String json = payload.configJson();
+            Integer number = ConfigJsonUtil.saveNumberOf(json);
             context.server().execute(() -> {
                 if (!canEditConfig(context.server(), sender)) {
                     long now = System.currentTimeMillis();
@@ -222,13 +236,13 @@ public final class configNetworkManager {
                     } else {
                         Frens.LOGGER.debug("Repeated rejected config save from non-operator {}", sender.getName().getString());
                     }
-                    sendConfigSync(sender);
+                    sendConfigSync(sender, number);
                     return;
                 }
                 SharedConfig before = SharedConfig.capture(Frens.CONFIG);
                 if (!ConfigJsonUtil.applySaveJson(json, Frens.CONFIG)) {
                     Frens.LOGGER.warn("Config save from {} could not be applied", sender.getName().getString());
-                    sendConfigSync(sender);
+                    sendConfigSync(sender, number);
                     return;
                 }
                 ManualConfig config = Frens.CONFIG;
@@ -254,7 +268,7 @@ public final class configNetworkManager {
                 } catch (Throwable t) {
                     Frens.LOGGER.warn("refreshBotPreferences failed after config save: {}", String.valueOf(t));
                 }
-                broadcastConfigSync(context.server());
+                broadcastConfigSync(context.server(), sender, number);
             });
         });
 

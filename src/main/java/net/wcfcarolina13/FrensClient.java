@@ -855,7 +855,8 @@ public class FrensClient implements ClientModInitializer {
                     ConfigJsonUtil.applyConfigJson(configJson);
                 }
                 // A refused save, or another operator's: an open screen must not keep showing the old value.
-                if (net.wcfcarolina13.network.configNetworkManager.SAVES.synced()
+                if (net.wcfcarolina13.network.configNetworkManager.SAVES.synced(
+                        ConfigJsonUtil.saveNumberOf(configJson), ConfigJsonUtil.answersByNumber(configJson))
                         && syncClient.currentScreen instanceof net.wcfcarolina13.GraphicalUserInterface.SettingsScreen shown) {
                     shown.onSettingsSynced();
                 }

@@ -669,6 +669,11 @@ public class ManualConfig {
             // A new bot starts from the "default" profile of this world when an admin has set one.
             BotControlSettings profile = "default".equalsIgnoreCase(key) ? null : getEffectiveBotControl("default", worldKey);
             BotControlSettings created = profile != null ? profile.copy() : new BotControlSettings();
+            // Bot Controls writes this one out with every click, so "on" says nothing about what was chosen. Unset leaves
+            // it to how the bot joined: a recruited fren keeps its resurrection ritual, a spawned one respawns.
+            if (Boolean.TRUE.equals(created.getRawAutoRespawnOnDeath())) {
+                created.setAutoRespawnOnDeath(null);
+            }
             worldMap.put(worldKey, created);
             return created;
         }

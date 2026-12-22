@@ -62,6 +62,32 @@ public final class ConfigJsonUtil {
         return GSON.toJson(snapshot);
     }
 
+    /** {@code json} with the number of the save it is, or that it answers. Unchanged when there is none. */
+    public static String withSaveNumber(String json, Integer number) {
+        JsonObject object = number == null ? null : parseObject(json);
+        if (object == null) {
+            return json;
+        }
+        object.addProperty("saveNumber", number);
+        return GSON.toJson(object);
+    }
+
+    /** The save number in {@code json}, or null. */
+    public static Integer saveNumberOf(String json) {
+        JsonObject object = parseObject(json);
+        try {
+            return object != null && object.has("saveNumber") ? (Integer) object.get("saveNumber").getAsInt() : null;
+        } catch (RuntimeException notANumber) {
+            return null;
+        }
+    }
+
+    /** True when the sender is a server that sends save numbers back (1.1.321 on, like merging). */
+    public static boolean answersByNumber(String json) {
+        JsonObject object = parseObject(json);
+        return object != null && object.has("mergesBotControls");
+    }
+
     /** Merges {@code json} onto {@code Frens.CONFIG}. Returns false when nothing was applied. */
     public static boolean applyConfigJson(String json) {
         ManualConfig config = null;

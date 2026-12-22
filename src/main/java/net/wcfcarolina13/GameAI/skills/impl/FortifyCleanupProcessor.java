@@ -131,10 +131,10 @@ final class FortifyCleanupProcessor {
                     FortifyCleanupHelper.incrementReason(skipReasons, "sealRisk");
                     continue;
                 }
-                if (wallsInOpenRepair(bot, world, pos, List.of())) {
-                    cleanupHelper.noteSkip(task, "wallsInAnother");
+                if (stillNeeded(bot, world, pos, List.of())) {
+                    cleanupHelper.noteSkip(task, "stillNeeded");
                     skipped++;
-                    FortifyCleanupHelper.incrementReason(skipReasons, "wallsInAnother");
+                    FortifyCleanupHelper.incrementReason(skipReasons, "stillNeeded");
                     continue;
                 }
                 if (!ops.isWithinReach(bot, pos)) {
@@ -269,6 +269,10 @@ final class FortifyCleanupProcessor {
                                     t -> CarveRepairStandPolicy.wallsInAnother(cell(t.pos), hopeful, cell(at), grid))
                             .thenComparingDouble(t -> at.getSquaredDistance(t.pos))).orElseThrow();
             Set<CarveRepairStandPolicy.Cell> stands = tried.computeIfAbsent(task, t -> new java.util.HashSet<>());
+            if (CarveRepairStandPolicy.wallsInAnother(cell(task.pos), hopeful, cell(at), grid)) {
+                left.put(task, "NEEDED"); // every hole that could go first has had its turn
+                continue;
+            }
             CarveRepairStandPolicy.Choice choice =
                     CarveRepairStandPolicy.choose(cell(at), cell(task.pos), holes, stands, grid);
             if (choice.outcome() != CarveRepairStandPolicy.Outcome.STAND) {
@@ -284,7 +288,9 @@ final class FortifyCleanupProcessor {
             }
             closeFromHere(bot, world, open, hopeful, grid);
             open = stillOpen(world);
-            if (open.contains(task) && stands.size() >= SETTLE_MAX_STANDS) {
+            if (open.contains(task) && someoneInside(bot, world, task.pos, open.stream().map(t -> t.pos).toList())) {
+                left.put(task, "NEEDED");
+            } else if (open.contains(task) && stands.size() >= SETTLE_MAX_STANDS) {
                 left.put(task, "FAILED");
             }
             left.keySet().retainAll(open);
@@ -294,6 +300,7 @@ final class FortifyCleanupProcessor {
         open = stillOpen(world);
         int closed = started - walledIn - open.size();
         int wouldSeal = 0;
+        int needed = 0;
         int unreachable = 0;
         int failed = 0;
         for (DeferredCleanupTask task : open) {
@@ -301,20 +308,21 @@ final class FortifyCleanupProcessor {
             cleanupHelper.noteSkip(task, "settle:" + why);
             switch (why) {
                 case "WOULD_SEAL" -> wouldSeal++;
+                case "NEEDED" -> needed++;
                 case "FAILED" -> failed++;
                 default -> unreachable++;
             }
         }
-        LOGGER.info("[FortifyCleanup] settle started={} closed={} walledIn={} remaining={} wouldSeal={} unreachable={} failed={} botPos={} open={}",
-                started, closed, walledIn, open.size(), wouldSeal, unreachable, failed,
+        LOGGER.info("[FortifyCleanup] settle started={} closed={} walledIn={} remaining={} wouldSeal={} needed={} unreachable={} failed={} botPos={} open={}",
+                started, closed, walledIn, open.size(), wouldSeal, needed, unreachable, failed,
                 bot.getBlockPos().toShortString(), open.stream().map(t -> t.pos.toShortString()).toList());
-        return CarveRepairStandPolicy.report(closed, walledIn, wouldSeal, unreachable, failed,
+        return CarveRepairStandPolicy.report(closed, walledIn, wouldSeal, needed, unreachable, failed,
                 open.isEmpty() ? "" : open.get(0).pos.toShortString());
     }
 
     /** The open holes that may still get closed. One that was given up on no longer keeps the exit in front of it open. */
     private static List<CarveRepairStandPolicy.Cell> hopeful(List<DeferredCleanupTask> open, Map<DeferredCleanupTask, String> left) {
-        return open.stream().filter(t -> !left.containsKey(t) || "WOULD_SEAL".equals(left.get(t))).map(t -> cell(t.pos)).toList();
+        return open.stream().filter(t -> !left.containsKey(t) || "WOULD_SEAL".equals(left.get(t)) || "NEEDED".equals(left.get(t))).map(t -> cell(t.pos)).toList();
     }
 
     /** Takes holes out of the queue that ended up inside solid blocks: only digging the wall open again would reach them. */
@@ -322,7 +330,8 @@ final class FortifyCleanupProcessor {
         CarveRepairStandPolicy.Grid grid = gridOf(world);
         int dropped = 0;
         for (DeferredCleanupTask task : open) {
-            if (CarveRepairStandPolicy.walledIn(cell(task.pos), cell(bot.getBlockPos()), grid)) {
+            if (CarveRepairStandPolicy.walledIn(cell(task.pos), cell(bot.getBlockPos()), grid)
+                    && !someoneInside(bot, world, task.pos, List.of())) {
                 LOGGER.info("[FortifyCleanup] settle left {}: walled in, nothing to reach it from", task.pos.toShortString());
                 cleanupHelper.noteResolved(task);
                 cleanupHelper.queue.remove(task);
@@ -332,13 +341,40 @@ final class FortifyCleanupProcessor {
         return dropped;
     }
 
-    /** Closing this carved hole now would wall in another one that is still open. */
-    boolean wallsInOpenRepair(ServerPlayerEntity bot, ServerWorld world, BlockPos pos, java.util.Collection<BlockPos> alsoOpen) {
+    /**
+     * Is a player, another fren, a villager or a pet in a small space that this hole is the only way out of? The seal
+     * check looks after the bot that does the closing, and nobody else.
+     */
+    private boolean someoneInside(ServerPlayerEntity bot, ServerWorld world, BlockPos pos, java.util.Collection<BlockPos> open) {
+        CarveRepairStandPolicy.Grid grid = gridOf(world);
+        CarveRepairStandPolicy.Cell at = cell(bot.getBlockPos());
+        Set<CarveRepairStandPolicy.Cell> shut = new java.util.HashSet<>(
+                CarveRepairStandPolicy.shutOff(cell(pos), open.stream().map(FortifyCleanupProcessor::cell).toList(), at, grid));
+        if (shut.isEmpty()) {
+            return false;
+        }
+        net.minecraft.util.math.Box box = new net.minecraft.util.math.Box(pos);
+        for (CarveRepairStandPolicy.Cell c : shut) {
+            box = box.union(new net.minecraft.util.math.Box(new BlockPos(c.x(), c.y(), c.z())));
+        }
+        net.minecraft.util.math.Box area = box;
+        // No answer from the server counts as somebody: the hole then waits for the next pass.
+        return net.wcfcarolina13.GameAI.services.supply.SupplyServerHop.call(world.getServer(), () ->
+                !world.getEntitiesByClass(net.minecraft.entity.LivingEntity.class, area, e -> e != bot && e.isAlive()
+                        && (e instanceof net.minecraft.entity.player.PlayerEntity
+                        || e instanceof net.minecraft.entity.passive.MerchantEntity
+                        || e instanceof net.minecraft.entity.passive.TameableEntity pet && pet.isTamed())
+                        && (shut.contains(cell(e.getBlockPos())) || shut.contains(cell(e.getBlockPos().up())))).isEmpty(), 2_000L, true);
+    }
+
+    /** Closing this carved hole now would wall in another one that is still open, or somebody. */
+    boolean stillNeeded(ServerPlayerEntity bot, ServerWorld world, BlockPos pos, java.util.Collection<BlockPos> alsoOpen) {
         Set<CarveRepairStandPolicy.Cell> open = new java.util.HashSet<>();
         cleanupHelper.openCarveRepairs().forEach(t -> open.add(cell(t.pos)));
         alsoOpen.forEach(p -> open.add(cell(p)));
         open.removeIf(c -> !world.getBlockState(new BlockPos(c.x(), c.y(), c.z())).isAir());
-        return CarveRepairStandPolicy.wallsInAnother(cell(pos), open, cell(bot.getBlockPos()), gridOf(world));
+        return CarveRepairStandPolicy.wallsInAnother(cell(pos), open, cell(bot.getBlockPos()), gridOf(world))
+                || someoneInside(bot, world, pos, open.stream().map(c -> new BlockPos(c.x(), c.y(), c.z())).toList());
     }
 
     /** Open carved holes in this world. The ones something else has filled since leave the queue here. */
@@ -373,8 +409,9 @@ final class FortifyCleanupProcessor {
                 why = "sealRisk";
             } else if (CarveRepairStandPolicy.wallsInAnother(cell(task.pos),
                     hopeful.stream().filter(c -> world.getBlockState(new BlockPos(c.x(), c.y(), c.z())).isAir()).toList(),
-                    cell(bot.getBlockPos()), gridOf(world))) {
-                why = "wallsInAnother";
+                    cell(bot.getBlockPos()), gridOf(world))
+                    || someoneInside(bot, world, task.pos, open.stream().map(t -> t.pos).toList())) {
+                why = "stillNeeded";
             } else if (!ops.hasLineOfSight(world, bot, bot.getEyePos(), task.pos)) {
                 why = "blockedLOS";
             } else {

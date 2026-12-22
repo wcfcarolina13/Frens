@@ -71,7 +71,7 @@ public final class FrenIdMoveService {
     /** True when spawning this fren now would, or could, mix its old and new files. */
     public static boolean mustNotSpawn(String alias) {
         String key = alias.toLowerCase(Locale.ROOT);
-        return HALF_CHANGED.contains(key) || UNREADABLE.containsKey(key);
+        return HALF_CHANGED.contains(key) || UNREADABLE.containsKey(FrenIdMoveQueue.fileName(alias).toLowerCase(Locale.ROOT));
     }
 
     /** What to tell the player who wanted this fren, or null when it may spawn. */
@@ -245,7 +245,7 @@ public final class FrenIdMoveService {
     private record Fren(String alias, String id, ServerPlayerEntity online) {}
 
     private static void refuseUnreadable(String alias) throws Refused {
-        String file = UNREADABLE.get(alias.toLowerCase(Locale.ROOT));
+        String file = UNREADABLE.get(FrenIdMoveQueue.fileName(alias).toLowerCase(Locale.ROOT));
         if (file != null) {
             throw new Refused(unreadable(alias, file));
         }
@@ -399,7 +399,8 @@ public final class FrenIdMoveService {
                 // It may have been part-way, and only this file could tell. So its fren stays out until someone looked.
                 List<String> whose = queue.aliasesOf(e.file(), Frens.CONFIG.getBotGameProfile().keySet());
                 String shown = world(server).relativize(e.file()).toString();
-                whose.forEach(alias -> UNREADABLE.put(alias.toLowerCase(Locale.ROOT), shown));
+                // Kept by file, not by fren: the settings that list the frens may be gone too.
+                UNREADABLE.put(e.file().getFileName().toString().toLowerCase(Locale.ROOT), shown);
                 STARTUP_NOTES.add(whose.isEmpty() ? "A waiting ID change could not be read: " + e.getMessage()
                         : unreadable(String.join(", ", whose), shown));
             });
