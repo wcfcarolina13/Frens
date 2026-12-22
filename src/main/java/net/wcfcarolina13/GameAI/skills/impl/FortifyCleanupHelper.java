@@ -30,6 +30,28 @@ final class FortifyCleanupHelper {
     final List<DeferredCleanupTask> queue = new ArrayList<>();
     /** Timestamp of the last queue process pass — used for throttling. */
     long lastProcessMs = 0L;
+    /** World of the job that is running, set when it starts. */
+    private String worldKey;
+
+    void setWorldKey(String key) {
+        worldKey = key;
+    }
+
+    /** Tasks left over from another save or dimension are not for this job: the same coordinates mean another block. */
+    boolean isForThisWorld(DeferredCleanupTask task) {
+        return task != null && java.util.Objects.equals(task.worldKey, worldKey);
+    }
+
+    /** Carved holes still open in this job's world. */
+    List<DeferredCleanupTask> openCarveRepairs() {
+        List<DeferredCleanupTask> open = new ArrayList<>();
+        for (DeferredCleanupTask task : queue) {
+            if (isForThisWorld(task) && task.kind == FortifyCleanupKind.CARVE_REPAIR && task.pos != null) {
+                open.add(task);
+            }
+        }
+        return open;
+    }
 
     // ── queue management ───────────────────────────────────────────────────────
 
@@ -39,9 +61,9 @@ final class FortifyCleanupHelper {
         if (kind == null || pos == null) return;
         for (DeferredCleanupTask task : queue) {
             if (task == null) continue;
-            if (task.kind == kind && pos.equals(task.pos)) return;
+            if (task.kind == kind && pos.equals(task.pos) && isForThisWorld(task)) return;
         }
-        queue.add(new DeferredCleanupTask(kind, pos, originalState, mandatory, context));
+        queue.add(new DeferredCleanupTask(kind, pos, originalState, mandatory, context, worldKey));
     }
 
     /** Queue CARVE_REPAIR tasks for all unresolved repairs in a carve session. */

@@ -287,6 +287,8 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         ServerWorld world = (ServerWorld) bot.getEntityWorld();
         MinecraftServer server = world.getServer();
 
+        cleanupHelper.setWorldKey(FortificationPersistenceService.serverWorldKey(server, world));
+
         // Parse arguments
         String args = getArgument(context);
         if (args != null && !args.isBlank()) {
@@ -790,6 +792,7 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
                 ScaffoldService.teardownTrackedScaffolds(bot,
                         scaffoldKeepBlocks(bot, world, "tracked-scaffold-teardown"));
             } finally {
+                settleCarveRepairs(source, bot, world);
                 this.currentLayout = null;
                 this.scaffoldKeepView = null;
                 this.scaffoldKeepWorld = null;
@@ -1258,6 +1261,7 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         return SkillExecutionResult.success("Auto-patched " + grandTotalRepaired + " blocks across " + passNumber + " passes." + cavitySummary);
 
         } finally {
+            settleCarveRepairs(source, bot, world);
             this.currentLayout = null;
             this.scaffoldKeepView = null;
             this.scaffoldKeepWorld = null;
@@ -2170,6 +2174,7 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
         }
 
         } finally {
+            settleCarveRepairs(source, bot, world);
             this.currentLayout = null;
             this.scaffoldKeepView = null;
             this.scaffoldKeepWorld = null;
@@ -4590,6 +4595,18 @@ public final class FortifyVillageSkill implements Skill, FortifySkillOps.Fortify
     @Override
     public void processDeferredFortifyCleanupQueue(ServerPlayerEntity bot, ServerWorld world, String context) {
         cleanupProcessor.processDeferredFortifyCleanupQueue(bot, world, context);
+    }
+
+    /** Last step of a job, while its layout is still loaded: close the holes the bot carved and left behind. */
+    private void settleCarveRepairs(ServerCommandSource source, ServerPlayerEntity bot, ServerWorld world) {
+        try {
+            String said = cleanupProcessor.settleCarveRepairs(bot, world);
+            if (said != null) {
+                ChatUtils.sendChatMessages(source, "§7[Fortify] " + said);
+            }
+        } catch (RuntimeException e) {
+            LOGGER.warn("[FortifyCleanup] settle failed", e);
+        }
     }
 
     @Override

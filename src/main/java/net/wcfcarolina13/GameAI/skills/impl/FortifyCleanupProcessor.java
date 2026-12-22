@@ -7,8 +7,10 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
 import net.wcfcarolina13.Entity.LookController;
 import net.wcfcarolina13.GameAI.BotActions;
+import net.wcfcarolina13.GameAI.services.ChunkBlockReader;
 import net.wcfcarolina13.GameAI.services.SafePositionService;
 import net.wcfcarolina13.GameAI.services.construction.ScaffoldService;
 import net.wcfcarolina13.GameAI.skills.SkillManager;
@@ -92,6 +94,9 @@ final class FortifyCleanupProcessor {
             DeferredCleanupTask task = it.next();
             if (task == null || task.pos == null) {
                 it.remove();
+                continue;
+            }
+            if (!cleanupHelper.isForThisWorld(task)) {
                 continue;
             }
             if (task.nextEligibleMs > now) {
@@ -219,6 +224,160 @@ final class FortifyCleanupProcessor {
                     context, started, repaired, removedScaffold, alreadyResolved, skipped, sealRiskSkips,
                     cleanupHelper.queue.size(), FortifyCleanupHelper.formatReasonSummary(skipReasons));
         }
+    }
+
+    // ── end of a job ───────────────────────────────────────────────────────────
+
+    private static final long SETTLE_BUDGET_MS = 60_000L;
+
+    /**
+     * Closes the holes the bot carved during the job and could not close at the time, because it was standing in the
+     * pocket they led out of or had already walked on. Walks (never mines) to a stand with open ground around it, then
+     * leaves each repair to the same seal check as always.
+     *
+     * @return what to tell the player, or null when there is nothing to say
+     */
+    String settleCarveRepairs(ServerPlayerEntity bot, ServerWorld world) {
+        if (bot == null || world == null || bot.isRemoved() || SkillManager.shouldAbortSkill(bot)) {
+            return null;
+        }
+        List<DeferredCleanupTask> open = stillOpen(world);
+        if (open.isEmpty()) {
+            return null;
+        }
+        long deadline = System.currentTimeMillis() + SETTLE_BUDGET_MS;
+        int started = open.size();
+        Map<DeferredCleanupTask, String> left = new LinkedHashMap<>();
+        while (left.size() < open.size() && System.currentTimeMillis() < deadline && !SkillManager.shouldAbortSkill(bot)) {
+            BlockPos at = bot.getBlockPos();
+            CarveRepairStandPolicy.Grid grid = gridOf(world);
+            DeferredCleanupTask task = open.stream().filter(t -> !left.containsKey(t))
+                    .min(java.util.Comparator.comparingDouble(t -> at.getSquaredDistance(t.pos))).orElseThrow();
+            List<CarveRepairStandPolicy.Cell> holes = open.stream().map(t -> cell(t.pos)).toList();
+            CarveRepairStandPolicy.Choice choice =
+                    CarveRepairStandPolicy.choose(cell(at), cell(task.pos), holes, grid);
+            if (choice.outcome() != CarveRepairStandPolicy.Outcome.STAND) {
+                left.put(task, choice.outcome().name());
+                continue;
+            }
+            if (!walkPath(bot, choice.path(), deadline)) {
+                left.put(task, "UNREACHABLE");
+                continue;
+            }
+            closeFromHere(bot, world, open, grid);
+            open = stillOpen(world);
+            if (open.contains(task)) {
+                left.put(task, "FAILED");
+            }
+            left.keySet().retainAll(open);
+        }
+        BotActions.stop(bot);
+        int wouldSeal = 0;
+        int unreachable = 0;
+        int failed = 0;
+        for (DeferredCleanupTask task : open) {
+            String why = left.getOrDefault(task, "UNREACHABLE");
+            cleanupHelper.noteSkip(task, "settle:" + why);
+            switch (why) {
+                case "WOULD_SEAL" -> wouldSeal++;
+                case "FAILED" -> failed++;
+                default -> unreachable++;
+            }
+        }
+        LOGGER.info("[FortifyCleanup] settle started={} closed={} remaining={} wouldSeal={} unreachable={} failed={} botPos={} open={}",
+                started, started - open.size(), open.size(), wouldSeal, unreachable, failed,
+                bot.getBlockPos().toShortString(), open.stream().map(t -> t.pos.toShortString()).toList());
+        return CarveRepairStandPolicy.report(started - open.size(), wouldSeal, unreachable, failed,
+                open.isEmpty() ? "" : open.get(0).pos.toShortString());
+    }
+
+    /** Open carved holes in this world. The ones something else has filled since leave the queue here. */
+    private List<DeferredCleanupTask> stillOpen(ServerWorld world) {
+        List<DeferredCleanupTask> open = new ArrayList<>();
+        for (DeferredCleanupTask task : cleanupHelper.openCarveRepairs()) {
+            if (task.originalState == null || !world.getBlockState(task.pos).isAir()) {
+                cleanupHelper.noteResolved(task);
+                cleanupHelper.queue.remove(task);
+            } else {
+                open.add(task);
+            }
+        }
+        return open;
+    }
+
+    /** Closes what can be closed from where the bot stands, the farthest first so a near block doesn't hide a far one. */
+    private void closeFromHere(ServerPlayerEntity bot, ServerWorld world, List<DeferredCleanupTask> open,
+                               CarveRepairStandPolicy.Grid grid) {
+        List<CarveRepairStandPolicy.Cell> holes = open.stream().map(t -> cell(t.pos)).toList();
+        if (!CarveRepairStandPolicy.staysFree(cell(bot.getBlockPos()), holes, grid)) {
+            return;
+        }
+        List<DeferredCleanupTask> order = new ArrayList<>(open);
+        BlockPos at = bot.getBlockPos();
+        order.sort(java.util.Comparator.comparingDouble((DeferredCleanupTask t) -> at.getSquaredDistance(t.pos)).reversed());
+        for (DeferredCleanupTask task : order) {
+            if (ctx.wouldRepairSealCurrentExit(bot, world, task.pos)
+                    || !ops.isWithinReach(bot, task.pos)
+                    || !ops.hasLineOfSight(world, bot, bot.getEyePos(), task.pos)) {
+                continue;
+            }
+            LookController.faceBlock(bot, task.pos);
+            tryReplaceMinedBlock(bot, world, task.pos, task.originalState, task.mandatory, "fortify-settle");
+        }
+    }
+
+    /** Follows a path of neighbouring cells. False when the bot stops getting closer. */
+    private boolean walkPath(ServerPlayerEntity bot, List<CarveRepairStandPolicy.Cell> path, long deadline) {
+        for (CarveRepairStandPolicy.Cell step : path) {
+            BlockPos pos = new BlockPos(step.x(), step.y(), step.z());
+            Vec3d centre = Vec3d.ofBottomCenter(pos);
+            long stepDeadline = Math.min(deadline, System.currentTimeMillis() + 2_500L);
+            while (true) {
+                double dx = bot.getX() - centre.x;
+                double dz = bot.getZ() - centre.z;
+                if (dx * dx + dz * dz < 0.12D && Math.abs(bot.getY() - centre.y) < 0.6D) {
+                    break;
+                }
+                if (System.currentTimeMillis() > stepDeadline || SkillManager.shouldAbortSkill(bot)) {
+                    LOGGER.info("[FortifyCleanup] settle walk stopped at {} on the way to {}",
+                            bot.getBlockPos().toShortString(), pos.toShortString());
+                    return false;
+                }
+                LookController.faceBlock(bot, pos);
+                if (bot.isOnGround() && centre.y > bot.getY() + 0.6D) {
+                    BotActions.jump(bot);
+                }
+                BotActions.applyMovementInput(bot, centre, 0.2D);
+                ops.sleepQuiet(50L);
+            }
+        }
+        BotActions.stop(bot);
+        ops.sleepQuiet(100L);
+        return true;
+    }
+
+    private static CarveRepairStandPolicy.Cell cell(BlockPos pos) {
+        return new CarveRepairStandPolicy.Cell(pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    private static CarveRepairStandPolicy.Grid gridOf(ServerWorld world) {
+        ChunkBlockReader blocks = new ChunkBlockReader(world);
+        return new CarveRepairStandPolicy.Grid() {
+            @Override
+            public boolean clear(int x, int y, int z) {
+                BlockState state = blocks.isLoaded(x, z) ? blocks.state(x, y, z) : null;
+                return state != null && state.getFluidState().isEmpty() && (state.isAir() || state.isReplaceable())
+                        && !state.isIn(net.minecraft.registry.tag.BlockTags.FIRE);
+            }
+
+            @Override
+            public boolean supports(int x, int y, int z) {
+                BlockState state = blocks.isLoaded(x, z) ? blocks.state(x, y, z) : null;
+                return state != null && !state.isAir() && !state.isReplaceable()
+                        && !state.getCollisionShape(world, new BlockPos(x, y, z)).isEmpty()
+                        && !state.isOf(net.minecraft.block.Blocks.MAGMA_BLOCK) && !state.isOf(net.minecraft.block.Blocks.CACTUS);
+            }
+        };
     }
 
     static ReplaceFailureKind classifyReplaceFailureKind(String reason) {

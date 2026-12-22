@@ -165,6 +165,8 @@ final class DeferredCleanupTask {
     final BlockState originalState;
     final boolean mandatory;
     final String context;
+    /** The save and dimension the block is in: the queue outlives a job, and even a world. */
+    final String worldKey;
     int attempts;
     final long queuedAtMs;
     long lastAttemptMs;
@@ -172,7 +174,8 @@ final class DeferredCleanupTask {
     String lastFailureReason;
 
     DeferredCleanupTask(FortifyCleanupKind kind, BlockPos pos, BlockState originalState,
-                        boolean mandatory, String context) {
+                        boolean mandatory, String context, String worldKey) {
+        this.worldKey = worldKey;
         this.kind = kind;
         this.pos = pos == null ? null : pos.toImmutable();
         this.originalState = originalState;
