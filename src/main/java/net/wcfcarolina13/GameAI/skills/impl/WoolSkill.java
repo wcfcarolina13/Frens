@@ -31,6 +31,7 @@ import net.wcfcarolina13.GameAI.services.SafePositionService;
 import net.wcfcarolina13.GameAI.services.ToolProvisionService;
 import net.wcfcarolina13.GameAI.services.MovementService;
 import net.wcfcarolina13.GameAI.services.BlockInteractionService;
+import net.wcfcarolina13.GameAI.services.supply.SupplyServerHop;
 import net.wcfcarolina13.GameAI.skills.Skill;
 import net.wcfcarolina13.GameAI.skills.SkillContext;
 import net.wcfcarolina13.GameAI.skills.SkillExecutionResult;
@@ -57,6 +58,7 @@ public class WoolSkill implements Skill {
     private static final int WILD_SEARCH_RADIUS = 48;
     private static final int SHEEP_VERTICAL_RANGE = 18;
     private static final int CHEST_SEARCH_RADIUS = 10;
+    private static final long SCAN_TIMEOUT_MS = 2000L;
     private static final int SUNSET_TIME_OF_DAY = 12000; // day phase; stop when sun starts going down
     private static final long MAX_JOB_MILLIS = 30 * 60_000L; // hard cap (day is ~20 minutes)
     private static final int DEFAULT_MIN_WOOL = 16;
@@ -144,13 +146,17 @@ public class WoolSkill implements Skill {
             }
 
             // Opportunistic sweep: pick up nearby drops before finding next sheep
-            if (!world.getEntitiesByClass(ItemEntity.class,
+            if (SupplyServerHop.call(world.getServer(), () -> !world.getEntitiesByClass(ItemEntity.class,
                     Box.from(Vec3d.of(bot.getBlockPos())).expand(8, 4, 8),
-                    e -> e.isAlive()).isEmpty()) {
+                    e -> e.isAlive()).isEmpty(), SCAN_TIMEOUT_MS, false)) {
                 DropSweeper.sweep(source, 8.0, 4.0, 4, 3000L);
             }
 
             List<SheepEntity> candidates = visibleSheep(bot, world, radius);
+            if (candidates == null) {
+                sleep(250); // the server is behind: look again instead of walking off to explore
+                continue;
+            }
             // Filter out sheep we already failed to reach (avoid oscillation)
             int beforeFilter = candidates.size();
             candidates.removeIf(s -> failedSheepIds.contains(s.getUuid()));
@@ -493,18 +499,21 @@ public class WoolSkill implements Skill {
         return null;
     }
 
+    /**
+     * Shearable adult sheep in range, nearest first; null when the server did not answer in time.
+     * The scan runs on the server thread: the game changes its entity lists every tick, and
+     * walking them from this worker threw ConcurrentModificationException.
+     */
     private List<SheepEntity> visibleSheep(ServerPlayerEntity bot, ServerWorld world, int radius) {
-        Box box = Box.from(Vec3d.of(bot.getBlockPos())).expand(radius, SHEEP_VERTICAL_RANGE, radius);
-        List<SheepEntity> visible = world.getEntitiesByClass(
-                SheepEntity.class,
-                box,
-                s -> !s.isBaby() && s.isShearable() && (bot.canSee(s) || bot.squaredDistanceTo(s) <= 64.0)
-        );
-        if (visible.isEmpty()) {
-            return new ArrayList<>(); // Return mutable empty list so callers can safely use removeIf
-        }
-        visible.sort((a, b) -> Double.compare(bot.squaredDistanceTo(a), bot.squaredDistanceTo(b)));
-        return visible;
+        return SupplyServerHop.call(world.getServer(), () -> {
+            Box box = Box.from(Vec3d.of(bot.getBlockPos())).expand(radius, SHEEP_VERTICAL_RANGE, radius);
+            List<SheepEntity> visible = new ArrayList<>(world.getEntitiesByClass(
+                    SheepEntity.class,
+                    box,
+                    s -> !s.isBaby() && s.isShearable() && (bot.canSee(s) || bot.squaredDistanceTo(s) <= 64.0)));
+            visible.sort(java.util.Comparator.comparingDouble(bot::squaredDistanceTo));
+            return visible;
+        }, SCAN_TIMEOUT_MS, null);
     }
 
     /** Result of one explore cycle: the bot moved (or found sheep), could not move at all, or must stop. */
@@ -561,7 +570,8 @@ public class WoolSkill implements Skill {
                 consecutiveFails = 0;
                 moved = true;
                 zones.put(packZone(probe), now);
-                if (!visibleSheep(bot, world, radius).isEmpty()) {
+                List<SheepEntity> seen = visibleSheep(bot, world, radius);
+                if (seen != null && !seen.isEmpty()) {
                     return ExploreOutcome.MOVED;
                 }
             } else {

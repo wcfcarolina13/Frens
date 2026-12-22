@@ -234,7 +234,17 @@ public final class DropSweeper {
         return Math.max(0, countBefore - after);
     }
 
+    /**
+     * The nearest drop worth walking to. Looked up on the server thread: the game changes its entity
+     * lists every tick, so walking them from a skill's worker can throw ConcurrentModificationException.
+     */
     private static ItemEntity findClosestDrop(ServerPlayerEntity player, ServerWorld world, double radius, double verticalRange, Set<ItemEntity> excludedDrops) {
+        Set<ItemEntity> excluded = Set.copyOf(excludedDrops);
+        return net.wcfcarolina13.GameAI.services.supply.SupplyServerHop.call(world.getServer(),
+                () -> scanClosestDrop(player, world, radius, verticalRange, excluded), 2000L, null);
+    }
+
+    private static ItemEntity scanClosestDrop(ServerPlayerEntity player, ServerWorld world, double radius, double verticalRange, Set<ItemEntity> excludedDrops) {
         Vec3d eyePos = player.getEyePos();
         return world.getEntitiesByClass(
                         ItemEntity.class,
