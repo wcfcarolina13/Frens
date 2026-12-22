@@ -147,13 +147,48 @@ public final class FrenIdMoveFiles {
         for (Path now : filesUnder(soul(m.newId))) {
             out.add(new Change(Ownership.FREN_ONLY, now, null, null, Map.of()));
         }
+        List<Ids> since = othersChangedSince(m);
         for (Entry e : m.files) {
             if (isFrenOnly(e)) {
-                out.add(new Change(Ownership.FREN_ONLY, null, target(e, e.from), saved(move.dir(), e), Map.of("restored", 1)));
+                Path to = target(e, e.from);
+                out.add(new Change(Ownership.FREN_ONLY, null, to, withCurrentIds(to, soul(m.oldId), saved(move.dir(), e), since),
+                        Map.of("restored", 1)));
             }
         }
         addShared(out, m.alias, new Ids(m.newId, m.oldId), soul(m.newId));
         return out;
+    }
+
+    /**
+     * The ID changes other frens of this world went through after this move, oldest first. The backup was made before
+     * them, so the memories in it still call those frens by their old IDs.
+     */
+    private List<Ids> othersChangedSince(Manifest move) throws IOException {
+        List<Manifest> later = new ArrayList<>();
+        for (Path dir : list(backups())) {
+            Manifest m = readManifest(dir.resolve(MANIFEST));
+            if (m != null && m.atMs >= move.atMs && m.oldId != null && m.newId != null
+                    && !move.alias.equalsIgnoreCase(m.alias)) {
+                later.add(m);
+            }
+        }
+        later.sort(Comparator.comparingLong(Manifest::atMs));
+        return later.stream().map(m -> new Ids(m.oldId, m.newId)).toList();
+    }
+
+    /** A memory file from a backup, with the IDs other frens have by now. Anything else is left as it was saved. */
+    private static byte[] withCurrentIds(Path file, Path ownSoul, byte[] raw, List<Ids> changes) throws IOException {
+        if (!file.startsWith(ownSoul)) {
+            return raw;
+        }
+        byte[] now = raw;
+        for (Ids ids : changes) {
+            Edit edit = soulFile(ownSoul.relativize(file), now, ids);
+            if (edit != null && edit.changed()) {
+                now = utf8(edit.text());
+            }
+        }
+        return now;
     }
 
     private void addShared(List<Change> out, String alias, Ids ids, Path ownSoul) throws IOException {
@@ -395,8 +430,10 @@ public final class FrenIdMoveFiles {
      * Takes back a change that failed, or that the server died in the middle of, from its manifest.
      * Can run again after it failed itself: originals come back first, new files go last, and the
      * manifest goes when all is done.
+     *
+     * @return files that were replaced by the change and can't come back, because their backup copy is missing
      */
-    public void putBack(Path dir, String kind, String alias, String oldId, String newId, Finish finish) throws IOException {
+    public List<String> putBack(Path dir, String kind, String alias, String oldId, String newId, Finish finish) throws IOException {
         Manifest m = readManifest(dir.resolve(MANIFEST));
         if (m == null) {
             throw new IOException("the manifest in " + dir + " could not be read");
@@ -404,24 +441,24 @@ public final class FrenIdMoveFiles {
         if (!kind.equals(m.kind) || !alias.equals(m.alias) || !oldId.equals(m.oldId) || !newId.equals(m.newId)) {
             throw new IOException("the manifest in " + dir + " is of another change");
         }
-        // All of it is checked before the first write.
+        // All of it is checked before the first write. A file that is still as it was needs no backup.
+        List<String> lost = new ArrayList<>();
         for (Entry e : m.files) {
             if (!isFrenOnly(e) && (e.from == null || !e.from.equals(e.to))) {
                 throw new IOException("a shared file can't be added, moved or removed: " + e.from + " -> " + e.to);
             }
-            if (e.from != null) {
-                target(e, e.from);
+            if (e.from != null && !isUntouched(e)) {
                 saved(dir, e);
             }
             if (e.to != null) {
                 target(e, e.to);
             }
-            if (e.replacedBackup != null) {
-                inside(dir, e.replacedBackup);
+            if (e.replacedBackup != null && !Files.isRegularFile(inside(dir, e.replacedBackup))) {
+                lost.add(e.to);
             }
         }
         for (Entry e : m.files) {
-            if (e.from != null) {
+            if (e.from != null && !isUntouched(e)) {
                 byte[] original = saved(dir, e);
                 Path file = target(e, e.from);
                 String now = Files.exists(file) ? sha256(Files.readAllBytes(file)) : null;
@@ -441,15 +478,26 @@ public final class FrenIdMoveFiles {
             if (e.to == null || e.to.equals(e.from)) {
                 continue;
             }
-            if (e.replacedBackup != null) {
-                AtomicStoreWriter.writeBytes(target(e, e.to), Files.readAllBytes(inside(dir, e.replacedBackup)));
-            } else {
-                Files.deleteIfExists(target(e, e.to));
+            Path file = target(e, e.to);
+            if (e.replacedBackup == null) {
+                Files.deleteIfExists(file);
+            } else if (!lost.contains(e.to)) {
+                AtomicStoreWriter.writeBytes(file, Files.readAllBytes(inside(dir, e.replacedBackup)));
+            } else if (Files.exists(file) && sha256(Files.readAllBytes(file)).equals(e.written)) {
+                // What was here before is gone with its backup copy. Only this fren's own copy is left to clear away.
+                Files.delete(file);
             }
         }
         removeEmptyFolders(soul(m.newId));
         // Nothing is changed after all, so this is not a move that could be undone.
         Files.delete(dir.resolve(MANIFEST));
+        return lost;
+    }
+
+    /** True when the file this entry backed up is still in place as it was. */
+    private boolean isUntouched(Entry e) throws IOException {
+        Path file = target(e, e.from);
+        return e.sha256 != null && Files.isRegularFile(file) && e.sha256.equals(sha256(Files.readAllBytes(file)));
     }
 
     private static void removeEmptyFolders(Path root) {

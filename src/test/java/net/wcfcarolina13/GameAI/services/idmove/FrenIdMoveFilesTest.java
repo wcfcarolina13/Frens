@@ -393,4 +393,85 @@ class FrenIdMoveFilesTest {
         assertNull(queue.get("Bob"));
         assertEquals("New.Bot", queue.get("new.bot").alias);
     }
+
+    /** Two frens moved, then the first one undone: its restored memories must call the other by the ID it has now. */
+    @Test
+    void anUndoKeepsUpWithOtherFrensMovedSince() throws IOException {
+        String voxNew = OTHER.replace('3', '5');
+        write(SOULS + OLD + "/mind.json", "{\"peerStances\":{\"" + OTHER + "\":{\"warmth\":3}},\"playerMemories\":[{\"playerId\":\"" + OTHER + "\"}]}");
+        move();
+        files.apply("move", "Vox", OTHER, voxNew, files.planMove("Vox", OTHER, voxNew), List.of(),
+                files.backups().resolve("vox-1"), 2000, finish(() -> { }));
+        files.apply("undo", "Bob", NEW, OLD, files.planUndo(files.lastMove("Bob")), List.of(),
+                files.backups().resolve("bob-2"), 3000, finish(() -> { }));
+        assertEquals("{\"peerStances\":{\"" + voxNew + "\":{\"warmth\":3}},\"playerMemories\":[{\"playerId\":\"" + OTHER + "\"}]}",
+                read(SOULS + OLD + "/mind.json"));
+    }
+
+    /** The copy is not needed when the file itself was never changed. */
+    @Test
+    void aMissingBackupOfAnUnchangedFileDoesNotBlockPuttingBack() throws IOException {
+        Map<String, String> before = tree();
+        Path dir = move();
+        write(INV + "bob_" + OLD + ".nbt", "tag " + OLD);
+        Files.delete(dir.resolve(INV + "bob_" + OLD + ".nbt"));
+        assertEquals(List.of(), files.putBack(dir, "move", "Bob", OLD, NEW, finish(() -> { })));
+        assertEquals(before, tree());
+        assertFalse(Files.exists(dir.resolve("manifest.json")));
+    }
+
+    /** What stood at the new place is lost with its copy, but the fren's own files are not. */
+    @Test
+    void aMissingBackupOfAReplacedFileIsReportedAndTheRestIsPutBack() throws IOException {
+        write(INV + "bob_" + NEW + ".nbt", "an old leftover");
+        Map<String, String> before = tree();
+        Path dir = move();
+        Files.delete(dir.resolve(INV + "bob_" + NEW + ".nbt"));
+        assertEquals(List.of("playerdata/frens/inventories/bob_" + NEW + ".nbt"),
+                files.putBack(dir, "move", "Bob", OLD, NEW, finish(() -> { })));
+        before.remove(INV + "bob_" + NEW + ".nbt");
+        assertEquals(before, tree());
+        assertFalse(Files.exists(dir.resolve("manifest.json")));
+    }
+
+    @Test
+    void aBackupThatIsReallyNeededStopsPuttingBackBeforeTheFirstWrite() throws IOException {
+        Path dir = move();
+        Files.delete(dir.resolve(INV + "bob_" + OLD + ".nbt"));
+        Map<String, String> before = tree();
+        assertThrows(IOException.class, () -> files.putBack(dir, "move", "Bob", OLD, NEW, finish(() -> { })));
+        assertEquals(before, tree());
+    }
+
+    @Test
+    void aDamagedWaitingChangeStillNamesItsFren() throws IOException {
+        FrenIdMoveQueue queue = new FrenIdMoveQueue(tmp.resolve("world"));
+        FrenIdMoveQueue.Pending p = new FrenIdMoveQueue.Pending();
+        p.kind = FrenIdMoveQueue.Kind.MOVE;
+        p.alias = "New.Bot";
+        p.fromId = OLD;
+        p.toId = NEW;
+        queue.put(p);
+        try (Stream<Path> dir = Files.list(tmp.resolve("world/frens/id-migration"))) {
+            Files.writeString(dir.findFirst().orElseThrow(), "{\"kind\":");
+        }
+        List<FrenIdMoveQueue.Damaged> damaged = new ArrayList<>();
+        assertTrue(queue.all(damaged::add).isEmpty());
+        assertEquals(List.of("New.Bot"), queue.aliasesOf(damaged.get(0).file(), List.of("Bob", "New_Bot", "New.Bot")));
+    }
+
+    @Test
+    void theNotesWaitUntilSomeoneWasTold() throws IOException {
+        FrenIdMoveNotes notes = new FrenIdMoveNotes(tmp.resolve("world"));
+        assertEquals(List.of(), notes.add(List.of()));
+        assertFalse(Files.exists(tmp.resolve("world/frens")) && Files.exists(tmp.resolve("world/frens/id-migration")));
+        assertEquals(List.of("Bob moved"), notes.add(List.of("Bob moved")));
+        // the next start, nobody joined in between
+        FrenIdMoveNotes next = new FrenIdMoveNotes(tmp.resolve("world"));
+        assertEquals(List.of("Bob moved"), next.add(List.of()));
+        assertEquals(List.of("Bob moved", "Vox failed"), next.add(List.of("Vox failed")));
+        assertEquals(List.of("Bob moved", "Vox failed"), next.add(List.of("Vox failed")), "the same trouble is told once");
+        next.told();
+        assertEquals(List.of(), new FrenIdMoveNotes(tmp.resolve("world")).add(List.of()));
+    }
 }

@@ -58,8 +58,27 @@ public final class FrenIdMoveQueue {
         return Files.isRegularFile(file) ? read(file) : null;
     }
 
+    /** A waiting change that can't be read. The file's name still tells which fren it is about. */
+    public static final class Damaged extends IOException {
+        private final Path file;
+
+        Damaged(Path file, IOException cause) {
+            super(cause.getMessage(), cause);
+            this.file = file;
+        }
+
+        public Path file() {
+            return file;
+        }
+    }
+
+    /** The ones of {@code aliases} whose waiting change is kept in {@code file}. */
+    public List<String> aliasesOf(Path file, java.util.Collection<String> aliases) {
+        return aliases.stream().filter(alias -> file(alias).getFileName().equals(file.getFileName())).toList();
+    }
+
     /** Everything waiting. A file that can't be read goes to {@code unreadable} and does not hide the others. */
-    public List<Pending> all(Consumer<IOException> unreadable) throws IOException {
+    public List<Pending> all(Consumer<Damaged> unreadable) throws IOException {
         List<Pending> out = new ArrayList<>();
         if (Files.isDirectory(dir)) {
             try (Stream<Path> files = Files.list(dir)) {
@@ -67,7 +86,7 @@ public final class FrenIdMoveQueue {
                     try {
                         out.add(read(file));
                     } catch (IOException e) {
-                        unreadable.accept(e);
+                        unreadable.accept(new Damaged(file, e));
                     }
                 }
             }

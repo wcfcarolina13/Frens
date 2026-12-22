@@ -63,11 +63,27 @@ public final class FrenIdMoveService {
     /** Frens (lower case) whose files are half changed and could not be put back. They may not spawn. */
     private static final Set<String> HALF_CHANGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+    /** Frens (lower case) whose waiting change can't be read, with its file. They may be half changed too. */
+    private static final Map<String, String> UNREADABLE = new java.util.concurrent.ConcurrentHashMap<>();
+
     private FrenIdMoveService() {}
 
-    /** True when spawning this fren now would mix its old and new files. */
+    /** True when spawning this fren now would, or could, mix its old and new files. */
     public static boolean mustNotSpawn(String alias) {
-        return HALF_CHANGED.contains(alias.toLowerCase(Locale.ROOT));
+        String key = alias.toLowerCase(Locale.ROOT);
+        return HALF_CHANGED.contains(key) || UNREADABLE.containsKey(key);
+    }
+
+    /** What to tell the player who wanted this fren, or null when it may spawn. */
+    public static String whyNotSpawn(String alias) {
+        return mustNotSpawn(alias) ? alias + " can't be spawned: its ID change stopped part-way. "
+                + "An operator can see why with /bot admin move_id " + alias + "." : null;
+    }
+
+    private static String unreadable(String alias, String file) {
+        return "The waiting ID change of " + alias + " can't be read, so Frens can't tell whether it had begun, and " + alias
+                + " can't be spawned. The file is " + file + " in the world folder. If it had begun, the originals are under "
+                + "frens/id-migration-backup. Put that right, delete the file and restart.";
     }
 
     /** A reason not to go on, worded for the admin. */
@@ -176,6 +192,7 @@ public final class FrenIdMoveService {
     public static int cancel(ServerCommandSource source, String name) {
         return answer(source, () -> {
             FrenIdMoveQueue queue = new FrenIdMoveQueue(world(source.getServer()));
+            refuseUnreadable(name);
             Pending pending = queue.get(name);
             if (pending == null) {
                 throw new Refused("No ID change is waiting for " + name + ".");
@@ -227,6 +244,13 @@ public final class FrenIdMoveService {
     /** {@code online} is null when the fren is not in the world. */
     private record Fren(String alias, String id, ServerPlayerEntity online) {}
 
+    private static void refuseUnreadable(String alias) throws Refused {
+        String file = UNREADABLE.get(alias.toLowerCase(Locale.ROOT));
+        if (file != null) {
+            throw new Refused(unreadable(alias, file));
+        }
+    }
+
     /** Finds the fren and refuses when its ID can't be changed now. */
     private static Fren check(MinecraftServer server, FrenIdMoveFiles files, String name) throws IOException, Refused {
         ServerPlayerEntity online = null;
@@ -240,6 +264,7 @@ public final class FrenIdMoveService {
         if (id == null) {
             throw new Refused("There is no fren named " + name + ".");
         }
+        refuseUnreadable(alias);
         Pending pending = new FrenIdMoveQueue(world(server)).get(alias);
         if (pending != null && started(files, pending)) {
             throw new Refused(halfChanged(pending));
@@ -354,12 +379,29 @@ public final class FrenIdMoveService {
     public static void runQueued(MinecraftServer server) {
         STARTUP_NOTES.clear();
         HALF_CHANGED.clear();
+        UNREADABLE.clear();
+        runWaiting(server);
+        try {
+            List<String> all = new FrenIdMoveNotes(world(server)).add(List.copyOf(STARTUP_NOTES));
+            STARTUP_NOTES.clear();
+            STARTUP_NOTES.addAll(all);
+        } catch (IOException | RuntimeException e) {
+            LOGGER.warn("[id-migration] the notes for the admin could not be kept for the next start", e);
+        }
+    }
+
+    private static void runWaiting(MinecraftServer server) {
         try {
             FrenIdMoveQueue queue = new FrenIdMoveQueue(world(server));
             FrenIdMoveFiles files = files(server);
             List<Pending> waiting = queue.all(e -> {
                 LOGGER.error("[id-migration] a waiting ID change could not be read", e);
-                STARTUP_NOTES.add("A waiting ID change could not be read: " + e.getMessage());
+                // It may have been part-way, and only this file could tell. So its fren stays out until someone looked.
+                List<String> whose = queue.aliasesOf(e.file(), Frens.CONFIG.getBotGameProfile().keySet());
+                String shown = world(server).relativize(e.file()).toString();
+                whose.forEach(alias -> UNREADABLE.put(alias.toLowerCase(Locale.ROOT), shown));
+                STARTUP_NOTES.add(whose.isEmpty() ? "A waiting ID change could not be read: " + e.getMessage()
+                        : unreadable(String.join(", ", whose), shown));
             });
             // All of them first, so that a failure in one can't let another spawn half changed.
             waiting.forEach(p -> markIfHalfChanged(files, p));
@@ -421,8 +463,13 @@ public final class FrenIdMoveService {
         if (started(files, pending)) {
             // The last start died part-way. Nothing has loaded yet, so take it back and begin again.
             LOGGER.warn("[id-migration] the change of {} was interrupted; putting its files back first", alias);
-            files.putBack(files.backup(pending.backup), pending.kind == Kind.MOVE ? "move" : "undo", alias,
+            List<String> lost = files.putBack(files.backup(pending.backup), pending.kind == Kind.MOVE ? "move" : "undo", alias,
                     pending.fromId, pending.toId, finish(server, files, queue, pending));
+            if (!lost.isEmpty()) {
+                LOGGER.warn("[id-migration] {}: these had no backup copy left and are gone: {}", alias, lost);
+                STARTUP_NOTES.add("The ID change of " + alias + " had stopped part-way and was put back. These files had no backup copy left and are gone: "
+                        + String.join(", ", lost) + ".");
+            }
         }
         pending.lastProblem = null;
         UUID now = createFakePlayer.uuidItWouldSpawnWith(alias, server);
@@ -519,5 +566,10 @@ public final class FrenIdMoveService {
             player.sendMessage(Text.literal(note).formatted(Formatting.GRAY), false);
         }
         STARTUP_NOTES.clear();
+        try {
+            new FrenIdMoveNotes(world(player.getEntityWorld().getServer())).told();
+        } catch (IOException e) {
+            LOGGER.warn("[id-migration] the notes were told but could not be cleared, so they come again", e);
+        }
     }
 }

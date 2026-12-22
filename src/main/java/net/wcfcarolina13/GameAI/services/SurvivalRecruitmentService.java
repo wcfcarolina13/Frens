@@ -1025,6 +1025,12 @@ public final class SurvivalRecruitmentService {
             return;
         }
 
+        String halfChanged = net.wcfcarolina13.GameAI.services.idmove.FrenIdMoveService.whyNotSpawn(alias);
+        if (halfChanged != null) {
+            ChatUtils.sendSystemMessage(player.getCommandSource(), halfChanged);
+            return;
+        }
+
         ChatUtils.sendSystemMessage(player.getCommandSource(), "Summoning " + alias + "...");
 
         GameMode desiredMode = GameMode.SURVIVAL;

@@ -2317,9 +2317,9 @@ public class modCommandRegistry {
             }
 
             String wanted = StringArgumentType.getString(context, "bot_name");
-            if (net.wcfcarolina13.GameAI.services.idmove.FrenIdMoveService.mustNotSpawn(wanted)) {
-                ChatUtils.sendSystemMessage(context.getSource(), wanted + " can't be spawned: its ID change stopped part-way. "
-                        + "An operator can see why with /bot admin move_id " + wanted + ".");
+            String halfChanged = net.wcfcarolina13.GameAI.services.idmove.FrenIdMoveService.whyNotSpawn(wanted);
+            if (halfChanged != null) {
+                ChatUtils.sendSystemMessage(context.getSource(), halfChanged);
                 return SpawnOutcome.REFUSED;
             }
 
@@ -5808,6 +5808,13 @@ public class modCommandRegistry {
 
     private static ServerPlayerEntity trySpawnCompanion(MinecraftServer server, ServerCommandSource source, String alias) {
         if (server == null || source == null || alias == null || alias.isBlank()) {
+            return null;
+        }
+
+        // Before anything is cleared for the summon: this fren can't come.
+        String halfChanged = net.wcfcarolina13.GameAI.services.idmove.FrenIdMoveService.whyNotSpawn(alias);
+        if (halfChanged != null) {
+            ChatUtils.sendSystemMessage(source, halfChanged);
             return null;
         }
 
