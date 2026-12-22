@@ -666,7 +666,9 @@ public class ManualConfig {
             BotControlSettings legacy = LegacyBotControlMigrationPolicy.claimLegacy(worldMap, worldKey);
             if (legacy != null) return legacy;
             // Create new entry for this world.
-            BotControlSettings created = new BotControlSettings();
+            // A new bot starts from the "default" profile of this world when an admin has set one.
+            BotControlSettings profile = "default".equalsIgnoreCase(key) ? null : getEffectiveBotControl("default", worldKey);
+            BotControlSettings created = profile != null ? profile.copy() : new BotControlSettings();
             worldMap.put(worldKey, created);
             return created;
         }

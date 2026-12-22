@@ -372,4 +372,18 @@ class SharedConfigSnapshotTest {
         assertEquals("creative", server.getEffectiveBotControl("Jake", WORLD).getGameMode());
         assertFalse(server.getBotControlsByWorld().get("Jake").containsKey(LegacyBotControlMigrationPolicy.LEGACY_KEY));
     }
+
+    @Test
+    void aNewBotStartsFromTheDefaultProfile() throws Exception {
+        ManualConfig cfg = newRealConfig();
+        cfg.getOrCreateBotControl("default", "w#1").setAutoRespawnOnDeath(false);
+        cfg.getOrCreateBotControl("Old", "w#1").setAutoRespawnOnDeath(true);
+        ManualConfig.BotControlSettings fresh = cfg.getOrCreateBotControl("New", "w#1");
+        assertFalse(fresh.isAutoRespawnOnDeath());
+        fresh.setAutoRespawnOnDeath(true);
+        assertFalse(cfg.getOrCreateBotControl("default", "w#1").isAutoRespawnOnDeath(), "a copy, not the profile itself");
+        assertTrue(cfg.getOrCreateBotControl("Old", "w#1").isAutoRespawnOnDeath(), "a bot with settings keeps them");
+        assertEquals(new ManualConfig.BotControlSettings().isAutoRespawnOnDeath(),
+                cfg.getOrCreateBotControl("New", "w#2").isAutoRespawnOnDeath(), "the profile is per world");
+    }
 }
