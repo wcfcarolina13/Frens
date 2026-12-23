@@ -4,7 +4,7 @@ Historical record and reasoning. `RALPH_TASK.md` is the source of truth for what
 
 ## 1.1.324 (2026-12-23): Your ore and ingots stay yours, and frens run from golems properly
 
-On top of `1.1.323` (`4b773df5`, docs `43d58df5`). Four open items: #163, T7, #113 and the recipe-check log. Clean build: **5,144 Java tests** across 502 XML suites (5,103 -> 5,144), 0 failures, 0 errors, 0 skipped; Python log-tool tests: **31 tests** passed; `./gradlew wikiExport` zero drift; the `serverSmoke` check: **PASS in 21 s**; the `serverSmokeOnline` check: **PASS in 52 s**. On a branch, not merged, pushed or deployed.
+On top of `1.1.323` (`4b773df5`, docs `43d58df5`). Four open items: #163, T7, #113 and the recipe-check log. Clean build: **5,144 Java tests** across 502 XML suites (5,103 -> 5,144), 0 failures, 0 errors, 0 skipped; Python log-tool tests: **31 tests** passed; `./gradlew wikiExport` zero drift; the `serverSmoke` check: **PASS in 21 s**; the `serverSmokeOnline` check: **PASS in 52 s**.
 
 ### Cooking ore (`036d91f2`, `5611d21a`, #163)
 
@@ -47,7 +47,7 @@ Known limits: a bot with no safe way out at all stands still and takes the hits.
 
 ### Review
 
-An independent review of `44d3d66c` found nothing serious: no path where a bot takes a player's items. Two medium findings about the job after a golem are fixed in `c71e711a` and `b1f8b6fd`, two low ones in `4b29b50f` and `adf1207c`..`f97979be`. The rest is logged in `RALPH_TASK.md`. A second review found one fault to fix before release, the bot that didn't wait for the answer after its death (`146d9c5b`), and four small ones. That last fix has not been reviewed independently.
+An independent review of `44d3d66c` found nothing serious: no path where a bot takes a player's items. Two medium findings about the job after a golem are fixed in `c71e711a` and `b1f8b6fd`, two low ones in `4b29b50f` and `adf1207c`..`f97979be`. The rest is logged in `RALPH_TASK.md`. A second review found one fault to fix before release, the bot that didn't wait for the answer after its death (`146d9c5b`), and four small ones. The coordinator read that last change and found no fault. It had no independent worker review.
 
 ### Sandbox check
 

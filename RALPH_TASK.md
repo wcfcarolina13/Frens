@@ -8,7 +8,7 @@ Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded ha
 
 **State:** 1.1.324 = 1.1.323 plus four fixes (`036d91f2`..`f17f5a9c`) and the fixes for its review (`4b29b50f`..`146d9c5b`): `/bot cook <ore>` takes only the bot's own ore and ingots (#163), the golem escape pauses the running job, goes around walls, drops and lava, and the job goes on afterwards wherever the bot stopped (T7), a bot whose party reply was written for another bot says a line of its own (#113), and a refused recipe is logged once per request. Details, rulings and known limits in `changelog.md` "1.1.324". On branch `wcfcarolina13/frens-1.1.324`, not merged, pushed or deployed.
 
-**Verification:** Clean build **5,144 Java tests** across 502 suites, 0 failures; wiki export zero drift; Python log-tool tests 31 passed; both server smoke checks PASS. Sandbox: all four PASS on the final jar, and the old faults reproduced. The first review's two medium findings are fixed, and so is the second review's one (`146d9c5b`: a bot killed with its job paused waits for the yes or no). That last fix is not independently reviewed.
+**Verification:** Clean build **5,144 Java tests** across 502 suites, 0 failures; wiki export zero drift; Python log-tool tests 31 passed; both server smoke checks PASS. Sandbox: all four PASS on the final jar, and the old faults reproduced. The first review's two medium findings are fixed, and so is the second review's one (`146d9c5b`: a bot killed with its job paused waits for the yes or no). The coordinator read that last change and found no fault. It had no independent worker review.
 
 **Next:** merge, push and the release steps. What the review left open is under "From the review of 1.1.324" below.
 
