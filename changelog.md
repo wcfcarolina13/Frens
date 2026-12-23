@@ -2,6 +2,56 @@
 
 Historical record and reasoning. `RALPH_TASK.md` is the source of truth for what’s next (active lineup at the top, backlog at the bottom).
 
+## 1.1.324 (2026-12-23): Your ore and ingots stay yours, and frens run from golems properly
+
+On top of `1.1.323` (`4b773df5`, docs `43d58df5`). Four open items: #163, T7, #113 and the recipe-check log. Clean build: **5,125 Java tests** across 501 XML suites (5,103 -> 5,125), 0 failures, 0 errors, 0 skipped; Python log-tool tests: **31 tests** passed; `./gradlew wikiExport` zero drift; the `serverSmoke` check: **PASS in 20 s**; the `serverSmokeOnline` check: **PASS in 54 s**. On a branch, not merged, pushed or deployed.
+
+### Cooking ore (`036d91f2`, `5611d21a`, #163)
+
+- `/bot cook <ore>` takes only the ingots the bot's own ore became. It used to sweep the whole output, and to empty the input slot into its pack when something else was in there (that part held for food too). Ore loads now go in the same ledger as food.
+- Raw items in the input that aren't the bot's stay there. The bot says so and doesn't load its batch.
+- What the bot is owed doesn't entitle it to finished items while its own are still raw. A bot that had just loaded 3 ore took 3 of the player's ingots a second later. Food had the same fault.
+- Two bots at one furnace: each gets its own share back, and one bot's take no longer reads as somebody emptying the furnace. If something is taken out by somebody else, the newest load gives way first.
+- A bot now goes back for its finished ingots, as it already did for food: when idle, in the Overworld, within 64 blocks.
+
+### Golem escape (`2623260c`, `f17f5a9c`, T7)
+
+- The escape pauses the running job and brings its worker out of any wait, so nothing steers against it. A job started during the escape is paused too.
+- A `/bot skill` or fortify job starts again once the bot has been clear for 5 seconds and the old worker is gone. Other tasks (a craft, a hobby) end there.
+- The bot goes around a wall in its way. It used to run straight into it and take hits there.
+
+### Party replies (`d2f220ee`, #113)
+
+- A bot whose reply the model wrote for another bot, twice, says a short neutral line of its own ("Let me think on that.") instead of nothing. The other bot's line is still never given to it. The second try tells the model what went wrong.
+- "Okie: Bob: ..." is judged by the inner name. It used to be spoken by Okie with "Bob:" in the text.
+- When the model writes on for several bots, a later line tagged with the right name is used.
+
+### Recipe check log (`1d154ad4`)
+
+- One "Recipe check: refused" line per request. "Stone" is three head items (cobblestone, cobbled deepslate, blackstone), and each logged its own.
+
+### Rulings
+
+- The record of what a bot put in stays in memory. Saving it so that it can't disagree with the furnace after a crash isn't a small change. After a restart a bot owns nothing in any furnace: its own old ore and ingots stay there for the player. Cost if wrong: the player hands them back.
+- With somebody else's ore in the input the bot refuses instead of waiting. Cost if wrong: the player gives the command again later.
+- When it can't tell whose items are whose, the bot takes too little. Cost if wrong: it goes back later, or leaves some behind.
+- Five seconds of calm before a job goes on. Cost if wrong: one constant (`RESUME_CALM_TICKS`).
+- A stock line only after a wrong name tag, not after a failed or repeated reply, where silence stays. Cost if wrong: one condition.
+
+Known limits: a bot cornered on every side still runs straight at the wall. A player who takes ingots out while the bot's ore is cooking can cost the bot part of its claim. A paused dirt or mining job logs one "skill failed" InterruptedException. In one sandbox place the mining job took about 18 seconds to go on instead of 5; the cause wasn't traced. After `/bot stop` a bot forgets what it put in, as it already did with food.
+
+### Sandbox check
+
+Muted, hidden sandbox, no replay recorded. The cooking cases ran on a build that differs from the final one only in the golem's way around walls, and so did the recipe case. The party cases ran on an earlier build of this branch, with the same party code. The golem cases ran on the final jar.
+
+- Player's 5 ingots, bot's 3 ore, 2 more ore from the player during the cook: bot 3, furnace 7. 1.1.323: bot took the 5 ingots at once.
+- Player's raw copper in the input: stays. 1.1.323: in the bot's pack.
+- Two bots, 2 ore each, one furnace: 2 ingots each.
+- Game closed with 4 of the bot's ore and 5 player ingots in the furnace: after the restart nothing is taken, and a new cook of 2 brings back exactly 2.
+- Golem against a mining bot and against a bot patching a tower: both got clear without a hit, and both jobs went on. 1.1.323 (mining only): the bot stood still for about 3 seconds and was hit.
+- Party reply with the wrong name twice, and with a double name (the model's replies were played by a test stand-in): the bot speaks its own line. 1.1.323: silent, and "Bob: Jake: ...". One question with the real model: both bots answered.
+- Recipe refused by a datapack, two requests: one line each. 1.1.323: three each.
+
 ## 1.1.323 (2026-12-22): Fewer people get shut in when a carved hole is closed
 
 On top of `1.1.322` (`3120deb5`, docs `a3c20134`). Fixes the four minor findings of the last 1.1.322 review. Clean build: **5,103 Java tests** across 501 XML suites (5,078 -> 5,103), 0 failures, 0 errors, 0 skipped; Python log-tool tests: **31 tests** passed; `./gradlew wikiExport` zero drift; the `serverSmoke` check: **PASS in 29 s**; the `serverSmokeOnline` check: **PASS in 80 s**. No PRs were merged since the last release.
