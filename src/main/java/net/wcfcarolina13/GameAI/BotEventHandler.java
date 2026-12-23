@@ -3821,14 +3821,18 @@ public class BotEventHandler {
         }
         net.wcfcarolina13.GameAI.services.BotIdleHobbiesService.snoozeFor(bot,
                 net.wcfcarolina13.GameAI.services.GolemFleePolicy.RESUME_CALM_TICKS);
-        double dx = bot.getX() - closestGolem.getX();
-        double dz = bot.getZ() - closestGolem.getZ();
-        double len = Math.sqrt(dx * dx + dz * dz);
-        if (len < 0.01) { dx = 1; dz = 0; len = 1; }
+        // Away from it, or around a wall in the way; straight away when every side is blocked.
+        Vec3d away = BotFleeService.computeTraversableFleeDirection(bot, List.of(closestGolem));
+        if (away == null) {
+            double dx = bot.getX() - closestGolem.getX();
+            double dz = bot.getZ() - closestGolem.getZ();
+            double len = Math.sqrt(dx * dx + dz * dz);
+            away = len < 0.01 ? new Vec3d(1, 0, 0) : new Vec3d(dx / len, 0, dz / len);
+        }
         Vec3d fleeTarget = new Vec3d(
-                bot.getX() + (dx / len) * net.wcfcarolina13.GameAI.services.GolemFleePolicy.FLEE_DISTANCE,
+                bot.getX() + away.x * net.wcfcarolina13.GameAI.services.GolemFleePolicy.FLEE_DISTANCE,
                 bot.getY(),
-                bot.getZ() + (dz / len) * net.wcfcarolina13.GameAI.services.GolemFleePolicy.FLEE_DISTANCE);
+                bot.getZ() + away.z * net.wcfcarolina13.GameAI.services.GolemFleePolicy.FLEE_DISTANCE);
         BotActions.sprint(bot, true);
         FollowMovementService.moveToward(bot, fleeTarget, 1.0, true, null);
         COMBAT_TARGET.remove(bot.getUuid());

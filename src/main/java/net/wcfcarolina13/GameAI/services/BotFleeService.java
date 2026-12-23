@@ -1123,7 +1123,7 @@ public final class BotFleeService {
      * Probes 5 candidate directions: primary (away from hostiles), +/-45deg, +/-90deg.
      * Returns null if ALL directions are blocked — caller should stand and fight.
      */
-    private static Vec3d computeTraversableFleeDirection(ServerPlayerEntity bot, List<Entity> hostiles) {
+    public static Vec3d computeTraversableFleeDirection(ServerPlayerEntity bot, List<? extends Entity> hostiles) {
         double cx = 0, cz = 0;
         for (Entity e : hostiles) {
             cx += e.getX();

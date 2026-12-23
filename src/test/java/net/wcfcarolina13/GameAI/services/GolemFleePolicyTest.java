@@ -117,4 +117,14 @@ class GolemFleePolicyTest {
             TaskService.resetAll("test-cleanup");
         }
     }
+
+    @Test
+    void theFleeGoesAroundAWallInsteadOfIntoIt() throws java.io.IOException {
+        // Sandbox, 1.1.324: a bot patching a tower ran straight away from the golem into the tower and stayed there.
+        String src = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/net/wcfcarolina13/GameAI/BotEventHandler.java"));
+        int flee = net.wcfcarolina13.SourceText.at(src, "private static boolean tickGolemFlee(");
+        String body = src.substring(flee, net.wcfcarolina13.SourceText.at(src, "private static boolean engageHostiles(", flee));
+        net.wcfcarolina13.SourceText.assertBefore(body, "BotFleeService.computeTraversableFleeDirection(", "FollowMovementService.moveToward(");
+    }
 }
