@@ -6,11 +6,11 @@ Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded ha
 
 ## Session Handoff 2026-12-23 (1.1.324) — next session starts here
 
-**State:** 1.1.324 = 1.1.323 plus four fixes (`036d91f2`..`f17f5a9c`): `/bot cook <ore>` takes only the bot's own ore and ingots (#163), the golem escape pauses the running job, which goes on afterwards, and goes around walls (T7), a bot whose party reply was written for another bot says a line of its own (#113), and a refused recipe is logged once per request. Details, rulings and known limits in `changelog.md` "1.1.324". On branch `wcfcarolina13/frens-1.1.324`, not merged, pushed or deployed.
+**State:** 1.1.324 = 1.1.323 plus four fixes (`036d91f2`..`f17f5a9c`) and the fixes for its review (`4b29b50f`..`f97979be`): `/bot cook <ore>` takes only the bot's own ore and ingots (#163), the golem escape pauses the running job, goes around walls, drops and lava, and the job goes on afterwards wherever the bot stopped (T7), a bot whose party reply was written for another bot says a line of its own (#113), and a refused recipe is logged once per request. Details, rulings and known limits in `changelog.md` "1.1.324". On branch `wcfcarolina13/frens-1.1.324`, not merged, pushed or deployed.
 
-**Verification:** Clean build **5,125 Java tests** across 501 suites, 0 failures; wiki export zero drift; Python log-tool tests 31 passed; both server smoke checks PASS. Sandbox: all four PASS, and the old faults reproduced on 1.1.323. Not independently reviewed yet.
+**Verification:** Clean build **5,142 Java tests** across 502 suites, 0 failures; wiki export zero drift; Python log-tool tests 31 passed; both server smoke checks PASS. Sandbox: all four PASS on the final jar, and the old faults reproduced. Independent review of `44d3d66c`: nothing serious, two medium findings fixed. The fixes for it are not independently reviewed.
 
-**Next:** independent review of the branch, then merge, push and the release steps.
+**Next:** merge, push and the release steps. What the review left open is under "From the review of 1.1.324" below.
 
 **Out of scope / still open:** the known limits in the changelog, plus everything listed as open under 1.1.323.
 
@@ -1466,7 +1466,7 @@ Evidence is in the field checklist row named in brackets. Not fixed in this pass
 - [x] **P3 (S)** ✅ 1.1.315 (`43efd0d3`, `c8612baa`, `1996d96d`): H2 hungry auto-cook multi-raw queueing (per Bradley 2026-12-15 item 166 ruling): after collecting a finished hunger auto-cook batch, immediately queues the next raw food kind in the bot's inventory into the same furnace (`PendingCookLedger.autoCook`, `PendingCookCollectPolicy.shouldQueueNextAutoCookBatch`, `SmeltingService.tryQueueNextAutoCookBatchAt`, `BotAutoCookingService`) while preserving `#161` ledger ownership and `#163` player cooked-food protection. Unit-tested (`PendingCookCollectPolicyTest`, `PendingCookLedgerTest`, `PendingCookCollectWiringTest`) and verified live in muted `mcp-sandbox` (`frens_1_1_315_h2_multi_raw_cook.zip`).
 - [x] **Ruling (Bradley, 2026-12-15, item 166)** #113 single-line party scene naming an absent bot: **keep dropping it as malformed and never reassign to another bot** (preserves the validator's drop-not-repair rule; no code change needed).
 - [x] ✅ 1.1.324 (`036d91f2`, `5611d21a`; the input slot was swept too, not only the output; the ledger stays in memory, so after a restart a bot leaves its own items behind and takes nobody's) **P3 (S)** #163 limits: hungry collect path resolved in 1.1.311 (`aa2105dd`, `#161`: now collects only owed food from `PendingCookLedger` with retry backoff); still open: `/bot cook <ore>` still sweeps non-food output (a player's ingots), and the pending-batch ledger is in memory, so after a restart a bot leaves its own old output. Owner rules for those paths may need a ruling.
-- [x] ✅ 1.1.324 (`2623260c`, `f17f5a9c`) **P3 (S)** T7 golem flee does not stop a running skill: a mining or fortifying bot's skill movement fights the
+- [x] ✅ 1.1.324 (`2623260c`, `f17f5a9c`, `c71e711a`..`f97979be`) **P3 (S)** T7 golem flee does not stop a running skill: a mining or fortifying bot's skill movement fights the
       flee steering (review of 1.1.309).
 
 - [x] **P2 (S)** ✅ 1.1.310 no code change: the 1.1.309 staging selector was not world-limited and hit a leftover wolf; fixed staging passes on 1.1.309 and 1.1.310. Tamed T13: with the commander in the Nether, a husk hitting the commander's wolf in the Overworld
@@ -1481,6 +1481,15 @@ Evidence is in the field checklist row named in brackets. Not fixed in this pass
       C-recipe). Log once per request.
 - [x] ✅ 1.1.318 (`6b807049`, My Voices) **P2 (S)** Per-player voice category mutes (`ConfigureVoiceCategoriesScreen`, 1.1.203) are unreachable in-game for non-op guests since 1.1.307 moved `open_bot_controls` into `AdminTabAccessPolicy.SERVER_ADMIN_ONLY_KEYS` (`BotControlScreen.java:1553` is the only UI caller). Server-side `VoiceMuteMaskPayload` + `VoiceLineMuteService` filtering still works (1.1.317 two-player check: `1 recipient(s), 1 muted` with guest muted vs `2 recipient(s), 0 muted` unmuted control, subtitles unaffected), but a connected non-op guest has no UI entry point to change their own mute mask. Expose a personal Voice Categories shortcut on the non-op Admin tab or decide whether non-op voice mutes stay local-only [#26].
 - [x] ✅ 1.1.318 (`8908caa7`; real cause: layout built before the zone list packet arrived, not the click order) **P3 (S)** `BaseManagerScreen` Protected Zones rows overlap the fixed bottom Bases list (`listRect`) when scrolled partway, and `mouseClicked` (`BaseManagerScreen.java:955-970`) checks `list.contains(mx, my)` before `handleZoneClick(...)`, silently swallowing `[Show]`/`[Rename]`/`[Delete]` clicks on any zone row over `listRect` (and `Close` floats over the zone rows) until scrolled further up into the open area (1.1.317 two-player check) [#137 side finding].
+
+### From the review of 1.1.324 (2026-12-23)
+- [ ] **P3 (S)** Cook: a player who takes ingots from a shared output lowers the bot's claim, also when they were the player's own (`PendingCookLedger.observeFurnace`). The bot then leaves some of its own behind.
+- [ ] **P3 (S)** Cook: a hungry bot can wait about 10 minutes for a player's food, because `ownCooked` counts every matching raw item in the input as its own (`BotAutoCookingService.tryCollectPendingBatch`).
+- [ ] **P3 (S)** Cook: an output that is full partly with a player's items no longer triggers the early collect (`BotAutoCookingService`). Delay only.
+- [ ] **P3 (S)** Cook, suspected: a furnace broken and replaced with the same ore inside the 5 s between two looks could count as the bot's. The player already has the bot's dropped ore then.
+- [ ] **P3 (S)** Flee from hostiles: its route probe (`BotFleeService.probeOpenBlocks`) still ignores drops and lava and takes a one-block step up for a wall. The golem escape uses `FleeRoutePolicy.walkable` instead. For hostiles, no route means stand and fight, so it needs its own decision.
+- [ ] **P3 (M)** `AutoFaceEntity.isBotMoving` and `botExecutingTask` are shared by all bots. The resume no longer depends on them, but head turning, emotes and the "busy" test before a hostile pause still do. Per-bot flags would touch every writer.
+- [ ] **P3 (S)** A resume that no threat asked for (after a tactical shelter) still waits for a calm tick, so an edge or a busy bot can hold it.
 
 ### Carried from the 2026-09-03 lineup
 - [ ] **Bob's own TTS reference sample** — still shares Jake's Dreamsleeve clone (open since 1.1.184).

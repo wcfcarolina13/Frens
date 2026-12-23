@@ -4,7 +4,7 @@ Historical record and reasoning. `RALPH_TASK.md` is the source of truth for what
 
 ## 1.1.324 (2026-12-23): Your ore and ingots stay yours, and frens run from golems properly
 
-On top of `1.1.323` (`4b773df5`, docs `43d58df5`). Four open items: #163, T7, #113 and the recipe-check log. Clean build: **5,125 Java tests** across 501 XML suites (5,103 -> 5,125), 0 failures, 0 errors, 0 skipped; Python log-tool tests: **31 tests** passed; `./gradlew wikiExport` zero drift; the `serverSmoke` check: **PASS in 20 s**; the `serverSmokeOnline` check: **PASS in 54 s**. On a branch, not merged, pushed or deployed.
+On top of `1.1.323` (`4b773df5`, docs `43d58df5`). Four open items: #163, T7, #113 and the recipe-check log. Clean build: **5,142 Java tests** across 502 XML suites (5,103 -> 5,142), 0 failures, 0 errors, 0 skipped; Python log-tool tests: **31 tests** passed; `./gradlew wikiExport` zero drift; the `serverSmoke` check: **PASS in 21 s**; the `serverSmokeOnline` check: **PASS in 52 s**. On a branch, not merged, pushed or deployed.
 
 ### Cooking ore (`036d91f2`, `5611d21a`, #163)
 
@@ -14,11 +14,14 @@ On top of `1.1.323` (`4b773df5`, docs `43d58df5`). Four open items: #163, T7, #1
 - Two bots at one furnace: each gets its own share back, and one bot's take no longer reads as somebody emptying the furnace. If something is taken out by somebody else, the newest load gives way first.
 - A bot now goes back for its finished ingots, as it already did for food: when idle, in the Overworld, within 64 blocks.
 
-### Golem escape (`2623260c`, `f17f5a9c`, T7)
+### Golem escape (`2623260c`, `f17f5a9c`, `c71e711a`, `adf1207c`, `b1f8b6fd`, `71c5f32d`, `f97979be`, T7)
 
 - The escape pauses the running job and brings its worker out of any wait, so nothing steers against it. A job started during the escape is paused too.
 - A `/bot skill` or fortify job starts again once the bot has been clear for 5 seconds and the old worker is gone. Other tasks (a craft, a hobby) end there.
-- The bot goes around a wall in its way. It used to run straight into it and take hits there.
+- The bot goes around a wall in its way. It used to run straight into it and take hits there. It also never picks a way over lava, fire or a drop of more than 3 blocks, and takes a trench it can't climb out of only when nothing else is open. Single steps up and down are run. Cornered, it runs past the golem.
+- The paused job comes back wherever the bot stopped. Beside a drop or lava, or while another bot was busy, it used to wait for a quiet moment that might not come. This holds for jobs paused by monsters too. Hostiles nearby and the bot's own work still hold it.
+- A job paused for more than 10 minutes is dropped, as before, but the bot now says so in chat, once.
+- Another bot walking a traced path no longer pauses the job of a bot that works beside a drop.
 
 ### Party replies (`d2f220ee`, #113)
 
@@ -37,18 +40,29 @@ On top of `1.1.323` (`4b773df5`, docs `43d58df5`). Four open items: #163, T7, #1
 - When it can't tell whose items are whose, the bot takes too little. Cost if wrong: it goes back later, or leaves some behind.
 - Five seconds of calm before a job goes on. Cost if wrong: one constant (`RESUME_CALM_TICKS`).
 - A stock line only after a wrong name tag, not after a failed or repeated reply, where silence stays. Cost if wrong: one condition.
+- With no safe way out the bot stands and takes the hits instead of going over a cliff or into lava. Cost if wrong: it dies to the golem where a fall might have been survivable.
+- The dropped-job line is a system line, so it also shows when the bot is far away or its chat text is off. Cost if wrong: one call.
 
-Known limits: a bot cornered on every side still runs straight at the wall. A player who takes ingots out while the bot's ore is cooking can cost the bot part of its claim. A paused dirt or mining job logs one "skill failed" InterruptedException. In one sandbox place the mining job took about 18 seconds to go on instead of 5; the cause wasn't traced. After `/bot stop` a bot forgets what it put in, as it already did with food.
+Known limits: a bot with no safe way out at all stands still and takes the hits. A player who takes ingots out while the bot's ore is cooking can cost the bot part of its claim. A paused dirt or mining job logs one "skill failed" InterruptedException. A bot remembers what it put in a furnace for 20 minutes, counted from its last load there. After that, and after `/bot stop`, it forgets, as it already did with food: finished ingots then stay in the furnace for the player. A paused job is only kept in memory, so a restart during the pause loses it without a word.
+
+### Review
+
+An independent review of `44d3d66c` found nothing serious: no path where a bot takes a player's items. Two medium findings about the job after a golem are fixed in `c71e711a` and `b1f8b6fd`, two low ones in `4b29b50f` and `adf1207c`..`f97979be`. The rest is logged in `RALPH_TASK.md`. The fixes themselves have not been reviewed independently.
 
 ### Sandbox check
 
-Muted, hidden sandbox, no replay recorded. The cooking cases ran on a build that differs from the final one only in the golem's way around walls, and so did the recipe case. The party cases ran on an earlier build of this branch, with the same party code. The golem cases ran on the final jar.
+Muted, hidden sandbox, no replay recorded. Every case ran on the final jar.
 
 - Player's 5 ingots, bot's 3 ore, 2 more ore from the player during the cook: bot 3, furnace 7. 1.1.323: bot took the 5 ingots at once.
 - Player's raw copper in the input: stays. 1.1.323: in the bot's pack.
 - Two bots, 2 ore each, one furnace: 2 ingots each.
 - Game closed with 4 of the bot's ore and 5 player ingots in the furnace: after the restart nothing is taken, and a new cook of 2 brings back exactly 2.
-- Golem against a mining bot and against a bot patching a tower: both got clear without a hit, and both jobs went on. 1.1.323 (mining only): the bot stood still for about 3 seconds and was hit.
+- Golem against a mining bot and against a bot patching a tower: both got clear without a hit, and both jobs went on after 5 seconds. 1.1.323 (mining only): the bot stood still for about 3 seconds and was hit.
+- Mining bot looking over a drop when the golem goes: the job is back after 5 seconds, before the review fix 21. With lava three blocks away: 5 seconds.
+- Mining bot while another bot fishes: back after 5 seconds, before the review fix not within 30.
+- Job held for over 10 minutes by a creeper the bot leaves alone: dropped, and the bot says so once.
+- Lava across the straight way out: the bot runs along it and around the corner. A moat two blocks deep across it: the same. Before, it ran into the moat, got stuck there and went over a deep drop at its end.
+- A miner in its own one-block hole gets out and away without a hit.
 - Party reply with the wrong name twice, and with a double name (the model's replies were played by a test stand-in): the bot speaks its own line. 1.1.323: silent, and "Bob: Jake: ...". One question with the real model: both bots answered.
 - Recipe refused by a datapack, two requests: one line each. 1.1.323: three each.
 
