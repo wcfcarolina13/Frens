@@ -501,11 +501,20 @@ class SoulGroupConversationServiceTest {
         List<String> spoken = spoken(player.enqueued.get(0));
         assertEquals(3, spoken.size(), "Sara speaks too: " + spoken);
         assertEquals("0:Mining tonight.", spoken.get(0));
-        assertTrue(spoken.get(1).startsWith("1:") && spoken.get(1).length() > 4, spoken.toString());
-        assertFalse(spoken.get(1).contains("again") || spoken.get(1).contains("wrong bot"), spoken.toString());
+        assertTrue(spoken.get(1).startsWith("1:"), spoken.toString());
+        assertTrue(SoulTopUpFallback.LINES.contains(spoken.get(1).substring(2)), spoken.toString());
         assertEquals("2:Fine.", spoken.get(2));
         assertEquals(4, provider.requests.size());
         assertTrue(status.messages.isEmpty());
+    }
+
+    @Test
+    void theStockLineIsOneNobodyUsedYetAndNoneIsForced() {
+        java.util.UUID scene = java.util.UUID.randomUUID();
+        String first = SoulTopUpFallback.pick(scene, 1, line -> true).orElseThrow();
+        String second = SoulTopUpFallback.pick(scene, 1, line -> !line.equals(first)).orElseThrow();
+        assertFalse(first.equals(second));
+        assertTrue(SoulTopUpFallback.pick(scene, 1, line -> false).isEmpty());
     }
 
     @Test
