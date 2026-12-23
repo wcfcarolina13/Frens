@@ -320,8 +320,8 @@ public final class SkillResumeService {
                         ResumeFreshnessPolicy.AUTO_RESUME_WINDOW_MS / 1000L,
                         dropRecord ? "; dropped its resume record" : "");
                 if (dropRecord) {
-                    ChatUtils.sendChatMessages(bot.getCommandSource().withSilent()
-                                    .withPermissions(net.wcfcarolina13.Frens.OPERATOR_PERMISSIONS),
+                    // A system line: scripted chat doesn't reach a player far from the bot.
+                    ChatUtils.sendSystemMessage(bot.getCommandSource(),
                             ResumeFreshnessPolicy.droppedJobLine(pending.skillName()));
                 }
             }

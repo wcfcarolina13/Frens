@@ -154,6 +154,8 @@ class ResumeFreshnessPolicyTest {
         // The request is gone before the line, so the next tick finds nothing to say.
         net.wcfcarolina13.SourceText.assertBefore(body, "if (!AUTO_RESUME_PENDING.remove(uuid, arm)) {", "droppedJobLine(");
         net.wcfcarolina13.SourceText.assertBefore(body, "if (dropRecord) {", "droppedJobLine(");
+        // Not sendChatMessages: that one is dropped when the bot is out of the player's sight or its chat text is off.
+        net.wcfcarolina13.SourceText.assertBefore(body, "if (dropRecord) {", "ChatUtils.sendSystemMessage(bot.getCommandSource(),");
     }
 
     @Test
