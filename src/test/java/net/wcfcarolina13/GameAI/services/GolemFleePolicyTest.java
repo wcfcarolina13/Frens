@@ -2,6 +2,7 @@ package net.wcfcarolina13.GameAI.services;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -36,5 +37,84 @@ class GolemFleePolicyTest {
     void aTickFromAnEarlierServerIsStale() {
         // Ticks restart at 0 with each server in the JVM; a leftover entry must not mute the log.
         assertTrue(GolemFleePolicy.shouldLog(50_000L, 20L));
+    }
+
+    @Test
+    void theFleePausesARunningTaskBeforeItMovesTheBot() throws java.io.IOException {
+        // T7: the skill's worker kept steering a mining or fortifying bot against the flee.
+        String src = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/net/wcfcarolina13/GameAI/BotEventHandler.java"));
+        int flee = net.wcfcarolina13.SourceText.at(src, "private static boolean tickGolemFlee(");
+        String body = src.substring(flee, net.wcfcarolina13.SourceText.at(src, "private static boolean engageHostiles(", flee));
+        net.wcfcarolina13.SourceText.assertBefore(body, "pauseWithAutoResume(", "FollowMovementService.moveToward(");
+    }
+
+    @Test
+    void aRunningTaskIsPausedOnceThenItsWorkerIsInterruptedNowAndThen() {
+        assertEquals(GolemFleePolicy.TaskAction.NONE, GolemFleePolicy.taskAction(false, false, 40));
+        assertEquals(GolemFleePolicy.TaskAction.PAUSE, GolemFleePolicy.taskAction(true, false, 41));
+        assertEquals(GolemFleePolicy.TaskAction.NONE, GolemFleePolicy.taskAction(true, true, 50));
+        // Every four ticks from any start, one step per second interrupts.
+        for (int start = 0; start < 4; start++) {
+            int again = 0;
+            for (int tick = 100 + start; tick < 200; tick += 4) {
+                if (GolemFleePolicy.taskAction(true, true, tick) == GolemFleePolicy.TaskAction.INTERRUPT_AGAIN) {
+                    again++;
+                }
+            }
+            assertEquals(5, again, "start " + start);
+        }
+    }
+
+    @Test
+    void thePausedJobWaitsForFiveCalmSecondsAndForItsOldWorker() {
+        assertFalse(GolemFleePolicy.holdsResume(-1, 500, false), "no flee, no hold");
+        assertTrue(GolemFleePolicy.holdsResume(500, 500, false));
+        assertTrue(GolemFleePolicy.holdsResume(500, 599, false));
+        assertFalse(GolemFleePolicy.holdsResume(500, 600, false), "the hold must end");
+        assertTrue(GolemFleePolicy.holdsResume(500, 600, true), "the old worker is still on its way out");
+        assertFalse(GolemFleePolicy.holdsResume(500, 3, true), "a tick from an earlier server");
+    }
+
+    @Test
+    void theResumePathAsksTheHoldFirst() throws java.io.IOException {
+        String src = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/net/wcfcarolina13/Entity/AutoFaceEntity.java"));
+        net.wcfcarolina13.SourceText.assertBefore(src, "golemFleeHoldsResume(", "tryAutoResumeAfterThreat(");
+    }
+
+    @Test
+    void thePauseLineIsNotSaidTwice() {
+        assertFalse(StopFeedbackPolicy.shouldEchoSkillResult(GolemFleePolicy.PAUSE_REASON));
+        assertTrue(StopFeedbackPolicy.shouldEchoSkillResult("Mined 12 stone."));
+    }
+
+    @Test
+    void aPausedWorkerComesOutOfItsWaitAndFreesTheSlot() throws Exception {
+        java.util.UUID bot = java.util.UUID.randomUUID();
+        java.util.concurrent.CountDownLatch attached = new java.util.concurrent.CountDownLatch(1);
+        Thread worker = new Thread(() -> {
+            TaskService.TaskTicket ticket = TaskService.beginSkill("mining", null, bot).orElseThrow();
+            TaskService.attachExecutingThread(ticket, Thread.currentThread());
+            attached.countDown();
+            try {
+                Thread.sleep(30_000);
+            } catch (InterruptedException ignored) {
+                // the flee's interrupt
+            }
+            TaskService.complete(ticket, false);
+        }, "golem-test-worker");
+        worker.start();
+        try {
+            assertTrue(attached.await(2, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(TaskService.requestPause(bot, GolemFleePolicy.PAUSE_REASON));
+            assertTrue(TaskService.hasActiveTask(bot), "a pause alone leaves the worker in its wait");
+            TaskService.getActiveTaskTicket(bot).orElseThrow().interruptExecutingThread();
+            worker.join(5_000);
+            assertFalse(TaskService.hasActiveTask(bot));
+        } finally {
+            worker.interrupt();
+            TaskService.resetAll("test-cleanup");
+        }
     }
 }

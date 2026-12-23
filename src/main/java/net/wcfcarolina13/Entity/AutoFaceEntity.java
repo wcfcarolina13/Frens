@@ -372,6 +372,11 @@ public class AutoFaceEntity {
                 if (BotFleeService.isSurfaceRecoveryActive(bot.getUuid())) {
                     return;
                 }
+                // A golem is no hostile, so "hostiles cleared" says nothing about one: a job its flee
+                // paused waits until the bot has been clear of it for 5 s.
+                if (BotEventHandler.golemFleeHoldsResume(bot, server)) {
+                    return;
+                }
                 // Hostiles cleared: resume a threat-paused task only within 10 min of the pause.
                 SkillResumeService.tryAutoResumeAfterThreat(bot);
             }

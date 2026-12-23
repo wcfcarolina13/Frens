@@ -3744,6 +3744,25 @@ public class BotEventHandler {
     /** Server tick of each bot's last "Golem flee" log line. */
     private static final Map<UUID, Long> GOLEM_FLEE_LOG_TICK = new ConcurrentHashMap<>();
 
+    /** Server tick of each bot's last flee step from a golem; kept until its paused job may resume. */
+    private static final Map<UUID, Long> GOLEM_FLEE_TICK = new ConcurrentHashMap<>();
+
+    /** True while a job the golem flee paused must wait: see {@code GolemFleePolicy.holdsResume}. */
+    public static boolean golemFleeHoldsResume(ServerPlayerEntity bot, MinecraftServer server) {
+        Long last = bot != null && server != null ? GOLEM_FLEE_TICK.get(bot.getUuid()) : null;
+        if (last == null) {
+            return false;
+        }
+        if (net.wcfcarolina13.GameAI.services.GolemFleePolicy.holdsResume(last, server.getTicks(),
+                TaskService.hasActiveTask(bot.getUuid()))) {
+            return true;
+        }
+        if (GOLEM_FLEE_TICK.remove(bot.getUuid(), last)) {
+            LOGGER.info("Golem flee: {} is clear, a paused job may go on", bot.getName().getString());
+        }
+        return false;
+    }
+
     /**
      * Iron golem whose target is this bot: sprint away from the nearest one (spec "Iron Golem
      * Special Rules"). Never attacks it. Runs from {@link #updateBehavior} on its own, because a
@@ -3779,6 +3798,29 @@ public class BotEventHandler {
         if (closestGolem == null) {
             return false;
         }
+        // The flee only steers, so a running job's worker would steer against it (mining,
+        // fortifying): pause the job first and bring its worker out of any wait. A /bot skill job is
+        // taken up again once the bot is clear; anything else ends as a pause always ends it.
+        long now = server != null ? server.getTicks() : 0L;
+        GOLEM_FLEE_TICK.put(bot.getUuid(), now);
+        TaskService.TaskTicket job = TaskService.getActiveTaskTicket(bot.getUuid()).orElse(null);
+        switch (net.wcfcarolina13.GameAI.services.GolemFleePolicy.taskAction(
+                job != null, job != null && job.isCancelRequested(), now)) {
+            case PAUSE -> {
+                net.wcfcarolina13.Entity.AutoFaceEntity.isBotMoving = false;
+                net.wcfcarolina13.Entity.AutoFaceEntity.setBotExecutingTask(false);
+                if (net.wcfcarolina13.GameAI.services.SkillResumeService.pauseWithAutoResume(bot,
+                        () -> net.wcfcarolina13.GameAI.skills.SkillManager.requestSkillPause(bot,
+                                net.wcfcarolina13.GameAI.services.GolemFleePolicy.PAUSE_REASON))) {
+                    LOGGER.info("Golem flee: paused '{}' so {} can get clear", job.name(), bot.getName().getString());
+                }
+                job.interruptExecutingThread();
+            }
+            case INTERRUPT_AGAIN -> job.interruptExecutingThread();
+            case NONE -> { }
+        }
+        net.wcfcarolina13.GameAI.services.BotIdleHobbiesService.snoozeFor(bot,
+                net.wcfcarolina13.GameAI.services.GolemFleePolicy.RESUME_CALM_TICKS);
         double dx = bot.getX() - closestGolem.getX();
         double dz = bot.getZ() - closestGolem.getZ();
         double len = Math.sqrt(dx * dx + dz * dz);
@@ -3790,7 +3832,6 @@ public class BotEventHandler {
         BotActions.sprint(bot, true);
         FollowMovementService.moveToward(bot, fleeTarget, 1.0, true, null);
         COMBAT_TARGET.remove(bot.getUuid());
-        long now = server != null ? server.getTicks() : 0L;
         if (net.wcfcarolina13.GameAI.services.GolemFleePolicy.shouldLog(GOLEM_FLEE_LOG_TICK.getOrDefault(bot.getUuid(), -1L), now)) {
             // Prune on write: an entry past the throttle window throttles nothing, and bots
             // that left would otherwise stay in the map for the life of the JVM.

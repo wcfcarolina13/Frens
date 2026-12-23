@@ -8,8 +8,9 @@ package net.wcfcarolina13.GameAI.services;
  * and the {@code /bot skill} worker does not echo a result whose message is that reason. The same
  * echo is skipped for {@link CreeperEvasionPolicy#ABORT_REASON}, which the bot already said aloud,
  * for {@link RespawnResetPolicy#DIMENSION_TASK_ABORT}, which the bot says when it leaves the End
- * mid-task, and for {@link RespawnResetPolicy#DEATH_PAUSE_ABORT}, whose death prompt already tells
- * the issuer the bot died.
+ * mid-task, for {@link GolemFleePolicy#PAUSE_REASON}, and for
+ * {@link RespawnResetPolicy#DEATH_PAUSE_ABORT}, whose death prompt already tells the issuer the bot
+ * died.
  *
  * <p>The reason text matters beyond chat: {@code SoulEventObserver.sanitizeReasonCategory} buckets
  * abort reasons by substring, checking "respawn", "stopping", "preempt", "threat" and "danger"
@@ -34,7 +35,13 @@ public final class StopFeedbackPolicy {
     /** Whether the {@code /bot skill} worker should echo a finished skill's message to the issuer. */
     public static boolean shouldEchoSkillResult(String resultMessage) {
         return !isManualStop(resultMessage) && !isCreeperBackoff(resultMessage)
-                && !isDimensionExit(resultMessage) && !isDeathPause(resultMessage);
+                && !isDimensionExit(resultMessage) && !isDeathPause(resultMessage)
+                && !isGolemFlee(resultMessage);
+    }
+
+    /** True when the reason (legacy {@code §} codes ignored) is the golem-flee pause the bot already said. */
+    public static boolean isGolemFlee(String reason) {
+        return reason != null && GolemFleePolicy.PAUSE_REASON.equals(plain(reason));
     }
 
     /** True when the reason (legacy {@code §} codes ignored) is the End-exit abort the bot already said. */
