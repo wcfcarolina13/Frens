@@ -54,6 +54,21 @@ public final class GolemFleePolicy {
     }
 
     /**
+     * Carries out {@link #taskAction} on the bot's job. The interrupt brings its worker out of any
+     * wait; without it the worker holds the slot, and steers, until that wait ends. A refused pause
+     * (the job just ended) interrupts nothing: a pooled thread may be on its next task already.
+     *
+     * @return true when this call paused the job
+     */
+    public static boolean stopWorker(TaskAction action, TaskService.TaskTicket job, java.util.function.BooleanSupplier pause) {
+        boolean paused = action == TaskAction.PAUSE && pause.getAsBoolean();
+        if (paused || action == TaskAction.INTERRUPT_AGAIN) {
+            job.interruptExecutingThread();
+        }
+        return paused;
+    }
+
+    /**
      * True while a job the flee paused must not start again: the golem was after the bot within
      * {@link #RESUME_CALM_TICKS}, or the paused worker is still on its way out (a resume then would be
      * refused as busy and lost). {@code lastFleeTick} &lt; 0 means no flee; a tick ahead of now is

@@ -46,6 +46,7 @@ class GolemFleePolicyTest {
                 "src/main/java/net/wcfcarolina13/GameAI/BotEventHandler.java"));
         int flee = net.wcfcarolina13.SourceText.at(src, "private static boolean tickGolemFlee(");
         String body = src.substring(flee, net.wcfcarolina13.SourceText.at(src, "private static boolean engageHostiles(", flee));
+        net.wcfcarolina13.SourceText.assertBefore(body, "GolemFleePolicy.stopWorker(", "FollowMovementService.moveToward(");
         net.wcfcarolina13.SourceText.assertBefore(body, "pauseWithAutoResume(", "FollowMovementService.moveToward(");
     }
 
@@ -80,7 +81,8 @@ class GolemFleePolicyTest {
     void theResumePathAsksTheHoldFirst() throws java.io.IOException {
         String src = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/net/wcfcarolina13/Entity/AutoFaceEntity.java"));
-        net.wcfcarolina13.SourceText.assertBefore(src, "golemFleeHoldsResume(", "tryAutoResumeAfterThreat(");
+        net.wcfcarolina13.SourceText.assertBefore(src,
+                "if (BotEventHandler.golemFleeHoldsResume(bot, server)) {\n            return;", "tryAutoResumeAfterThreat(");
     }
 
     @Test
@@ -107,9 +109,12 @@ class GolemFleePolicyTest {
         worker.start();
         try {
             assertTrue(attached.await(2, java.util.concurrent.TimeUnit.SECONDS));
-            assertTrue(TaskService.requestPause(bot, GolemFleePolicy.PAUSE_REASON));
-            assertTrue(TaskService.hasActiveTask(bot), "a pause alone leaves the worker in its wait");
-            TaskService.getActiveTaskTicket(bot).orElseThrow().interruptExecutingThread();
+            TaskService.TaskTicket job = TaskService.getActiveTaskTicket(bot).orElseThrow();
+            assertFalse(GolemFleePolicy.stopWorker(GolemFleePolicy.TaskAction.PAUSE, job, () -> false));
+            worker.join(200);
+            assertTrue(worker.isAlive(), "a refused pause interrupts nothing");
+            assertTrue(GolemFleePolicy.stopWorker(GolemFleePolicy.TaskAction.PAUSE, job,
+                    () -> TaskService.requestPause(bot, GolemFleePolicy.PAUSE_REASON)));
             worker.join(5_000);
             assertFalse(TaskService.hasActiveTask(bot));
         } finally {
@@ -126,5 +131,45 @@ class GolemFleePolicyTest {
         int flee = net.wcfcarolina13.SourceText.at(src, "private static boolean tickGolemFlee(");
         String body = src.substring(flee, net.wcfcarolina13.SourceText.at(src, "private static boolean engageHostiles(", flee));
         net.wcfcarolina13.SourceText.assertBefore(body, "BotFleeService.computeTraversableFleeDirection(", "FollowMovementService.moveToward(");
+    }
+
+    @Test
+    void aWorkerThatMissedTheFirstInterruptGetsAnother() throws Exception {
+        java.util.UUID bot = java.util.UUID.randomUUID();
+        java.util.concurrent.CountDownLatch attached = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch interrupted = new java.util.concurrent.CountDownLatch(1);
+        Thread worker = new Thread(() -> {
+            TaskService.TaskTicket ticket = TaskService.beginSkill("mining", null, bot).orElseThrow();
+            TaskService.attachExecutingThread(ticket, Thread.currentThread());
+            attached.countDown();
+            try {
+                Thread.sleep(30_000);
+            } catch (InterruptedException e) {
+                interrupted.countDown();
+            }
+            TaskService.complete(ticket, false);
+        }, "golem-test-worker-2");
+        worker.start();
+        try {
+            assertTrue(attached.await(2, java.util.concurrent.TimeUnit.SECONDS));
+            TaskService.TaskTicket job = TaskService.getActiveTaskTicket(bot).orElseThrow();
+            assertFalse(GolemFleePolicy.stopWorker(GolemFleePolicy.TaskAction.NONE, job, () -> true));
+            assertFalse(interrupted.await(200, java.util.concurrent.TimeUnit.MILLISECONDS));
+            GolemFleePolicy.stopWorker(GolemFleePolicy.TaskAction.INTERRUPT_AGAIN, job, () -> true);
+            assertTrue(interrupted.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        } finally {
+            worker.interrupt();
+            worker.join(5_000);
+            TaskService.resetAll("test-cleanup");
+        }
+    }
+
+    @Test
+    void theFleeAsksForASafeRouteFirst() throws java.io.IOException {
+        String src = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/net/wcfcarolina13/GameAI/BotEventHandler.java"));
+        net.wcfcarolina13.SourceText.assertBefore(src,
+                "computeTraversableFleeDirection(bot, List.of(closestGolem), true);",
+                "computeTraversableFleeDirection(bot, List.of(closestGolem));");
     }
 }

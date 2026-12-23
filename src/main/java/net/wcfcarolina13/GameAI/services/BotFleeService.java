@@ -1124,6 +1124,12 @@ public final class BotFleeService {
      * Returns null if ALL directions are blocked — caller should stand and fight.
      */
     public static Vec3d computeTraversableFleeDirection(ServerPlayerEntity bot, List<? extends Entity> hostiles) {
+        return computeTraversableFleeDirection(bot, hostiles, false);
+    }
+
+    /** @param safeFooting a deep drop or a deadly block (lava, magma, fire) ends a route as a wall does */
+    public static Vec3d computeTraversableFleeDirection(ServerPlayerEntity bot, List<? extends Entity> hostiles,
+                                                        boolean safeFooting) {
         double cx = 0, cz = 0;
         for (Entity e : hostiles) {
             cx += e.getX();
@@ -1163,7 +1169,7 @@ public final class BotFleeService {
             int rdz = (int) Math.round(rotations[i][1]);
             if (rdx == 0 && rdz == 0) rdx = 1; // degenerate case
 
-            int clearance = probeOpenBlocks(world, feet, rdx, rdz, 3);
+            int clearance = probeOpenBlocks(world, feet, rdx, rdz, 3, safeFooting);
             if (clearance > bestClearance) {
                 bestClearance = clearance;
                 bestIdx = i;
@@ -1178,16 +1184,19 @@ public final class BotFleeService {
     }
 
     /** Probes how many blocks are traversable (feet+head clear) in a direction. */
-    private static int probeOpenBlocks(ServerWorld world, BlockPos start, int dx, int dz, int maxDist) {
-        for (int i = 1; i <= maxDist; i++) {
+    private static int probeOpenBlocks(ServerWorld world, BlockPos start, int dx, int dz, int maxDist,
+                                       boolean safeFooting) {
+        return FleeRoutePolicy.openBlocks(maxDist, i -> {
             BlockPos pos = start.add(dx * i, 0, dz * i);
-            BlockState feetState = world.getBlockState(pos);
-            BlockState headState = world.getBlockState(pos.up());
-            if (feetState.blocksMovement() || headState.blocksMovement()) {
-                return i - 1;
+            return !world.getBlockState(pos).blocksMovement() && !world.getBlockState(pos.up()).blocksMovement();
+        }, i -> !safeFooting || FleeRoutePolicy.safeFooting(depth -> {
+            BlockState state = world.getBlockState(start.add(dx * i, -depth, dz * i));
+            if (BotHazardService.isDeadlyBlock(state)) {
+                return FleeRoutePolicy.Cell.DEADLY;
             }
-        }
-        return maxDist;
+            return state.blocksMovement() || !state.getFluidState().isEmpty()
+                    ? FleeRoutePolicy.Cell.SUPPORT : FleeRoutePolicy.Cell.OPEN;
+        }));
     }
 
     private static void stopFleeing(FleeState state, long currentTick) {

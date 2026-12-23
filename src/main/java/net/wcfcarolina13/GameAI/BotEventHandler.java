@@ -3804,25 +3804,26 @@ public class BotEventHandler {
         long now = server != null ? server.getTicks() : 0L;
         GOLEM_FLEE_TICK.put(bot.getUuid(), now);
         TaskService.TaskTicket job = TaskService.getActiveTaskTicket(bot.getUuid()).orElse(null);
-        switch (net.wcfcarolina13.GameAI.services.GolemFleePolicy.taskAction(
-                job != null, job != null && job.isCancelRequested(), now)) {
-            case PAUSE -> {
-                net.wcfcarolina13.Entity.AutoFaceEntity.isBotMoving = false;
-                net.wcfcarolina13.Entity.AutoFaceEntity.setBotExecutingTask(false);
-                if (net.wcfcarolina13.GameAI.services.SkillResumeService.pauseWithAutoResume(bot,
-                        () -> net.wcfcarolina13.GameAI.skills.SkillManager.requestSkillPause(bot,
-                                net.wcfcarolina13.GameAI.services.GolemFleePolicy.PAUSE_REASON))) {
-                    LOGGER.info("Golem flee: paused '{}' so {} can get clear", job.name(), bot.getName().getString());
-                }
-                job.interruptExecutingThread();
-            }
-            case INTERRUPT_AGAIN -> job.interruptExecutingThread();
-            case NONE -> { }
+        if (net.wcfcarolina13.GameAI.services.GolemFleePolicy.stopWorker(
+                net.wcfcarolina13.GameAI.services.GolemFleePolicy.taskAction(
+                        job != null, job != null && job.isCancelRequested(), now), job,
+                () -> {
+                    net.wcfcarolina13.Entity.AutoFaceEntity.isBotMoving = false;
+                    net.wcfcarolina13.Entity.AutoFaceEntity.setBotExecutingTask(false);
+                    return net.wcfcarolina13.GameAI.services.SkillResumeService.pauseWithAutoResume(bot,
+                            () -> net.wcfcarolina13.GameAI.skills.SkillManager.requestSkillPause(bot,
+                                    net.wcfcarolina13.GameAI.services.GolemFleePolicy.PAUSE_REASON));
+                })) {
+            LOGGER.info("Golem flee: paused '{}' so {} can get clear", job.name(), bot.getName().getString());
         }
         net.wcfcarolina13.GameAI.services.BotIdleHobbiesService.snoozeFor(bot,
                 net.wcfcarolina13.GameAI.services.GolemFleePolicy.RESUME_CALM_TICKS);
-        // Away from it, or around a wall in the way; straight away when every side is blocked.
-        Vec3d away = BotFleeService.computeTraversableFleeDirection(bot, List.of(closestGolem));
+        // Away from it, or around a wall, a drop or lava in the way. With no such route, around a wall
+        // only; straight away when every side is blocked.
+        Vec3d away = BotFleeService.computeTraversableFleeDirection(bot, List.of(closestGolem), true);
+        if (away == null) {
+            away = BotFleeService.computeTraversableFleeDirection(bot, List.of(closestGolem));
+        }
         if (away == null) {
             double dx = bot.getX() - closestGolem.getX();
             double dz = bot.getZ() - closestGolem.getZ();
