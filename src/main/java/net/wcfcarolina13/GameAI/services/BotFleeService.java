@@ -1127,7 +1127,10 @@ public final class BotFleeService {
         return computeTraversableFleeDirection(bot, hostiles, -1);
     }
 
-    /** @param maxDrop a deeper drop, or a deadly block (lava, magma, fire), ends a route as a wall does; -1 looks at walls only */
+    /**
+     * @param maxDrop a deeper drop, or a deadly block (lava, magma, fire), ends a route as a wall does, and one-block
+     *                steps up are run; -1 looks at walls only, on the level
+     */
     public static Vec3d computeTraversableFleeDirection(ServerPlayerEntity bot, List<? extends Entity> hostiles,
                                                         int maxDrop) {
         double cx = 0, cz = 0;
@@ -1170,7 +1173,10 @@ public final class BotFleeService {
             int rdx = (int) Math.round(rotations[i][0]);
             int rdz = (int) Math.round(rotations[i][1]);
             if (rdx == 0 && rdz == 0) rdx = 1; // degenerate case
-            open[i] = probeOpenBlocks(world, feet, rdx, rdz, 3, maxDrop);
+            int stepX = rdx;
+            open[i] = maxDrop < 0 ? probeOpenBlocks(world, feet, rdx, rdz, 3)
+                    : FleeRoutePolicy.walkable(3, maxDrop,
+                            (step, height) -> routeCell(world, feet.add(stepX * step, height, rdz * step)));
         }
         int bestIdx = FleeRoutePolicy.pick(open, 5);
         if (bestIdx < 0) {
@@ -1181,19 +1187,29 @@ public final class BotFleeService {
     }
 
     /** Probes how many blocks are traversable (feet+head clear) in a direction. */
-    private static int probeOpenBlocks(ServerWorld world, BlockPos start, int dx, int dz, int maxDist,
-                                       int maxDrop) {
-        return FleeRoutePolicy.openBlocks(maxDist, i -> {
+    private static int probeOpenBlocks(ServerWorld world, BlockPos start, int dx, int dz, int maxDist) {
+        for (int i = 1; i <= maxDist; i++) {
             BlockPos pos = start.add(dx * i, 0, dz * i);
-            return !world.getBlockState(pos).blocksMovement() && !world.getBlockState(pos.up()).blocksMovement();
-        }, i -> maxDrop < 0 || FleeRoutePolicy.safeFooting(maxDrop, depth -> {
-            BlockState state = world.getBlockState(start.add(dx * i, -depth, dz * i));
-            if (BotHazardService.isDeadlyBlock(state)) {
-                return FleeRoutePolicy.Cell.DEADLY;
+            BlockState feetState = world.getBlockState(pos);
+            BlockState headState = world.getBlockState(pos.up());
+            if (feetState.blocksMovement() || headState.blocksMovement()) {
+                return i - 1;
             }
-            return state.blocksMovement() || !state.getFluidState().isEmpty()
-                    ? FleeRoutePolicy.Cell.SUPPORT : FleeRoutePolicy.Cell.OPEN;
-        }));
+        }
+        return maxDist;
+    }
+
+    private static FleeRoutePolicy.Cell routeCell(ServerWorld world, BlockPos pos) {
+        BlockState state = world.getBlockState(pos);
+        if (BotHazardService.isDeadlyBlock(state)) {
+            return FleeRoutePolicy.Cell.DEADLY;
+        }
+        if (state.blocksMovement()) {
+            var shape = state.getCollisionShape(world, pos);
+            return !shape.isEmpty() && shape.getMax(net.minecraft.util.math.Direction.Axis.Y) > 1.0D
+                    ? FleeRoutePolicy.Cell.TALL : FleeRoutePolicy.Cell.SOLID;
+        }
+        return state.getFluidState().isEmpty() ? FleeRoutePolicy.Cell.OPEN : FleeRoutePolicy.Cell.WATER;
     }
 
     private static void stopFleeing(FleeState state, long currentTick) {

@@ -2,50 +2,67 @@ package net.wcfcarolina13.GameAI.services;
 
 import org.junit.jupiter.api.Test;
 
-import static net.wcfcarolina13.GameAI.services.FleeRoutePolicy.Cell.DEADLY;
-import static net.wcfcarolina13.GameAI.services.FleeRoutePolicy.Cell.OPEN;
-import static net.wcfcarolina13.GameAI.services.FleeRoutePolicy.Cell.SUPPORT;
+import static net.wcfcarolina13.GameAI.services.FleeRoutePolicy.NO_DAMAGE_DROP;
+import static net.wcfcarolina13.GameAI.services.FleeRoutePolicy.WALK_BACK_DROP;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FleeRoutePolicyTest {
 
-    private static boolean safe(FleeRoutePolicy.Cell... column) {
-        return safe(FleeRoutePolicy.NO_DAMAGE_DROP, column);
-    }
-
-    private static boolean safe(int maxDrop, FleeRoutePolicy.Cell... column) {
-        return FleeRoutePolicy.safeFooting(maxDrop, depth -> depth < column.length ? column[depth] : OPEN);
-    }
-
-    @Test
-    void aTrenchTheBotCantClimbOutOfIsOnlyASecondChoice() {
-        // Sandbox, 1.1.324: a bot fled into a two-deep moat and stood there with the golem beside it.
-        assertFalse(safe(FleeRoutePolicy.WALK_BACK_DROP, OPEN, OPEN, OPEN, SUPPORT));
-        assertTrue(safe(FleeRoutePolicy.WALK_BACK_DROP, OPEN, OPEN, SUPPORT), "one step down");
-        assertTrue(safe(FleeRoutePolicy.NO_DAMAGE_DROP, OPEN, OPEN, OPEN, SUPPORT));
-    }
-
-    @Test
-    void groundAndADropWithoutFallDamageAreSafe() {
-        assertTrue(safe(OPEN, SUPPORT));
-        assertTrue(safe(OPEN, OPEN, OPEN, OPEN, SUPPORT), "three blocks down");
-        assertTrue(safe(SUPPORT), "water at the feet");
+    /**
+     * Side view, top row first; the bot's column is the first character, its feet are the row marked by
+     * {@code feetRow}. '#' solid, '|' fence, '~' water, 'L' lava, anything else open.
+     */
+    private static int run(int maxDrop, int feetRow, String... rows) {
+        return FleeRoutePolicy.walkable(3, maxDrop, (step, height) -> {
+            int row = feetRow - height;
+            char c = row < 0 || row >= rows.length || step >= rows[row].length() ? ' ' : rows[row].charAt(step);
+            return switch (c) {
+                case '#' -> FleeRoutePolicy.Cell.SOLID;
+                case '|' -> FleeRoutePolicy.Cell.TALL;
+                case '~' -> FleeRoutePolicy.Cell.WATER;
+                case 'L' -> FleeRoutePolicy.Cell.DEADLY;
+                default -> FleeRoutePolicy.Cell.OPEN;
+            };
+        });
     }
 
     @Test
-    void aDeeperDropIsNotSafe() {
-        assertFalse(safe(OPEN, OPEN, OPEN, OPEN, OPEN, SUPPORT), "four blocks down");
-        assertFalse(safe(OPEN));
+    void flatGroundIsOpenAndAWallEndsIt() {
+        assertEquals(3, run(1, 1, "    ", "    ", "####"));
+        assertEquals(1, run(1, 1, "  # ", "  # ", "####"));
+        assertEquals(1, run(1, 1, "    ", "  | ", "####"), "a fence is no step");
+        assertEquals(1, run(1, 1, "  # ", "    ", "####"), "head height");
     }
 
     @Test
-    void lavaIsNotSafeAtTheFeetUnderThemOrAtTheEndOfAShortDrop() {
-        assertFalse(safe(DEADLY, SUPPORT));
-        assertFalse(safe(OPEN, DEADLY));
-        assertFalse(safe(OPEN, OPEN, DEADLY));
-        assertTrue(safe(OPEN, SUPPORT, DEADLY), "lava under solid ground");
+    void aMinerGetsOutOfItsOwnHole() {
+        // Sandbox, 1.1.324: a bot one block down in its dig hole read every side as a wall and stood there.
+        assertEquals(3, run(1, 2, "    ", "    ", " ###", "####"));
+        assertEquals(0, run(1, 2, "#   ", "    ", " ###", "####"), "no room to jump");
+        assertEquals(0, run(1, 2, "    ", " ###", " ###", "####"), "two deep");
+    }
+
+    @Test
+    void stairsUpAndDownAreRun() {
+        assertEquals(3, run(1, 3, "    ", "    ", "  ##", " ###", "####"));
+        assertEquals(3, run(1, 1, "    ", "    ", "#   ", "##  ", "### ", "####"));
+    }
+
+    @Test
+    void aDropTheBotCantClimbOutOfIsOnlyASecondChoice() {
+        // Sandbox, 1.1.324: a bot fled into a two-deep moat and stayed there with the golem beside it.
+        String[] moat = {"    ", "    ", "##  ", "##  ", "####"};
+        assertEquals(1, run(WALK_BACK_DROP, 1, moat));
+        assertEquals(3, run(NO_DAMAGE_DROP, 1, moat));
+    }
+
+    @Test
+    void aDeepDropAndLavaEndARouteAlways() {
+        assertEquals(1, run(NO_DAMAGE_DROP, 1, "    ", "    ", "##  ", "##  ", "##  ", "##  ", "####"), "four down");
+        assertEquals(1, run(NO_DAMAGE_DROP, 1, "    ", "    ", "##LL", "####"), "a lava lake level with the ground");
+        assertEquals(1, run(NO_DAMAGE_DROP, 1, "    ", "    ", "##  ", "##LL", "####"), "lava one down");
+        assertEquals(1, run(NO_DAMAGE_DROP, 1, "    ", "  L ", "####"), "lava in the way");
+        assertEquals(3, run(NO_DAMAGE_DROP, 1, "    ", "    ", "##~~", "####"), "water is fine");
     }
 
     @Test
@@ -55,12 +72,5 @@ class FleeRoutePolicyTest {
         assertEquals(-1, FleeRoutePolicy.pick(new int[]{0, 0, 0, 0, 0, 0, 0}, 5));
         assertEquals(-1, FleeRoutePolicy.pick(new int[]{0, 0, 0, 0, 0}, 5));
         assertEquals(0, FleeRoutePolicy.pick(new int[]{3, 3, 3, 3, 3}, 5), "the first of equals");
-    }
-
-    @Test
-    void aRouteEndsAtAWallAndAtUnsafeFooting() {
-        assertEquals(3, FleeRoutePolicy.openBlocks(3, i -> true, i -> true));
-        assertEquals(1, FleeRoutePolicy.openBlocks(3, i -> i < 2, i -> true));
-        assertEquals(0, FleeRoutePolicy.openBlocks(3, i -> true, i -> false));
     }
 }

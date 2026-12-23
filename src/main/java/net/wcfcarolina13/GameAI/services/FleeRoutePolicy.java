@@ -1,9 +1,6 @@
 package net.wcfcarolina13.GameAI.services;
 
-import java.util.function.IntFunction;
-import java.util.function.IntPredicate;
-
-/** Pure part of the flee route probe in {@link BotFleeService}: how far one direction can be run. */
+/** Pure part of the golem escape's route choice in {@link BotFleeService}. */
 public final class FleeRoutePolicy {
 
     /** Deepest drop a bot can walk back up from. */
@@ -11,20 +8,71 @@ public final class FleeRoutePolicy {
     /** Deepest drop without fall damage. */
     public static final int NO_DAMAGE_DROP = 3;
 
-    /** One cell of a column under the route. */
-    public enum Cell { OPEN, SUPPORT, DEADLY }
+    /** One block cell beside or under the route. */
+    public enum Cell {
+        OPEN, WATER,
+        /** Can be stood on and stepped up to. */
+        SOLID,
+        /** Too tall to step up to (fence, wall). */
+        TALL,
+        /** Lava, magma, fire and the like. */
+        DEADLY
+    }
+
+    /** The cells along one direction. */
+    @FunctionalInterface
+    public interface Route {
+        /**
+         * @param step   blocks from the bot; 0 is its own column
+         * @param height blocks above the bot's feet; negative is below
+         */
+        Cell at(int step, int height);
+    }
 
     private FleeRoutePolicy() {
     }
 
-    /** Blocks (from 1) that can be run before a wall, or before footing {@code safeFooting} refuses. */
-    public static int openBlocks(int maxDist, IntPredicate bodyFits, IntPredicate safeFooting) {
-        for (int i = 1; i <= maxDist; i++) {
-            if (!bodyFits.test(i) || !safeFooting.test(i)) {
-                return i - 1;
+    /**
+     * How many blocks the bot can run along {@code route}, up to {@code maxSteps}: up steps of one block,
+     * down drops of up to {@code maxDrop}, never over a deeper one, never into or onto a deadly block.
+     */
+    public static int walkable(int maxSteps, int maxDrop, Route route) {
+        int feet = 0;
+        for (int step = 1; step <= maxSteps; step++) {
+            Cell low = route.at(step, feet);
+            Cell high = route.at(step, feet + 1);
+            if (low == Cell.DEADLY || high == Cell.DEADLY || blocks(high) || low == Cell.TALL) {
+                return step - 1;
+            }
+            if (low == Cell.SOLID) {
+                if (blocks(route.at(step, feet + 2)) || blocks(route.at(step - 1, feet + 2))) {
+                    return step - 1; // no room to jump up
+                }
+                feet++;
+                continue;
+            }
+            int drop = low == Cell.WATER ? 0 : dropTo(maxDrop, step, feet, route);
+            if (drop < 0) {
+                return step - 1;
+            }
+            feet -= drop;
+        }
+        return maxSteps;
+    }
+
+    /** Blocks down to safe footing, or -1 when there is none within {@code maxDrop}. */
+    private static int dropTo(int maxDrop, int step, int feet, Route route) {
+        for (int drop = 0; drop <= maxDrop; drop++) {
+            Cell ground = route.at(step, feet - drop - 1);
+            if (ground != Cell.OPEN) {
+                return ground == Cell.DEADLY ? -1 : drop;
             }
         }
-        return maxDist;
+        return -1;
+    }
+
+    private static boolean blocks(Cell cell) {
+        return cell == Cell.SOLID || cell == Cell.TALL;
     }
 
     /**
@@ -45,21 +93,5 @@ public final class FleeRoutePolicy {
             }
         }
         return best;
-    }
-
-    /**
-     * Whether a bot running over this column lands safely.
-     *
-     * @param maxDrop blocks the ground may lie lower than where the bot runs
-     * @param column the cell {@code depth} blocks below the feet; 0 is the feet cell itself
-     */
-    public static boolean safeFooting(int maxDrop, IntFunction<Cell> column) {
-        for (int depth = 0; depth <= maxDrop + 1; depth++) {
-            Cell cell = column.apply(depth);
-            if (cell != Cell.OPEN) {
-                return cell == Cell.SUPPORT;
-            }
-        }
-        return false;
     }
 }
