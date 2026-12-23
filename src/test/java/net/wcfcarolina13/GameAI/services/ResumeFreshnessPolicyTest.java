@@ -169,4 +169,36 @@ class ResumeFreshnessPolicyTest {
         assertTrue(step.contains("TaskService.hasActiveTask(bot.getUuid()) || PathTracer.isMoving(bot.getUuid())"),
                 "the bot's own work, not the flags all bots share");
     }
+
+    private static String method(String file, String signature) throws java.io.IOException {
+        String src = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/net/wcfcarolina13/" + file));
+        int start = net.wcfcarolina13.SourceText.at(src, signature);
+        return src.substring(start, net.wcfcarolina13.SourceText.at(src, "\n    }\n", start));
+    }
+
+    @Test
+    void aBotThatDiesWithItsJobPausedWaitsForTheAnswer() throws java.io.IOException {
+        String body = method("GameAI/services/SkillResumeService.java", "public static void handleDeath(");
+        String asked = "AWAITING_DECISION.put(bot.getUuid(), Boolean.TRUE);";
+        String dropped = "AUTO_RESUME_PENDING.remove(bot.getUuid());";
+        // Asked first: a worker finishing between the two would find neither and clear the job's record.
+        assertTrue(body.indexOf(dropped, net.wcfcarolina13.SourceText.at(body, asked)) >= 0,
+                "the threat's resume request must not outlive the bot, or the job starts again unanswered");
+        net.wcfcarolina13.SourceText.assertBefore(body, dropped, "Should I continue with the last job? (yes/no)");
+    }
+
+    @Test
+    void aThreatPauseIsWhatTheResumeStepReadsAsPausedByThreat() throws java.io.IOException {
+        String service = "GameAI/services/SkillResumeService.java";
+        String pause = method(service, "public static boolean pauseWithAutoResume(");
+        net.wcfcarolina13.SourceText.assertBefore(pause, "Arm arm = newArm(true);", "AUTO_RESUME_PENDING.put(uuid, arm)");
+        assertTrue(method(service, "private static Arm newArm(boolean byThreat)").contains("ARM_IDS.incrementAndGet(), byThreat)"));
+        assertTrue(method(service, "public static boolean hasThreatPausedJob(").contains("return arm != null && arm.byThreat();"));
+        assertTrue(method(service, "public static void requestAutoResume(").contains("newArm(false)"),
+                "a resume no threat asked for still waits for a calm tick");
+        String step = method("Entity/AutoFaceEntity.java", "private static void resumePausedWork(");
+        net.wcfcarolina13.SourceText.assertBefore(step,
+                "boolean pausedByThreat = SkillResumeService.hasThreatPausedJob(bot.getUuid());",
+                "asksForJob(!hostileEntities.isEmpty(), ownWork, calm, pausedByThreat)");
+    }
 }

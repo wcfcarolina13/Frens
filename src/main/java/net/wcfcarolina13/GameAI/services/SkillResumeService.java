@@ -151,9 +151,13 @@ public final class SkillResumeService {
         PendingSkill pending = LAST_SKILL_BY_BOT.compute(bot.getUuid(), (uuid, current) ->
                 SurfaceRecoveryResumePolicy.pendingAfterDeath(current, deferred != null ? deferred.pending() : null));
         if (pending == null) {
+            AUTO_RESUME_PENDING.remove(bot.getUuid());
             return;
         }
         AWAITING_DECISION.put(bot.getUuid(), Boolean.TRUE);
+        // The answer decides now, not "hostiles cleared". Dropped only once the prompt holds the
+        // record: a worker finishing in between would clear it (handleCompletion).
+        AUTO_RESUME_PENDING.remove(bot.getUuid());
         Object expectedResponderKey = responderKey(pending.source());
         PENDING_BY_RESPONDER.put((Object) expectedResponderKey, pending);
 
