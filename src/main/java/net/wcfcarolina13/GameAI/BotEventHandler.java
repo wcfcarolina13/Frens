@@ -3818,24 +3818,25 @@ public class BotEventHandler {
         }
         net.wcfcarolina13.GameAI.services.BotIdleHobbiesService.snoozeFor(bot,
                 net.wcfcarolina13.GameAI.services.GolemFleePolicy.RESUME_CALM_TICKS);
-        // Away from it, or around a wall, a drop or lava in the way. With no such route, around a wall
-        // only; straight away when every side is blocked.
-        Vec3d away = BotFleeService.computeTraversableFleeDirection(bot, List.of(closestGolem), true);
+        // Away from it, or around a wall, a drop or lava in the way: first where it can walk back out (a
+        // moat is a trap with a golem behind it), then down a drop that doesn't hurt. Cornered, it runs
+        // past the golem. With no safe way at all it stands: over a cliff or into lava is no escape.
+        Vec3d away = BotFleeService.computeTraversableFleeDirection(bot, List.of(closestGolem),
+                net.wcfcarolina13.GameAI.services.FleeRoutePolicy.WALK_BACK_DROP);
         if (away == null) {
-            away = BotFleeService.computeTraversableFleeDirection(bot, List.of(closestGolem));
+            away = BotFleeService.computeTraversableFleeDirection(bot, List.of(closestGolem),
+                    net.wcfcarolina13.GameAI.services.FleeRoutePolicy.NO_DAMAGE_DROP);
         }
         if (away == null) {
-            double dx = bot.getX() - closestGolem.getX();
-            double dz = bot.getZ() - closestGolem.getZ();
-            double len = Math.sqrt(dx * dx + dz * dz);
-            away = len < 0.01 ? new Vec3d(1, 0, 0) : new Vec3d(dx / len, 0, dz / len);
+            BotActions.stop(bot);
+        } else {
+            Vec3d fleeTarget = new Vec3d(
+                    bot.getX() + away.x * net.wcfcarolina13.GameAI.services.GolemFleePolicy.FLEE_DISTANCE,
+                    bot.getY(),
+                    bot.getZ() + away.z * net.wcfcarolina13.GameAI.services.GolemFleePolicy.FLEE_DISTANCE);
+            BotActions.sprint(bot, true);
+            FollowMovementService.moveToward(bot, fleeTarget, 1.0, true, null);
         }
-        Vec3d fleeTarget = new Vec3d(
-                bot.getX() + away.x * net.wcfcarolina13.GameAI.services.GolemFleePolicy.FLEE_DISTANCE,
-                bot.getY(),
-                bot.getZ() + away.z * net.wcfcarolina13.GameAI.services.GolemFleePolicy.FLEE_DISTANCE);
-        BotActions.sprint(bot, true);
-        FollowMovementService.moveToward(bot, fleeTarget, 1.0, true, null);
         COMBAT_TARGET.remove(bot.getUuid());
         if (net.wcfcarolina13.GameAI.services.GolemFleePolicy.shouldLog(GOLEM_FLEE_LOG_TICK.getOrDefault(bot.getUuid(), -1L), now)) {
             // Prune on write: an entry past the throttle window throttles nothing, and bots

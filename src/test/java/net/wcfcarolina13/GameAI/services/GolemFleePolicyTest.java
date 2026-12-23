@@ -169,7 +169,9 @@ class GolemFleePolicyTest {
         String src = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/net/wcfcarolina13/GameAI/BotEventHandler.java"));
         net.wcfcarolina13.SourceText.assertBefore(src,
-                "computeTraversableFleeDirection(bot, List.of(closestGolem), true);",
-                "computeTraversableFleeDirection(bot, List.of(closestGolem));");
+                "FleeRoutePolicy.WALK_BACK_DROP);", "FleeRoutePolicy.NO_DAMAGE_DROP);");
+        assertFalse(src.contains("computeTraversableFleeDirection(bot, List.of(closestGolem))"), "no route that ignores drops");
+        net.wcfcarolina13.SourceText.assertBefore(src.substring(net.wcfcarolina13.SourceText.at(src, "FleeRoutePolicy.NO_DAMAGE_DROP);")),
+                "if (away == null) {\n            BotActions.stop(bot);\n        } else {", "FollowMovementService.moveToward(bot, fleeTarget");
     }
 }

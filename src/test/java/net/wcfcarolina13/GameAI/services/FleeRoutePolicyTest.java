@@ -12,7 +12,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class FleeRoutePolicyTest {
 
     private static boolean safe(FleeRoutePolicy.Cell... column) {
-        return FleeRoutePolicy.safeFooting(depth -> depth < column.length ? column[depth] : OPEN);
+        return safe(FleeRoutePolicy.NO_DAMAGE_DROP, column);
+    }
+
+    private static boolean safe(int maxDrop, FleeRoutePolicy.Cell... column) {
+        return FleeRoutePolicy.safeFooting(maxDrop, depth -> depth < column.length ? column[depth] : OPEN);
+    }
+
+    @Test
+    void aTrenchTheBotCantClimbOutOfIsOnlyASecondChoice() {
+        // Sandbox, 1.1.324: a bot fled into a two-deep moat and stood there with the golem beside it.
+        assertFalse(safe(FleeRoutePolicy.WALK_BACK_DROP, OPEN, OPEN, OPEN, SUPPORT));
+        assertTrue(safe(FleeRoutePolicy.WALK_BACK_DROP, OPEN, OPEN, SUPPORT), "one step down");
+        assertTrue(safe(FleeRoutePolicy.NO_DAMAGE_DROP, OPEN, OPEN, OPEN, SUPPORT));
     }
 
     @Test
@@ -34,6 +46,15 @@ class FleeRoutePolicyTest {
         assertFalse(safe(OPEN, DEADLY));
         assertFalse(safe(OPEN, OPEN, DEADLY));
         assertTrue(safe(OPEN, SUPPORT, DEADLY), "lava under solid ground");
+    }
+
+    @Test
+    void aCorneredBotRunsPastTheThreatOnlyWhenNoOtherWayIsOpen() {
+        assertEquals(1, FleeRoutePolicy.pick(new int[]{1, 2, 2, 0, 0, 3, 3}, 5), "away first, though shorter");
+        assertEquals(6, FleeRoutePolicy.pick(new int[]{0, 0, 0, 0, 0, 1, 3}, 5));
+        assertEquals(-1, FleeRoutePolicy.pick(new int[]{0, 0, 0, 0, 0, 0, 0}, 5));
+        assertEquals(-1, FleeRoutePolicy.pick(new int[]{0, 0, 0, 0, 0}, 5));
+        assertEquals(0, FleeRoutePolicy.pick(new int[]{3, 3, 3, 3, 3}, 5), "the first of equals");
     }
 
     @Test

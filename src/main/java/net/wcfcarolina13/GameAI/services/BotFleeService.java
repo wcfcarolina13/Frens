@@ -1124,12 +1124,12 @@ public final class BotFleeService {
      * Returns null if ALL directions are blocked — caller should stand and fight.
      */
     public static Vec3d computeTraversableFleeDirection(ServerPlayerEntity bot, List<? extends Entity> hostiles) {
-        return computeTraversableFleeDirection(bot, hostiles, false);
+        return computeTraversableFleeDirection(bot, hostiles, -1);
     }
 
-    /** @param safeFooting a deep drop or a deadly block (lava, magma, fire) ends a route as a wall does */
+    /** @param maxDrop a deeper drop, or a deadly block (lava, magma, fire), ends a route as a wall does; -1 looks at walls only */
     public static Vec3d computeTraversableFleeDirection(ServerPlayerEntity bot, List<? extends Entity> hostiles,
-                                                        boolean safeFooting) {
+                                                        int maxDrop) {
         double cx = 0, cz = 0;
         for (Entity e : hostiles) {
             cx += e.getX();
@@ -1151,32 +1151,29 @@ public final class BotFleeService {
             return new Vec3d(dx, 0, dz); // fallback: can't probe blocks
         }
 
-        // 5 candidate angles: 0, +45, -45, +90, -90 degrees from primary
+        // Candidate angles from primary: 0, +45, -45, +90, -90, then two that lead past the threat
         double[][] rotations = {
             {dx, dz},                                               // 0 deg
             {dx * 0.707 - dz * 0.707, dx * 0.707 + dz * 0.707},   // +45 deg
             {dx * 0.707 + dz * 0.707, -dx * 0.707 + dz * 0.707},  // -45 deg
             {-dz, dx},                                              // +90 deg
             {dz, -dx},                                              // -90 deg
+            {-dx * 0.707 - dz * 0.707, dx * 0.707 - dz * 0.707},  // +135 deg, past the threat
+            {-dx * 0.707 + dz * 0.707, -dx * 0.707 - dz * 0.707}, // -135 deg, past the threat
         };
 
         BlockPos feet = bot.getBlockPos();
-        int bestClearance = -1;
-        int bestIdx = -1;
-
-        for (int i = 0; i < rotations.length; i++) {
+        // Past the threat only for a caller that must never fight it (the golem escape).
+        int candidates = maxDrop < 0 ? 5 : rotations.length;
+        int[] open = new int[candidates];
+        for (int i = 0; i < candidates; i++) {
             int rdx = (int) Math.round(rotations[i][0]);
             int rdz = (int) Math.round(rotations[i][1]);
             if (rdx == 0 && rdz == 0) rdx = 1; // degenerate case
-
-            int clearance = probeOpenBlocks(world, feet, rdx, rdz, 3, safeFooting);
-            if (clearance > bestClearance) {
-                bestClearance = clearance;
-                bestIdx = i;
-            }
+            open[i] = probeOpenBlocks(world, feet, rdx, rdz, 3, maxDrop);
         }
-
-        if (bestClearance <= 0) {
+        int bestIdx = FleeRoutePolicy.pick(open, 5);
+        if (bestIdx < 0) {
             return null; // all directions blocked — stand and fight
         }
 
@@ -1185,11 +1182,11 @@ public final class BotFleeService {
 
     /** Probes how many blocks are traversable (feet+head clear) in a direction. */
     private static int probeOpenBlocks(ServerWorld world, BlockPos start, int dx, int dz, int maxDist,
-                                       boolean safeFooting) {
+                                       int maxDrop) {
         return FleeRoutePolicy.openBlocks(maxDist, i -> {
             BlockPos pos = start.add(dx * i, 0, dz * i);
             return !world.getBlockState(pos).blocksMovement() && !world.getBlockState(pos.up()).blocksMovement();
-        }, i -> !safeFooting || FleeRoutePolicy.safeFooting(depth -> {
+        }, i -> maxDrop < 0 || FleeRoutePolicy.safeFooting(maxDrop, depth -> {
             BlockState state = world.getBlockState(start.add(dx * i, -depth, dz * i));
             if (BotHazardService.isDeadlyBlock(state)) {
                 return FleeRoutePolicy.Cell.DEADLY;
