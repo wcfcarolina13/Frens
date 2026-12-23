@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class CarveRepairStandPolicyTest {
 
     /** Flat ground at y=0, feet at y=1, with extra solid blocks on it. */
-    private static Grid ground(Set<Cell> solid) {
+    static Grid ground(Set<Cell> solid) {
         return new Grid() {
             @Override
             public boolean clear(int x, int y, int z) {
@@ -50,7 +50,7 @@ class CarveRepairStandPolicyTest {
     }
 
     /** A 1x1 pocket at the origin, two high and roofed, with the listed blocks carved away. */
-    private static Set<Cell> pocket(int wallThickness, Cell... carved) {
+    static Set<Cell> pocket(int wallThickness, Cell... carved) {
         Set<Cell> solid = new HashSet<>();
         for (int x = -wallThickness; x <= wallThickness; x++) {
             for (int z = -wallThickness; z <= wallThickness; z++) {
@@ -149,10 +149,10 @@ class CarveRepairStandPolicyTest {
 
     @Test
     void thePlayerHearsWhatWasLeftOpenAndWhy() {
-        assertNull(CarveRepairStandPolicy.report(0, 0, 0, 0, 0, 0, 0, ""));
-        assertEquals("Closed 2 holes I had dug to get around.", CarveRepairStandPolicy.report(2, 0, 0, 0, 0, 0, 0, ""));
+        assertNull(CarveRepairStandPolicy.report(0, 0, 0, 0, 0, 0, 0, 0, ""));
+        assertEquals("Closed 2 holes I had dug to get around.", CarveRepairStandPolicy.report(2, 0, 0, 0, 0, 0, 0, 0, ""));
         assertEquals("1 hole I dug is still open near 1, 2, 3: closing it would shut me in.",
-                CarveRepairStandPolicy.report(0, 0, 1, 0, 0, 0, 0, "1, 2, 3"));
+                CarveRepairStandPolicy.report(0, 0, 1, 0, 0, 0, 0, 0, "1, 2, 3"));
     }
 
     /** The room at the origin, a hole dug west into its thick wall, and the way out dug east. Seen in the game 2026-12-22. */
@@ -193,8 +193,8 @@ class CarveRepairStandPolicyTest {
     @Test
     void onlyAHoleInsideSolidBlocksIsGivenUp() {
         Set<Cell> solid = pocket(2, DEAD_END.toArray(new Cell[0]));
-        assertTrue(CarveRepairStandPolicy.walledIn(DEAD_END.get(0), OUTSIDE, ground(solid)));
-        assertFalse(CarveRepairStandPolicy.walledIn(DEAD_END.get(0), INSIDE, ground(solid)), "the bot is in there");
+        assertTrue(CarveRepairStandPolicy.walledPocket(DEAD_END.get(0), OUTSIDE, ground(solid)).contains(INSIDE));
+        assertEquals(Set.of(), CarveRepairStandPolicy.walledPocket(DEAD_END.get(0), INSIDE, ground(solid)), "the bot is in there");
         Grid door = new Grid() {
             private final Grid blocks = ground(solid);
 
@@ -223,14 +223,13 @@ class CarveRepairStandPolicyTest {
                 return false;
             }
         };
-        assertFalse(CarveRepairStandPolicy.walledIn(DEAD_END.get(0), OUTSIDE, door), "a room with a door is no sealed pocket");
-        assertFalse(CarveRepairStandPolicy.shutOff(DEAD_END.get(0), DEAD_END, OUTSIDE, ground(solid), true).isEmpty());
-        assertTrue(CarveRepairStandPolicy.shutOff(DEAD_END.get(0), DEAD_END, OUTSIDE, door, true).isEmpty(), "whoever is inside has the door");
+        assertEquals(Set.of(), CarveRepairStandPolicy.walledPocket(DEAD_END.get(0), OUTSIDE, door), "a room with a door is no sealed pocket");
+        assertFalse(CarveRepairStandPolicy.shutsIn(INSIDE, DEAD_END.get(0), DEAD_END, door, true), "whoever is inside has the door");
         solid.remove(FEET);
         solid.remove(new Cell(2, 1, 0));
-        assertFalse(CarveRepairStandPolicy.walledIn(DEAD_END.get(0), OUTSIDE, ground(solid)), "there is a way in");
+        assertEquals(Set.of(), CarveRepairStandPolicy.walledPocket(DEAD_END.get(0), OUTSIDE, ground(solid)), "there is a way in");
         assertEquals("2 holes I dug are shut inside solid blocks where I can't get to them, so I left them.",
-                CarveRepairStandPolicy.report(0, 2, 0, 0, 0, 0, 0, ""));
+                CarveRepairStandPolicy.report(0, 2, 0, 0, 0, 0, 0, 0, ""));
     }
 
     /** All three places that close a carved hole ask first whether it would wall in another. */
@@ -251,10 +250,11 @@ class CarveRepairStandPolicyTest {
     void theSpaceBehindAHoleIsKnownBeforeItIsClosed() {
         Grid grid = ground(pocket(1, FEET, HEAD));
         List<Cell> open = List.of(FEET, HEAD);
-        Cell outside = new Cell(2, 1, 0);
-        Set<Cell> room = Set.of(INSIDE, new Cell(0, 2, 0));
-        assertEquals(room, CarveRepairStandPolicy.shutOff(FEET, open, outside, grid, true));
-        assertEquals(room, CarveRepairStandPolicy.shutOff(HEAD, open, outside, grid, true));
+        for (Cell hole : open) {
+            assertTrue(CarveRepairStandPolicy.shutsIn(INSIDE, hole, open, grid, true));
+            assertFalse(CarveRepairStandPolicy.shutsIn(new Cell(2, 1, 0), hole, open, grid, true), "in front of it");
+            assertFalse(CarveRepairStandPolicy.shutsIn(FEET, hole, open, grid, true), "in the hole is not behind it");
+        }
         Set<Cell> hall = new HashSet<>();
         for (int x = -6; x <= 6; x++) {
             for (int z = -6; z <= 6; z++) {
@@ -267,11 +267,14 @@ class CarveRepairStandPolicyTest {
         }
         List<Cell> gap = List.of(new Cell(6, 1, 0), new Cell(6, 2, 0));
         hall.removeAll(gap);
-        assertEquals(11 * 11 * 2, CarveRepairStandPolicy.shutOff(gap.get(0), gap, new Cell(8, 1, 0), ground(hall), true).size(), "a whole room");
-        assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(FEET, open, INSIDE, grid, true), "the bot itself is the seal check's job");
-        assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(new Cell(5, 1, 0), List.of(), outside, ground(Set.of()), true), "open ground");
+        for (int x = -5; x <= 5; x++) {
+            for (int z = -5; z <= 5; z++) {
+                assertTrue(CarveRepairStandPolicy.shutsIn(new Cell(x, 1, z), gap.get(0), gap, ground(hall), true), "anywhere in the room");
+            }
+        }
+        assertFalse(CarveRepairStandPolicy.shutsIn(new Cell(5, 1, 0), new Cell(5, 1, 1), List.of(), ground(Set.of()), true), "open ground");
         assertEquals("2 holes I dug are still open near 1, 2, 3: they are the only way to another hole or to someone inside.",
-                CarveRepairStandPolicy.report(0, 0, 0, 2, 0, 0, 0, "1, 2, 3"));
+                CarveRepairStandPolicy.report(0, 0, 0, 2, 0, 0, 0, 0, "1, 2, 3"));
     }
 
     /** A cellar with a carved hole in its side and a one-block ladder shaft up through its roof. */
@@ -320,20 +323,19 @@ class CarveRepairStandPolicyTest {
     @Test
     void aLadderIsAWayOutWhenItLeadsOut() {
         List<Cell> open = List.of(FEET, HEAD);
-        Cell outside = new Cell(2, 1, 0);
-        assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(FEET, open, outside, cellar(3, FEET, HEAD), true));
-        assertEquals(Set.of(INSIDE, new Cell(0, 2, 0)), CarveRepairStandPolicy.shutOff(FEET, open, outside, cellar(3, FEET, HEAD), false),
+        assertFalse(CarveRepairStandPolicy.shutsIn(INSIDE, FEET, open, cellar(3, FEET, HEAD), true));
+        assertTrue(CarveRepairStandPolicy.shutsIn(INSIDE, FEET, open, cellar(3, FEET, HEAD), false),
                 "a villager or a pet doesn't take the ladder");
-        assertEquals(Set.of(INSIDE, new Cell(0, 2, 0)),
-                CarveRepairStandPolicy.shutOff(FEET, open, outside, cellar(2, FEET, HEAD), true),
-                "this one ends at the ceiling, and whoever hangs on it is inside too");
+        for (Cell at : List.of(INSIDE, new Cell(0, 2, 0))) {
+            assertTrue(CarveRepairStandPolicy.shutsIn(at, FEET, open, cellar(2, FEET, HEAD), true),
+                    "this one ends at the ceiling, and whoever hangs on it is inside too");
+        }
     }
 
     /** A ladder is thin. A villager can stand in it and walk past it, and drops down one, but doesn't climb it. */
     @Test
     void aVillagerAtOrPastALadderIsStillInside() {
         List<Cell> open = List.of(FEET, HEAD);
-        Cell outside = new Cell(2, 1, 0);
         Set<Cell> passage = new HashSet<>();
         for (int x = -3; x <= 0; x++) {
             passage.add(new Cell(x, 1, 0));
@@ -351,28 +353,93 @@ class CarveRepairStandPolicyTest {
         solid.removeAll(open);
         solid.remove(new Cell(-1, 3, 0));
         Grid up = withLadder(ground(solid), Set.of(new Cell(-1, 1, 0), new Cell(-1, 2, 0), new Cell(-1, 3, 0)));
-        assertEquals(passage, CarveRepairStandPolicy.shutOff(FEET, open, outside, up, false));
-        assertEquals(Set.of(), CarveRepairStandPolicy.shutOff(FEET, open, outside, up, true));
+        for (Cell at : passage) {
+            assertTrue(CarveRepairStandPolicy.shutsIn(at, FEET, open, up, false), "a villager at " + at);
+            assertFalse(CarveRepairStandPolicy.shutsIn(at, FEET, open, up, true), "a player at " + at);
+        }
 
         Cell upstairs = new Cell(-1, 4, 0);
         for (int[] n : new int[][] {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0, 0, -1}}) {
             solid.add(new Cell(-1 + n[0], 4 + n[1], n[2]));
         }
         Grid sealed = withLadder(ground(solid), Set.of(new Cell(-1, 1, 0), new Cell(-1, 2, 0), new Cell(-1, 3, 0)));
-        assertTrue(CarveRepairStandPolicy.shutOff(FEET, open, outside, sealed, false).contains(upstairs),
+        assertTrue(CarveRepairStandPolicy.shutsIn(upstairs, FEET, open, sealed, false),
                 "whoever is upstairs comes down the ladder and out through the hole");
     }
 
-    /** The walk to the hole isn't waiting, and two holes one person stands in are waited for at the same time. */
+    /**
+     * A tower without a door: ground floor with a carved hole, a closed middle floor, an open roof, and a ladder in the
+     * corner past all of them. Floors are 5x5, two high.
+     */
+    private static Grid tower() {
+        Set<Cell> solid = new HashSet<>();
+        for (int x = -3; x <= 3; x++) {
+            for (int z = -3; z <= 3; z++) {
+                boolean wall = Math.abs(x) == 3 || Math.abs(z) == 3;
+                for (int y = 1; y <= 6; y++) {
+                    if (wall || y % 3 == 0) {
+                        solid.add(new Cell(x, y, z));
+                    }
+                }
+            }
+        }
+        Set<Cell> ladder = new HashSet<>();
+        for (int y = 1; y <= 6; y++) {
+            solid.remove(new Cell(-2, y, -2));
+            ladder.add(new Cell(-2, y, -2));
+        }
+        solid.removeAll(TOWER_GAP);
+        return withLadder(ground(solid), ladder);
+    }
+
+    private static final List<Cell> TOWER_GAP = List.of(new Cell(3, 1, 0), new Cell(3, 2, 0));
+
     @Test
-    void theWaitStartsWhenSomebodyIsFirstSeen() {
-        java.util.Map<Cell, Long> firstSeen = new java.util.HashMap<>();
-        assertEquals(0L, CarveRepairStandPolicy.waitedAt(firstSeen, FEET, 30_000L));
-        assertEquals(500L, CarveRepairStandPolicy.waitedAt(firstSeen, FEET, 30_500L));
-        assertEquals(0L, CarveRepairStandPolicy.waitedAt(firstSeen, HEAD, 30_500L));
-        assertEquals("OCCUPIED", CarveRepairStandPolicy.whileWaiting(Occupied.IN_THE_HOLE, true));
-        assertEquals("FAILED", CarveRepairStandPolicy.whileWaiting(Occupied.NO_ANSWER, true), "nobody was seen, and it could walk there");
-        assertEquals("UNREACHABLE", CarveRepairStandPolicy.whileWaiting(Occupied.NO_ANSWER, false));
+    void aVillagerOnTheFloorAboveIsShutInToo() {
+        Cell gap = TOWER_GAP.get(0);
+        assertTrue(CarveRepairStandPolicy.shutsIn(new Cell(0, 1, 0), gap, TOWER_GAP, tower(), false), "ground floor");
+        assertTrue(CarveRepairStandPolicy.shutsIn(new Cell(0, 4, 0), gap, TOWER_GAP, tower(), false),
+                "middle floor: down the ladder and out through the hole is the only way");
+        assertFalse(CarveRepairStandPolicy.shutsIn(new Cell(0, 7, 0), gap, TOWER_GAP, tower(), false), "on the open roof");
+        for (int y : new int[] {1, 4, 7}) {
+            assertFalse(CarveRepairStandPolicy.shutsIn(new Cell(0, y, 0), gap, TOWER_GAP, tower(), true), "a player climbs out");
+        }
+    }
+
+    /** A closed room keeps its other holes from being left open for somebody who can't get out through them anyway. */
+    @Test
+    void aHoleThatLeadsNobodyOutIsClosed() {
+        Set<Cell> solid = pocket(2, DEAD_END.toArray(new Cell[0]));
+        for (Cell hole : DEAD_END) {
+            assertFalse(CarveRepairStandPolicy.shutsIn(INSIDE, hole, DEAD_END, ground(solid), false));
+        }
+        solid.removeAll(WAY_OUT);
+        List<Cell> open = new java.util.ArrayList<>(DEAD_END);
+        open.addAll(WAY_OUT);
+        for (Cell hole : DEAD_END) {
+            assertFalse(CarveRepairStandPolicy.shutsIn(INSIDE, hole, open, ground(solid), false), "the other way is still open");
+        }
+        for (Cell hole : WAY_OUT) {
+            assertTrue(CarveRepairStandPolicy.shutsIn(INSIDE, hole, open, ground(solid), false));
+        }
+    }
+
+    /** On farmland or carpet the feet are in a block nobody can walk through. The cave below is no way out. */
+    @Test
+    void onlyTheHeadCountsWhereTheFeetAreInABlock() {
+        Set<Cell> solid = pocket(1, FEET, HEAD);
+        solid.add(INSIDE);
+        assertTrue(CarveRepairStandPolicy.shutsIn(INSIDE, HEAD, List.of(FEET, HEAD), ground(solid), true));
+    }
+
+    @Test
+    void whatToSayWhenTimeRunsOut() {
+        assertEquals("OCCUPIED", CarveRepairStandPolicy.soFar(Occupied.IN_THE_HOLE, true));
+        assertEquals("NEEDED", CarveRepairStandPolicy.soFar(Occupied.BEHIND_IT, true));
+        assertEquals("FAILED", CarveRepairStandPolicy.soFar(Occupied.NO_ANSWER, true), "nobody was seen, and it could walk there");
+        assertEquals("UNREACHABLE", CarveRepairStandPolicy.soFar(Occupied.NO_ANSWER, false));
+        assertEquals("2 holes I dug are still open near 1, 2, 3: I had to stop before I got to them.",
+                CarveRepairStandPolicy.report(0, 0, 0, 0, 0, 0, 0, 2, "1, 2, 3"));
     }
 
     /** Somebody walking through the hole is waited for. Somebody who lives behind it isn't. */
@@ -393,9 +460,9 @@ class CarveRepairStandPolicyTest {
     @Test
     void thePlayerHearsThatSomebodyStoodInTheHole() {
         assertEquals("1 hole I dug is still open near 1, 2, 3: somebody was standing in it.",
-                CarveRepairStandPolicy.report(0, 0, 0, 0, 1, 0, 0, "1, 2, 3"));
+                CarveRepairStandPolicy.report(0, 0, 0, 0, 1, 0, 0, 0, "1, 2, 3"));
         assertEquals("2 holes I dug are still open near 1, 2, 3: somebody was standing in them.",
-                CarveRepairStandPolicy.report(0, 0, 0, 0, 2, 0, 0, "1, 2, 3"));
+                CarveRepairStandPolicy.report(0, 0, 0, 0, 2, 0, 0, 0, "1, 2, 3"));
     }
 
     /** The repair right after breaking through asks who is in the gap, like the queued ones, and never buries anybody. */
@@ -411,11 +478,8 @@ class CarveRepairStandPolicyTest {
         String cleanup = Files.readString(dir.resolve("FortifyCleanupProcessor.java"));
         String gap = cleanup.substring(cleanup.indexOf("void closeGap("));
         assertTrue(gap.indexOf("stillNeeded(") > 0 && gap.indexOf("stillNeeded(") < gap.indexOf("tryReplaceMinedBlock("));
-        assertTrue(cleanup.contains("forceReplaceBlock(bot, pos, replacements, other -> isSomebody(other, bot))"),
-                "the forced placement skips vanilla's own check for people");
         assertTrue(cleanup.contains("state.isIn(net.minecraft.registry.tag.BlockTags.CLIMBABLE)"), "ladders are told to the policy");
-        assertTrue(cleanup.contains("e instanceof net.minecraft.entity.player.PlayerEntity ? shutForClimbers : shut"), "players and frens climb");
-        assertTrue(cleanup.contains("CarveRepairStandPolicy.givesUp(who,"), "and so are people in the hole");
+        assertTrue(cleanup.contains("e instanceof net.minecraft.entity.player.PlayerEntity, e.getBoundingBox()"), "players and frens climb");
     }
 
     /** Vanilla placement refuses to bury people. The forced one has to ask itself, in the same tick as it places. */
@@ -425,6 +489,20 @@ class CarveRepairStandPolicyTest {
         String forced = actions.substring(actions.indexOf("PlaceResult forceReplaceBlock(ServerPlayerEntity bot, BlockPos target, List<Item> prioritizedBlocks,"));
         int asks = forced.indexOf("new net.minecraft.util.math.Box(target), spare).isEmpty()");
         assertTrue(asks > forced.indexOf("callOnServerThread(") && asks < forced.indexOf("world.setBlockState("));
+        assertTrue(actions.contains("return forceReplaceBlock(bot, target, prioritizedBlocks, other -> isSomebody(other, bot));"),
+                "everybody who doesn't say otherwise");
+        try (var files = Files.walk(Path.of("src/main/java"))) {
+            List<String> otherwise = new java.util.ArrayList<>();
+            for (Path file : files.filter(p -> p.toString().endsWith(".java") && !p.endsWith("BotActions.java")).toList()) {
+                String src = Files.readString(file);
+                for (int at = src.indexOf("forceReplaceBlock("); at >= 0; at = src.indexOf("forceReplaceBlock(", at + 1)) {
+                    if (src.substring(at, src.indexOf(';', at)).contains("->")) {
+                        otherwise.add(file.getFileName().toString());
+                    }
+                }
+            }
+            assertEquals(List.of("FortifyEscapeHelper.java"), otherwise, "only the pillar under the bot's own feet");
+        }
     }
 
     /** Every fortify job has to settle its carved holes before its layout is dropped. */

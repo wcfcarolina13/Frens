@@ -305,7 +305,8 @@ final class FortifyEscapeHelper {
                 BotActions.jump(bot);
                 ops.sleepQuiet(120);
                 BotActions.PlaceResult forced = BotActions.forceReplaceBlock(
-                        bot, feetPos, ScaffoldService.SCAFFOLD_BLOCKS);
+                        bot, feetPos, ScaffoldService.SCAFFOLD_BLOCKS,
+                        other -> false); // its own feet: a pet in the same shaft must not keep it trapped
                 if (forced.success()) {
                     forceGained++;
                     ops.sleepQuiet(300); // wait to land on the new block

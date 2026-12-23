@@ -122,32 +122,45 @@ final class CarveRepairStandPolicy {
         return column;
     }
 
-    /** The hole is inside solid blocks: no way to it, nothing to see, and nothing but wall around the pocket it is in. */
-    static boolean walledIn(Cell hole, Cell bot, Grid grid) {
-        return cutOff(hole, bot, grid, (x, y, z) -> !grid.wall(x, y, z));
+    /**
+     * The pocket {@code hole} is in when that is inside solid blocks: no way to it, nothing to see, and nothing but wall
+     * around it. Empty otherwise.
+     */
+    static Set<Cell> walledPocket(Cell hole, Cell bot, Grid grid) {
+        return enclosed(List.of(hole), bot, grid, (x, y, z) -> !grid.wall(x, y, z), POCKET_CELLS, true);
     }
 
     /**
-     * The closed spaces next to {@code hole} that would have no way out once it is closed. Empty when there are none.
+     * Would closing {@code hole} take away somebody's way out? True when they can get to open space or a door now, and
+     * can't once it is closed. Where the hole, the bot or the next floor is doesn't matter, only where they can go. If they
+     * can't get out now either, closing changes nothing for them.
      *
+     * @param feet the block their feet are in
      * @param climbs a ladder is a way up. True for players and frens. Villagers and pets walk past one or drop down it, but
-     *               don't go up. If the space is closed even for climbers, they are shut in with it.
+     *               don't go up on purpose. They count as shut in as well when only a climb would have got them out.
      */
-    static Set<Cell> shutOff(Cell hole, Collection<Cell> open, Cell bot, Grid grid, boolean climbs) {
-        Grid closed = withClosed(climbable(grid), column(hole, open));
-        Set<Cell> shut = new HashSet<>();
-        for (Cell part : column(hole, open)) {
-            for (int[] n : NEIGHBOURS) {
-                Cell next = new Cell(part.x() + n[0], part.y() + n[1], part.z() + n[2]);
-                if (closed.clear(next.x(), next.y(), next.z()) && !shut.contains(next)) {
-                    shut.addAll(pocket(next, bot, closed, closed::opens, ROOM_CELLS, true));
-                    if (!climbs) {
-                        shut.addAll(pocket(next, bot, closed, closed::opens, ROOM_CELLS, false));
-                    }
-                }
-            }
+    static boolean shutsIn(Cell feet, Cell hole, Collection<Cell> open, Grid grid, boolean climbs) {
+        Set<Cell> column = column(hole, open);
+        Grid now = climbable(grid);
+        Grid then = withClosed(now, column);
+        List<Cell> body = new ArrayList<>(List.of(feet, new Cell(feet.x(), feet.y() + 1, feet.z())));
+        body.removeAll(column);
+        if (body.isEmpty()) {
+            return false; // in the hole, not behind it
         }
-        return shut;
+        // On farmland, carpet or a bed the feet are in a block that isn't clear, and only the head counts.
+        List<Cell> free = body.stream().filter(c -> then.clear(c.x(), c.y(), c.z())).toList();
+        List<Cell> from = free.isEmpty() ? body : free;
+        return losesWayOut(from, now, then, true) || !climbs && losesWayOut(from, now, then, false);
+    }
+
+    private static boolean losesWayOut(List<Cell> from, Grid now, Grid then, boolean upLadders) {
+        return !getsOut(from, then, upLadders) && getsOut(from, now, upLadders);
+    }
+
+    private static boolean getsOut(List<Cell> from, Grid grid, boolean upLadders) {
+        return from.stream().anyMatch(c -> grid.opens(c.x(), c.y(), c.z()))
+                || enclosed(from, null, grid, grid::opens, ROOM_CELLS, upLadders).isEmpty();
     }
 
     private static Grid climbable(Grid grid) {
@@ -180,22 +193,22 @@ final class CarveRepairStandPolicy {
     }
 
     private static boolean cutOff(Cell hole, Cell bot, Grid grid, Leak leak) {
-        return !pocket(hole, bot, grid, leak, POCKET_CELLS, true).isEmpty();
+        return !enclosed(List.of(hole), bot, grid, leak, POCKET_CELLS, true).isEmpty();
     }
 
     /**
-     * The space {@code hole} is in when it has at most {@code max} cells, no leak and no bot in it, otherwise nothing.
+     * Everywhere one can go from {@code from} when that is at most {@code max} cells with no leak and no bot, otherwise
+     * nothing.
      *
-     * @param upLadders whether a ladder in the space leads up
+     * @param bot null when it doesn't matter where the bot is
+     * @param upLadders whether a ladder on the way leads up
      */
-    private static Set<Cell> pocket(Cell hole, Cell bot, Grid grid, Leak leak, int max, boolean upLadders) {
-        Set<Cell> seen = new HashSet<>();
-        ArrayDeque<Cell> open = new ArrayDeque<>();
-        seen.add(hole);
-        open.add(hole);
+    private static Set<Cell> enclosed(Collection<Cell> from, Cell bot, Grid grid, Leak leak, int max, boolean upLadders) {
+        Set<Cell> seen = new HashSet<>(from);
+        ArrayDeque<Cell> open = new ArrayDeque<>(from);
         while (!open.isEmpty()) {
             Cell at = open.poll();
-            if (at.x() == bot.x() && at.z() == bot.z() && (at.y() == bot.y() || at.y() == bot.y() + 1)) {
+            if (bot != null && at.x() == bot.x() && at.z() == bot.z() && (at.y() == bot.y() || at.y() == bot.y() + 1)) {
                 return Set.of();
             }
             for (int[] n : NEIGHBOURS) {
@@ -345,17 +358,16 @@ final class CarveRepairStandPolicy {
     /** Who a hole can't be closed on right now. NO_ANSWER: the server didn't say in time. */
     enum Occupied { NOBODY, IN_THE_HOLE, BEHIND_IT, NO_ANSWER }
 
-    /** How long a hole is kept for people to walk on, from when somebody was first seen there. */
+    /** How long a hole is kept for people to walk on, while the bot stands by. The walk there is no waiting. */
     static final long PASSER_BY_WAIT_MS = 10_000L;
 
-    /** How long ago somebody was first seen at {@code hole}, 0 when that is now. The walk there is no waiting. */
-    static <T> long waitedAt(Map<T, Long> firstSeen, T hole, long now) {
-        return now - firstSeen.computeIfAbsent(hole, h -> now);
-    }
-
-    /** What to say about a hole if time runs out while the bot still waits there. */
-    static String whileWaiting(Occupied who, boolean arrived) {
-        return who == Occupied.IN_THE_HOLE ? "OCCUPIED" : arrived ? "FAILED" : "UNREACHABLE";
+    /** What to say about a hole if time runs out now. */
+    static String soFar(Occupied who, boolean reached) {
+        return switch (who) {
+            case IN_THE_HOLE -> "OCCUPIED";
+            case BEHIND_IT -> "NEEDED";
+            case NO_ANSWER, NOBODY -> reached ? "FAILED" : "UNREACHABLE";
+        };
     }
 
     /**
@@ -374,8 +386,9 @@ final class CarveRepairStandPolicy {
     }
 
     /** What the bot says once the job is over, or null when there is nothing to say. */
-    static String report(int closed, int walledIn, int wouldSeal, int needed, int occupied, int unreachable, int failed, String where) {
-        int left = wouldSeal + needed + occupied + unreachable + failed;
+    static String report(int closed, int walledIn, int wouldSeal, int needed, int occupied, int unreachable, int failed, int unfinished,
+                         String where) {
+        int left = wouldSeal + needed + occupied + unreachable + failed + unfinished;
         if (closed == 0 && walledIn == 0 && left == 0) {
             return null;
         }
@@ -412,6 +425,9 @@ final class CarveRepairStandPolicy {
             }
             if (failed > 0) {
                 why.add("the block wouldn't go in");
+            }
+            if (unfinished > 0) {
+                why.add("I had to stop before I got to " + (unfinished == 1 ? "it" : "them"));
             }
             said.append(String.join(", or ", why)).append('.');
         }

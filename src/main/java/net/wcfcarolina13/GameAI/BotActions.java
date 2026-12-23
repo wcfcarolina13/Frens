@@ -1176,7 +1176,14 @@ public final class BotActions {
      * (e.g., carve repairs after breaking wall blocks for navigation).
      */
     public static PlaceResult forceReplaceBlock(ServerPlayerEntity bot, BlockPos target, List<Item> prioritizedBlocks) {
-        return forceReplaceBlock(bot, target, prioritizedBlocks, other -> false);
+        return forceReplaceBlock(bot, target, prioritizedBlocks, other -> isSomebody(other, bot));
+    }
+
+    /** A player, another fren, a villager or a pet. Nobody walls these in or puts a block where they stand. */
+    public static boolean isSomebody(net.minecraft.entity.LivingEntity e, ServerPlayerEntity bot) {
+        return e != bot && e.isAlive() && (e instanceof net.minecraft.entity.player.PlayerEntity
+                || e instanceof net.minecraft.entity.passive.MerchantEntity
+                || e instanceof net.minecraft.entity.passive.TameableEntity pet && pet.isTamed());
     }
 
     /** Why {@link #forceReplaceBlock} left a block out to spare somebody. */
