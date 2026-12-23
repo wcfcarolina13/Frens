@@ -296,7 +296,8 @@ public final class SoulGroupResponseValidator {
 
     /**
      * 1.1.310 (#113, #67): the one line a single-voice top-up reply may add for
-     * {@code sceneRoster.get(targetIndex)}, or empty. Takes the first non-blank line only. A
+     * {@code sceneRoster.get(targetIndex)}, or empty. Takes the first non-blank line, or,
+     * when that one is tagged with another bot, the first later line tagged with the target's own name. A
      * leading speaker tag is checked against the FULL scene roster before anything else: the
      * target's own tag is stripped; another roster member's tag, the owner's, a scaffolding tag
      * ("Narrator:"), any other one-word capitalised name tag ("Baddy:", absent from the scene) or a
@@ -343,16 +344,47 @@ public final class SoulGroupResponseValidator {
         if (raw == null || sceneRoster == null || targetIndex < 0 || targetIndex >= sceneRoster.size()) {
             return SingleVoice.dropped(raw == null ? SingleVoiceDrop.EMPTY : SingleVoiceDrop.INVALID);
         }
-        String first = "";
+        SingleVoice verdict = SingleVoice.dropped(SingleVoiceDrop.EMPTY);
+        boolean firstLine = true;
         for (String candidate : raw.replace("\r", "").split("\n")) {
-            if (!candidate.isBlank()) {
-                first = candidate.strip();
-                break;
+            if (candidate.isBlank()) {
+                continue;
+            }
+            String line = candidate.strip();
+            if (firstLine) {
+                verdict = singleVoiceOf(line, sceneRoster, targetIndex, ownerDisplayName);
+                firstLine = false;
+                if (verdict.drop() != SingleVoiceDrop.OTHER_TAG) {
+                    return verdict;
+                }
+            } else if (speakerIndex(line, sceneRoster) == targetIndex) {
+                // The model wrote the scene on: a line it tagged with the target's own name is the target's.
+                SingleVoice own = singleVoiceOf(line, sceneRoster, targetIndex, ownerDisplayName);
+                if (own.line().isPresent()) {
+                    return own;
+                }
             }
         }
-        if (first.isEmpty()) {
-            return SingleVoice.dropped(SingleVoiceDrop.EMPTY);
+        return verdict;
+    }
+
+    /** The roster index a line's leading tag names, or -1 (no tag, or a name outside the roster). */
+    private static int speakerIndex(String line, List<String> sceneRoster) {
+        int colon = line.indexOf(':');
+        String tag = colon > 0 && colon <= MAX_SPEAKER_TAG_CHARS ? normalize(line.substring(0, colon)) : "";
+        if (!tag.isEmpty()) {
+            for (int i = 0; i < sceneRoster.size(); i++) {
+                if (normalize(sceneRoster.get(i)).equals(tag)) {
+                    return i;
+                }
+            }
         }
+        return -1;
+    }
+
+    /** {@link #singleVoice} for one non-blank line. */
+    private static SingleVoice singleVoiceOf(String first, List<String> sceneRoster, int targetIndex,
+                                             String ownerDisplayName) {
         // "Here is what Okie says:" is a preamble; behind the "Target: " prefix parse would voice it.
         if (first.endsWith(":")) {
             return SingleVoice.dropped(SingleVoiceDrop.PREAMBLE);
@@ -361,15 +393,14 @@ public final class SoulGroupResponseValidator {
         int colon = first.indexOf(':');
         String tag = colon > 0 && colon <= MAX_SPEAKER_TAG_CHARS ? normalize(first.substring(0, colon)) : "";
         if (!tag.isEmpty()) {
-            int idx = -1;
-            for (int i = 0; i < sceneRoster.size(); i++) {
-                if (normalize(sceneRoster.get(i)).equals(tag)) {
-                    idx = i;
-                    break;
-                }
-            }
+            int idx = speakerIndex(first, sceneRoster);
             if (idx == targetIndex) {
                 body = first.substring(colon + 1).strip();
+                // "Okie: Bob: ..." is Bob's line with Okie's name in front: judge what is behind the tag too.
+                int inner = speakerIndex(body, sceneRoster);
+                if (inner >= 0) {
+                    return singleVoiceOf(body, sceneRoster, targetIndex, ownerDisplayName);
+                }
             } else if (idx >= 0) {
                 return SingleVoice.dropped(SingleVoiceDrop.OTHER_TAG);
             } else if (META_TAGS.contains(tag)) {

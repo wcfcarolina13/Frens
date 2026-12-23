@@ -470,7 +470,8 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
      * silent bot, in roster order, gets one single-voice call
      * ({@link SoulGroupPromptAssembler#assembleSingleVoice}) that sees every line accepted so far.
      * A reply that is empty or tagged with someone else is dropped, never re-attributed
-     * ({@link SoulGroupResponseValidator#singleVoice}), and retried once. With novelty on, a bot
+     * ({@link SoulGroupResponseValidator#singleVoice}), and retried once. A bot the model only wrote
+     * other bots' lines for says one of {@link SoulTopUpFallback}'s lines instead of nothing. With novelty on, a bot
      * whose every scene line novelty would drop counts as silent (served after the bots that wrote
      * no line, so repeaters cannot use up the call cap), and a reply novelty would drop
      * counts as dropped ({@link #noveltyPreview}, which never remembers). A failed provider
@@ -497,6 +498,8 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
         private final List<Integer> silent = new ArrayList<>();
         private int next;
         private boolean retried;
+        /** A reply for the current bot was tagged with another bot. */
+        private boolean otherTag;
         private int calls;
         private int added;
 
@@ -556,6 +559,23 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
         private void advance() {
             next++;
             retried = false;
+            otherTag = false;
+        }
+
+        /** The current bot is out of tries: one of its replies was another bot's line, so it says a stock line. */
+        private void speakFallback(int index) {
+            if (!otherTag || playableLines() >= SoulGroupTypes.MAX_SCENE_LINES) {
+                return;
+            }
+            SoulTopUpFallback.pick(correlationId, index,
+                            line -> lines.stream().noneMatch(said -> said.text().equals(line))
+                                    && noveltyDrop(index, line) == null)
+                    .ifPresent(line -> {
+                        lines.add(new SoulGroupTypes.SceneLine(index, line));
+                        added++;
+                        LOGGER.info("[souls] scene correlationId={} top-up bot={} outcome=fallback-line",
+                                correlationId, rosterNames.get(index));
+                    });
         }
 
         /** Lines the final novelty pass would keep now (all of them with novelty off). */
@@ -574,6 +594,9 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
 
         private void step() {
             try {
+                if (retried && calls >= MAX_TOP_UP_CALLS && isCurrent(turn, outcome)) {
+                    speakFallback(silent.get(next)); // the cap leaves no call for the retry
+                }
                 if (next >= silent.size() || calls >= MAX_TOP_UP_CALLS
                         || playableLines() >= SoulGroupTypes.MAX_SCENE_LINES || !isCurrent(turn, outcome)) {
                     finish();
@@ -586,7 +609,7 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
                 }
                 SoulGroupPromptAssembler.Assembled assembled = prompts.assembleSingleVoice(correlationId,
                         settings.model(), turn, index, index < profiles.size() ? profiles.get(index) : null,
-                        history, alreadySaid, settings.timeout());
+                        history, alreadySaid, settings.timeout(), otherTag);
                 SoulPrivacyPolicy.ScenePrivacy privacy = SoulPrivacyPolicy.strictestOwner(
                         privateOwner, assembled.assemblyOwner(), assembled.historyOwner());
                 if (privacy.conflictingOwners()) {
@@ -649,7 +672,9 @@ public final class SoulGroupConversationService implements GroupScenePlayback.Li
                 } else {
                     LOGGER.info("[souls] scene correlationId={} top-up bot={} outcome=dropped retry={} reason={}",
                             correlationId, rosterNames.get(index), !retried, dropReason);
+                    otherTag |= verdict.drop() == SoulGroupResponseValidator.SingleVoiceDrop.OTHER_TAG;
                     if (retried) {
+                        speakFallback(index);
                         advance();
                     } else {
                         retried = true;

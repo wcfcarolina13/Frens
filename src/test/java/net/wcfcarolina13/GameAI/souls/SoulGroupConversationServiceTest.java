@@ -492,13 +492,18 @@ class SoulGroupConversationServiceTest {
     }
 
     @Test
-    void aSecondDroppedTopUpLeavesTheBotSilentWithoutFailingTheScene() throws Exception {
+    void aBotAnsweredForTwiceStillSaysALineOfItsOwn() throws Exception {
         replies("Jake: Mining tonight.", "Jake: again", "Milo: wrong bot", "Milo: Fine.", "unused");
         assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED,
                 service.submit(threeBotTurn(SoulGroupTypes.SceneKind.PLAYER, "bots, what next?")).get(2, SECONDS));
 
-        // Sara: dropped twice (no third try). Milo: first try kept.
-        assertEquals(List.of("0:Mining tonight.", "2:Fine."), spoken(player.enqueued.get(0)));
+        // Sara: both tries were written for another bot. Neither is given to her, and she is not silent.
+        List<String> spoken = spoken(player.enqueued.get(0));
+        assertEquals(3, spoken.size(), "Sara speaks too: " + spoken);
+        assertEquals("0:Mining tonight.", spoken.get(0));
+        assertTrue(spoken.get(1).startsWith("1:") && spoken.get(1).length() > 4, spoken.toString());
+        assertFalse(spoken.get(1).contains("again") || spoken.get(1).contains("wrong bot"), spoken.toString());
+        assertEquals("2:Fine.", spoken.get(2));
         assertEquals(4, provider.requests.size());
         assertTrue(status.messages.isEmpty());
     }

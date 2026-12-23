@@ -691,4 +691,22 @@ class SoulGroupResponseValidatorTest {
         assertEquals(java.util.Optional.empty(), verdict.line());
         return verdict.drop().token();
     }
+
+    @Test
+    void singleVoiceLineDropsADoubleTagThatEndsOnAnotherBot() {
+        // 1.1.310 review: "Okie: Bob: ..." was voiced by Okie with Bob's tag in it.
+        assertEquals("other-tag", SoulGroupResponseValidator.singleVoice(
+                "Okie: Bob: I'd rather fish.", SCENE, 2, "Roti").drop().token());
+        assertEquals(java.util.Optional.of("I'd rather fish."),
+                SoulGroupResponseValidator.singleVoiceLine("Okie: Okie: I'd rather fish.", SCENE, 2, "Roti"));
+    }
+
+    @Test
+    void singleVoiceLineFindsTheTargetsOwnTaggedLineBehindAnotherBots() {
+        assertEquals(java.util.Optional.of("Count me in."),
+                SoulGroupResponseValidator.singleVoiceLine("Bob: I'd fish.\nOkie: Count me in.", SCENE, 2, "Roti"));
+        // An untagged line behind another bot's stays with nobody.
+        assertEquals("other-tag", SoulGroupResponseValidator.singleVoice(
+                "Bob: I'd fish.\nAnd mine.", SCENE, 2, "Roti").drop().token());
+    }
 }

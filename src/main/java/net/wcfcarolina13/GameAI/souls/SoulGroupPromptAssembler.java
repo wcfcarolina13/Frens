@@ -191,6 +191,15 @@ public final class SoulGroupPromptAssembler {
             UUID correlationId, String model, SoulGroupTypes.GroupSceneTurn turn, int participantIndex,
             SoulTypes.SoulProfile profile, List<SoulTypes.ConversationRecord> partyHistory,
             List<String> alreadySaid, Duration timeout) {
+        return assembleSingleVoice(correlationId, model, turn, participantIndex, profile, partyHistory,
+                alreadySaid, timeout, false);
+    }
+
+    /** @param wroteForAnotherBot the last try for this bot came back tagged with another bot's name */
+    Assembled assembleSingleVoice(
+            UUID correlationId, String model, SoulGroupTypes.GroupSceneTurn turn, int participantIndex,
+            SoulTypes.SoulProfile profile, List<SoulTypes.ConversationRecord> partyHistory,
+            List<String> alreadySaid, Duration timeout, boolean wroteForAnotherBot) {
         SoulGroupTypes.SceneParticipant member = turn.roster().get(participantIndex);
         SoulGroupTypes.GroupSceneTurn solo = new SoulGroupTypes.GroupSceneTurn(turn.kind(), turn.ownerId(),
                 turn.ownerDisplayName(), List.of(member), turn.playerMessage(), turn.acceptedAt(),
@@ -207,7 +216,8 @@ public final class SoulGroupPromptAssembler {
         HistoryBlock history = boundedHistory(partyHistory, turn.audience(), rosterNames(turn), rosterIds(turn));
         messages.addAll(history.messages());
         messages.add(new SoulTypes.Message(SoulTypes.Role.SYSTEM,
-                singleVoiceDirective(alreadySaid, member.displayName(), turn.ownerDisplayName())));
+                singleVoiceDirective(alreadySaid, member.displayName(), turn.ownerDisplayName())
+                        + (wroteForAnotherBot ? "\n" + wrongSpeakerNote(member.displayName()) : "")));
         messages.add(new SoulTypes.Message(SoulTypes.Role.USER,
                 turn.ownerDisplayName() + ": " + turn.playerMessage()));
         return new Assembled(new SoulTypes.ProviderRequest(correlationId, model, messages,
@@ -228,6 +238,12 @@ public final class SoulGroupPromptAssembler {
         return sb.append(name).append(" now answers ").append(owner).append(". Reply with ONLY what ")
                 .append(name).append(" says: one short line in their own voice, no name prefix, nothing else.]")
                 .toString();
+    }
+
+    /** Added to the retry of a reply that was written for another bot. */
+    static String wrongSpeakerNote(String name) {
+        return "[The last try was a line for someone else. The others have already spoken. You are " + name
+                + ": write " + name + "'s own words.]";
     }
 
     /**
