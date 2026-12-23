@@ -8,9 +8,9 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Food each bot left cooking: which furnace, which raw and cooked item, and how many cooked items it
- * is still owed. Written by {@link SmeltingService} when it loads a furnace and debited whenever the
- * bot takes that food back; read by {@link BotAutoCookingService} to go back for it. Server thread
+ * What each bot left cooking, food or ore: which furnace, which raw and cooked item, and how many
+ * cooked items it is still owed. Written by {@link SmeltingService} when it loads a furnace and
+ * debited whenever the bot takes it back; read by {@link BotAutoCookingService} to go back for it. Server thread
  * only, in memory only; cleared at server stop. No Minecraft imports: positions are
  * {@code BlockPos.asLong()}, dimensions and items their identifier strings.
  */
@@ -125,7 +125,92 @@ public final class PendingCookLedger {
         if (forBot.isEmpty()) {
             ENTRIES.remove(bot, forBot);
         }
+        // Another bot waiting at the same furnace must not read this take as someone emptying it.
+        String key = key(dimension, pos);
+        ENTRIES.forEach((other, entries) -> {
+            if (!other.equals(bot)) {
+                entries.computeIfPresent(key, (k, old) -> !old.cookedItem().equals(cookedItem) || old.lastSeenOutput() < 0
+                        ? old : withOwed(old, old.owed(), Math.max(0, old.lastSeenOutput() - taken)));
+            }
+        });
         return left != null && left.cookedItem().equals(cookedItem) ? left.owed() : 0;
+    }
+
+    private static Entry withOwed(Entry e, int owed, int lastSeenOutput) {
+        return new Entry(e.dimension(), e.pos(), e.rawItem(), e.cookedItem(), owed, e.recordedTick(),
+                lastSeenOutput, e.failedTrips(), e.autoCook());
+    }
+
+    /**
+     * The bot took {@code taken} of its raw items back out of the input: that many fewer will cook.
+     * The output did not change, so the baseline stays. Removes the entry at 0.
+     */
+    public static void debitRaw(UUID bot, String dimension, long pos, int taken) {
+        Entry entry = get(bot, dimension, pos);
+        if (entry == null || taken <= 0) {
+            return;
+        }
+        setOwed(bot, entry, entry.owed() - taken);
+    }
+
+    private static void setOwed(UUID bot, Entry entry, int owed) {
+        if (owed <= 0) {
+            remove(bot, entry.dimension(), entry.pos());
+            return;
+        }
+        Map<String, Entry> forBot = ENTRIES.get(bot);
+        if (forBot != null) {
+            forBot.computeIfPresent(key(entry.dimension(), entry.pos()), (k, old) -> withOwed(old, owed, old.lastSeenOutput()));
+        }
+    }
+
+    /**
+     * The furnace was looked at. Every bot's entry there is reconciled ({@link #observe}), and
+     * together they can be owed no more than is in the furnace: when somebody took some of it, the
+     * newest loads give way first, so no two bots ever count the same item and a player's later load
+     * is never needed to make up the difference. Null item ids mean an empty slot.
+     */
+    public static void observeFurnace(String dimension, long pos, String outputItem, int outputCount,
+                                      String inputItem, int inputCount) {
+        if (dimension == null) {
+            return;
+        }
+        record Claim(UUID bot, Entry entry) {
+        }
+        List<Claim> claims = new ArrayList<>();
+        for (UUID bot : new ArrayList<>(ENTRIES.keySet())) {
+            Entry entry = get(bot, dimension, pos);
+            if (entry == null) {
+                continue;
+            }
+            observe(bot, dimension, pos, entry.cookedItem().equals(outputItem) ? outputCount : 0,
+                    entry.rawItem().equals(inputItem) ? inputCount : 0);
+            Entry left = get(bot, dimension, pos);
+            if (left != null) {
+                claims.add(new Claim(bot, left));
+            }
+        }
+        if (claims.size() < 2) {
+            return;
+        }
+        claims.sort(java.util.Comparator.comparingLong((Claim c) -> c.entry().recordedTick()));
+        int cookedLeft = Math.max(0, outputCount);
+        int rawLeft = Math.max(0, inputCount);
+        for (Claim claim : claims) {
+            Entry entry = claim.entry();
+            int fromOutput = entry.cookedItem().equals(outputItem) ? Math.min(entry.owed(), cookedLeft) : 0;
+            int fromInput = entry.rawItem().equals(inputItem) ? Math.min(entry.owed() - fromOutput, rawLeft) : 0;
+            cookedLeft -= fromOutput;
+            rawLeft -= fromInput;
+            if (fromOutput + fromInput < entry.owed()) {
+                setOwed(claim.bot(), entry, fromOutput + fromInput);
+            }
+        }
+    }
+
+    /** Every bot with something in a furnace, online or not. */
+    public static Set<UUID> bots() {
+        return Set.copyOf(ENTRIES.keySet());
     }
 
     public static void remove(UUID bot, String dimension, long pos) {

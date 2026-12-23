@@ -707,20 +707,20 @@ public final class SmeltingService {
                     return;
                 }
 
+                // The player may have changed what is in the furnace since the last look.
+                observePendingAt(liveWorld, furnacePos, furnace);
                 ItemStack output = furnace.getStack(2);
                 if (!output.isEmpty()) {
-                    // Food in the output may be the player's: take only what the pending-batch
+                    // The output may be the player's, food or ingots: take only what the pending-batch
                     // ledger says this bot is owed here and leave the rest (#163).
-                    boolean outputFood = output.getComponents().get(net.minecraft.component.DataComponentTypes.FOOD) != null;
-                    int owedHere = outputFood
-                            ? PendingCookLedger.owed(liveBot.getUuid(), dimensionId(liveWorld), furnacePos.asLong(), itemId(output.getItem()))
-                            : 0;
+                    int owedHere = PendingCookLedger.owed(liveBot.getUuid(), dimensionId(liveWorld), furnacePos.asLong(),
+                            itemId(output.getItem()));
                     int outputCount = output.getCount();
-                    int want = FurnaceOutputOwnershipPolicy.preloadTake(outputFood, outputCount, owedHere);
+                    int want = FurnaceOutputOwnershipPolicy.preloadTake(outputCount, owedHere);
                     if (want > 0) {
                         ItemStack remaining = evacuateOutput(liveBot, source, output.copyWithCount(want), STATION_REACH_SQ);
                         int taken = remaining == null ? 0 : want - remaining.getCount();
-                        debitPendingFood(liveBot, liveWorld, furnacePos, output.getItem(), taken);
+                        debitPendingCook(liveBot, liveWorld, furnacePos, output.getItem(), taken);
                         if (taken <= 0) {
                             ChatUtils.sendSystemMessage(source, "Inventory full. Clear furnace output first.");
                             return;
@@ -759,7 +759,25 @@ public final class SmeltingService {
                     if (!filterMatchesInput) {
                         Item desired = pickDesiredCookable(cookables);
                         if (desired == null || !input.isOf(desired)) {
-                            ItemStack remaining = evacuateInput(liveBot, source, input.copy(), STATION_REACH_SQ);
+                            PendingCookLedger.Entry own = PendingCookLedger.get(liveBot.getUuid(), dimensionId(liveWorld), furnacePos.asLong());
+                            ItemStack outputLeft = furnace.getStack(2);
+                            int ownInput = own == null ? 0 : FurnaceOutputOwnershipPolicy.ownInput(
+                                    own.rawItem().equals(itemId(input.getItem())), input.getCount(), own.owed(),
+                                    own.cookedItem().equals(itemId(outputLeft.getItem())) ? outputLeft.getCount() : 0);
+                            if (ownInput < input.getCount()) {
+                                // Someone else's raw items are in the slot, so this batch can't go in:
+                                // leave all of it cooking (#163).
+                                LOGGER.info("Cook: {} left {} {} in the furnace input at {}, not its own (own {})",
+                                        liveBot.getName().getString(), input.getCount() - ownInput,
+                                        input.getItem().getName().getString(), furnacePos.toShortString(), ownInput);
+                                ChatUtils.sendSystemMessage(source, "The furnace is still cooking " + (input.getCount() - ownInput) + " "
+                                        + input.getItem().getName().getString()
+                                        + " I wasn't told to take, so I'm leaving it. Wait until it's done, or point me at another furnace.");
+                                return;
+                            }
+                            ItemStack remaining = evacuateInput(liveBot, source, input.copyWithCount(ownInput), STATION_REACH_SQ);
+                            PendingCookLedger.debitRaw(liveBot.getUuid(), dimensionId(liveWorld), furnacePos.asLong(),
+                                    remaining == null ? 0 : ownInput - remaining.getCount());
                             if (remaining != null && remaining.isEmpty()) {
                                 furnace.setStack(0, ItemStack.EMPTY);
                                 ChatUtils.sendSystemMessage(source, "Cleared existing furnace input.");
@@ -783,7 +801,7 @@ public final class SmeltingService {
                         int topped = topUpInputMatching(liveBot, furnace, liveWorld, state);
                         if (topped > 0) {
                             ChatUtils.sendSystemMessage(source, "Added " + topped + " more " + input.getName().getString() + ".");
-                            recordPendingFood(liveBot, liveWorld, furnacePos, input.getItem(), topped);
+                            recordPendingCook(liveBot, liveWorld, furnacePos, input.getItem(), topped);
                             if (foodOnly && autoCook) {
                                 PendingCookLedger.markAutoCook(liveBot.getUuid(), dimensionId(liveWorld), furnacePos.asLong());
                             }
@@ -793,7 +811,7 @@ public final class SmeltingService {
                 }
 
                 int inserted = 0;
-                // Items (not stacks) of each raw food moved in, for the pending-batch ledger.
+                // Items (not stacks) of each raw item moved in, for the pending-batch ledger.
                 Map<Item, Integer> movedByItem = new LinkedHashMap<>();
                 for (Map.Entry<Item, List<ItemStack>> entry : cookables.entrySet()) {
                     String name = entry.getKey().getName().getString();
@@ -809,7 +827,7 @@ public final class SmeltingService {
                 }
                 boolean autoCookBatch = foodOnly && (itemFilter == null || itemFilter.isBlank());
                 movedByItem.forEach((raw, count) -> {
-                    recordPendingFood(liveBot, liveWorld, furnacePos, raw, count);
+                    recordPendingCook(liveBot, liveWorld, furnacePos, raw, count);
                     if (autoCookBatch) {
                         PendingCookLedger.markAutoCook(liveBot.getUuid(), dimensionId(liveWorld), furnacePos.asLong());
                     }
@@ -925,12 +943,12 @@ public final class SmeltingService {
     }
 
     /**
-     * Goes back for food this bot left cooking ({@link PendingCookLedger}): walks to the furnace off
+     * Goes back for the food or ingots this bot left cooking ({@link PendingCookLedger}): walks to the furnace off
      * the server thread, then on the server thread takes at most what the bot is still owed of the
      * cooked item, never the rest of the output. {@code onDone} runs on the server thread with the
      * count taken, or -1 when the bot could not get there or the furnace is gone.
      */
-    public static boolean startCollectPendingFood(ServerPlayerEntity bot, ServerCommandSource source,
+    public static boolean startCollectPendingCook(ServerPlayerEntity bot, ServerCommandSource source,
                                                   BlockPos furnacePos, String rawItemId, String cookedItemId,
                                                   java.util.function.IntConsumer onDone) {
         if (bot == null || source == null || furnacePos == null || onDone == null) {
@@ -966,7 +984,7 @@ public final class SmeltingService {
             server.execute(() -> {
                 int taken = -1;
                 try {
-                    taken = takePendingFood(server, worldKey, botId, source, targetPos, rawItemId, cookedItemId);
+                    taken = takePendingCook(server, worldKey, botId, source, targetPos, rawItemId, cookedItemId);
                 } catch (Throwable t) {
                     LOGGER.warn("Auto-cook: pending collect failed: {}", t.toString());
                 } finally {
@@ -977,8 +995,8 @@ public final class SmeltingService {
         return true;
     }
 
-    /** Server thread. The take half of {@link #startCollectPendingFood}; returns the count taken or -1. */
-    private static int takePendingFood(net.minecraft.server.MinecraftServer server,
+    /** Server thread. The take half of {@link #startCollectPendingCook}; returns the count taken or -1. */
+    private static int takePendingCook(net.minecraft.server.MinecraftServer server,
                                        net.minecraft.registry.RegistryKey<net.minecraft.world.World> worldKey,
                                        UUID botId, ServerCommandSource source, BlockPos furnacePos,
                                        String rawItemId, String cookedItemId) {
@@ -998,10 +1016,9 @@ public final class SmeltingService {
         }
         ItemStack output = furnace.getStack(FurnaceTakeBackPolicy.OUTPUT_SLOT);
         boolean outputIsCooked = !output.isEmpty() && itemId(output.getItem()).equals(cookedItemId);
-        ItemStack inputNow = furnace.getStack(FurnaceTakeBackPolicy.INPUT_SLOT);
-        int inputRawNow = !inputNow.isEmpty() && itemId(inputNow.getItem()).equals(rawItemId) ? inputNow.getCount() : 0;
         // Look again on arrival: the owner may have taken the bot's food during the walk.
-        int owed = PendingCookLedger.observe(botId, dimension, posKey, outputIsCooked ? output.getCount() : 0, inputRawNow);
+        observePendingAt(liveWorld, furnacePos, furnace);
+        int owed = PendingCookLedger.owed(botId, dimension, posKey, cookedItemId);
         if (owed <= 0) {
             LOGGER.info("Auto-cook: pending batch for {} at {}: closed on arrival, none of the bot's {} is left",
                     liveBot.getName().getString(), furnacePos.toShortString(), cookedItemId);
@@ -1128,6 +1145,15 @@ public final class SmeltingService {
         return true;
     }
 
+    /** Server thread. Tells the ledger what this furnace holds now ({@link PendingCookLedger#observeFurnace}). */
+    static void observePendingAt(ServerWorld world, BlockPos pos, AbstractFurnaceBlockEntity furnace) {
+        ItemStack output = furnace.getStack(FurnaceTakeBackPolicy.OUTPUT_SLOT);
+        ItemStack input = furnace.getStack(FurnaceTakeBackPolicy.INPUT_SLOT);
+        PendingCookLedger.observeFurnace(dimensionId(world), pos.asLong(),
+                output.isEmpty() ? null : itemId(output.getItem()), output.getCount(),
+                input.isEmpty() ? null : itemId(input.getItem()), input.getCount());
+    }
+
     private static String itemId(Item item) {
         return Registries.ITEM.getId(item).toString();
     }
@@ -1138,14 +1164,14 @@ public final class SmeltingService {
 
     /**
      * Server thread. Notes {@code count} raw {@code raw} the bot just loaded into the furnace at
-     * {@code pos}, when it cooks into food there, so the bot comes back for it.
+     * {@code pos}, food or ore, so the bot comes back for it and never takes more than that (#163).
      */
-    private static void recordPendingFood(ServerPlayerEntity bot, ServerWorld world, BlockPos pos, Item raw, int count) {
+    private static void recordPendingCook(ServerPlayerEntity bot, ServerWorld world, BlockPos pos, Item raw, int count) {
         if (bot == null || world == null || pos == null || raw == null || count <= 0) {
             return;
         }
         ItemStack cooked = cookedResultFor(world, pos, raw);
-        if (cooked == null || cooked.getComponents().get(net.minecraft.component.DataComponentTypes.FOOD) == null) {
+        if (cooked == null) {
             return;
         }
         int owed = PendingCookLedger.record(bot.getUuid(), dimensionId(world), pos.asLong(), itemId(raw),
@@ -1185,7 +1211,7 @@ public final class SmeltingService {
     }
 
     /** Server thread. The bot took {@code taken} of {@code item} from this furnace's output by another path. */
-    private static void debitPendingFood(ServerPlayerEntity bot, ServerWorld world, BlockPos pos, Item item, int taken) {
+    private static void debitPendingCook(ServerPlayerEntity bot, ServerWorld world, BlockPos pos, Item item, int taken) {
         if (bot == null || world == null || pos == null || item == null || taken <= 0) {
             return;
         }

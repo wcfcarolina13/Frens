@@ -32,7 +32,7 @@ class AutoCookFurnaceInputPolicyTest {
         // this test pinned lived in the hungry collect that 1.1.311 removed (#161).
         int sweep = src.indexOf("ItemStack remaining = evacuateOutput(liveBot, source, output.copyWithCount(want), STATION_REACH_SQ);", Math.max(busy, 0));
         int topUp = src.indexOf("int fuelTopped = topUpFuelMatching(liveBot, furnace);");
-        int evacuate = src.indexOf("ItemStack remaining = evacuateInput(liveBot, source, input.copy(), STATION_REACH_SQ);");
+        int evacuate = src.indexOf("ItemStack remaining = evacuateInput(liveBot, source, input.copyWithCount(ownInput), STATION_REACH_SQ);");
         assertTrue(busy > 0 && sweep > busy && topUp > busy && evacuate > busy,
                 "checked before sweeping the output, topping up fuel or clearing the input");
         assertTrue(src.contains("cookables.containsKey(inputNow.getItem())"), "only the bot's own food counts as loaded");

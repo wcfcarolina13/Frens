@@ -88,6 +88,12 @@ public final class BotAutoCookingService {
             return;
         }
         long nowTick = server.getTicks();
+        // A bot that is away can't be asked, but the player can still swap what it left for their own.
+        for (UUID id : PendingCookLedger.bots()) {
+            if (server.getPlayerManager().getPlayer(id) == null) {
+                observePendingFurnaces(server, id, id.toString(), nowTick);
+            }
+        }
         for (ServerPlayerEntity bot : BotEventHandler.getRegisteredBots(server)) {
             // Any mode, before the eligibility and decision gates: the owner can take the bot's food
             // while it is following or working, and the ledger must notice.
@@ -214,12 +220,13 @@ public final class BotAutoCookingService {
     }
 
     /** What a pending-batch furnace holds, as read on the server thread. */
-    private record PendingFurnaceView(int outputCooked, int outputMax, String outputName, int inputRaw, boolean lit) {
+    private record PendingFurnaceView(int outputCooked, int outputMax, String outputName, boolean outputIsFood,
+                                      int inputRaw, boolean lit) {
     }
 
     /**
-     * Server thread. Reads the furnace of a pending entry: null when its chunk is not loaded (never
-     * loads one) or there is no furnace there any more ({@code gone[0]} set then).
+     * Server thread. Reads the furnace of a pending entry and tells the ledger what it holds: null
+     * when its chunk is not loaded (never loads one) or there is no furnace there any more ({@code gone[0]} set then).
      */
     private static PendingFurnaceView readPendingFurnace(ServerWorld world, BlockPos pos, PendingCookLedger.Entry entry,
                                                          boolean[] gone) {
@@ -238,8 +245,11 @@ public final class BotAutoCookingService {
                 && Registries.ITEM.getId(input.getItem()).toString().equals(entry.rawItem());
         BlockState state = world.getBlockState(pos);
         boolean lit = state.contains(AbstractFurnaceBlock.LIT) && state.get(AbstractFurnaceBlock.LIT);
+        SmeltingService.observePendingAt(world, pos, furnace);
         return new PendingFurnaceView(outputIsCooked ? output.getCount() : 0, output.getMaxCount(),
-                output.getName().getString(), inputHoldsRaw ? input.getCount() : 0, lit);
+                output.getName().getString(),
+                output.getComponents().get(net.minecraft.component.DataComponentTypes.FOOD) != null,
+                inputHoldsRaw ? input.getCount() : 0, lit);
     }
 
     private static ServerWorld worldFor(MinecraftServer server, String dimension) {
@@ -268,7 +278,7 @@ public final class BotAutoCookingService {
         if (view == null) {
             return null;
         }
-        int owed = PendingCookLedger.observe(id, entry.dimension(), entry.pos(), view.outputCooked(), view.inputRaw());
+        int owed = PendingCookLedger.owed(id, entry.dimension(), entry.pos(), entry.cookedItem());
         if (owed < entry.owed()) {
             LOGGER.info("Auto-cook: pending batch for {} at {}: {} {} no longer the bot's (taken by someone else or "
                             + "not in the furnace), {} still owed{}",
@@ -284,15 +294,16 @@ public final class BotAutoCookingService {
      * comes off what the bot is owed before the bot is idle again.
      */
     private static void observePendingFurnaces(MinecraftServer server, ServerPlayerEntity bot, long nowTick) {
-        if (bot == null) {
-            return;
+        if (bot != null) {
+            observePendingFurnaces(server, bot.getUuid(), bot.getName().getString(), nowTick);
         }
-        UUID id = bot.getUuid();
+    }
+
+    private static void observePendingFurnaces(MinecraftServer server, UUID id, String botName, long nowTick) {
         if (!PendingCookLedger.hasEntries(id) || nowTick < NEXT_PENDING_OBSERVE_TICK.getOrDefault(id, 0L)) {
             return;
         }
         NEXT_PENDING_OBSERVE_TICK.put(id, nowTick + PENDING_OBSERVE_TICKS);
-        String botName = bot.getName().getString();
         for (PendingCookLedger.Entry entry : PendingCookLedger.entriesFor(id)) {
             ServerWorld world = worldFor(server, entry.dimension());
             if (world != null) {
@@ -358,7 +369,9 @@ public final class BotAutoCookingService {
             int owed = PendingCookLedger.owed(id, entry.dimension(), entry.pos(), entry.cookedItem());
             PendingCookCollectPolicy.Decision waitOrNot = PendingCookCollectPolicy.decide(owed, view.outputCooked() > 0,
                     view.outputCooked(), view.outputMax(), view.inputRaw() > 0, view.lit());
-            PendingCookCollectPolicy.Decision decision = pendingDecisionForHunger(waitOrNot, hunger, view.outputCooked());
+            // Hunger is no reason to fetch ingots early.
+            PendingCookCollectPolicy.Decision decision = view.outputIsFood()
+                    ? pendingDecisionForHunger(waitOrNot, hunger, view.outputCooked()) : waitOrNot;
             if (decision == PendingCookCollectPolicy.Decision.DROP) {
                 PendingCookLedger.remove(id, entry.dimension(), entry.pos());
                 LOGGER.info("Auto-cook: pending batch dropped for {} at {}: none of its {} is left in the furnace",
@@ -372,7 +385,7 @@ public final class BotAutoCookingService {
             String entryDimension = entry.dimension();
             long entryPos = entry.pos();
             boolean wasAutoCook = entry.autoCook();
-            boolean started = SmeltingService.startCollectPendingFood(bot, source, pos, entry.rawItem(), entry.cookedItem(),
+            boolean started = SmeltingService.startCollectPendingCook(bot, source, pos, entry.rawItem(), entry.cookedItem(),
                     taken -> {
                         PendingCookLedger.endTrip(id);
                         notePendingTrip(id, botName, entryDimension, entryPos, taken);

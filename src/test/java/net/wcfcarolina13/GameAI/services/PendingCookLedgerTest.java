@@ -166,4 +166,69 @@ class PendingCookLedgerTest {
         assertEquals(0, PendingCookLedger.owed(bot, OW, 7L, STEAK));
         assertEquals(3, PendingCookLedger.owed(bot, OW, 7L, "minecraft:cooked_porkchop"));
     }
+
+    private static final String RAW_IRON = "minecraft:raw_iron";
+    private static final String IRON = "minecraft:iron_ingot";
+
+    @Test
+    void oneBotTakingItsShareDoesNotCostTheOtherBotItsOwn() {
+        // Two bots, one furnace: each loaded 5 raw iron and all 10 ingots are done.
+        UUID other = UUID.randomUUID();
+        PendingCookLedger.record(bot, OW, 7L, RAW_IRON, IRON, 5, 100L);
+        PendingCookLedger.record(other, OW, 7L, RAW_IRON, IRON, 5, 110L);
+        PendingCookLedger.observe(bot, OW, 7L, 10, 0);
+        PendingCookLedger.observe(other, OW, 7L, 10, 0);
+        assertEquals(0, PendingCookLedger.debit(bot, OW, 7L, IRON, 5));
+        assertEquals(5, PendingCookLedger.observe(other, OW, 7L, 5, 0));
+    }
+
+    @Test
+    void twoBotsNeverCountTheSameItem() {
+        // 5 each; the player takes 4 of the 10 out. What is left is 6, however the bots split it.
+        UUID other = UUID.randomUUID();
+        PendingCookLedger.record(bot, OW, 7L, RAW_IRON, IRON, 5, 100L);
+        PendingCookLedger.record(other, OW, 7L, RAW_IRON, IRON, 5, 110L);
+        PendingCookLedger.observeFurnace(OW, 7L, null, 0, RAW_IRON, 6);
+        assertEquals(5, PendingCookLedger.owed(bot, OW, 7L, IRON));
+        assertEquals(1, PendingCookLedger.owed(other, OW, 7L, IRON));
+        // The player loads 4 of their own: still theirs.
+        PendingCookLedger.observeFurnace(OW, 7L, IRON, 10, null, 0);
+        assertEquals(6, PendingCookLedger.owed(bot, OW, 7L, IRON) + PendingCookLedger.owed(other, OW, 7L, IRON));
+    }
+
+    @Test
+    void aPlayerAddingOreDoesNotChangeWhatTheBotIsOwed() {
+        PendingCookLedger.record(bot, OW, 7L, RAW_IRON, IRON, 5, 100L);
+        PendingCookLedger.observeFurnace(OW, 7L, IRON, 2, RAW_IRON, 11);
+        assertEquals(5, PendingCookLedger.owed(bot, OW, 7L, IRON));
+        PendingCookLedger.observeFurnace(OW, 7L, IRON, 13, null, 0);
+        assertEquals(5, PendingCookLedger.owed(bot, OW, 7L, IRON));
+    }
+
+    @Test
+    void theSwapOfABotsIngotsForPlayersOreIsNoticed() {
+        PendingCookLedger.record(bot, OW, 7L, RAW_IRON, IRON, 5, 100L);
+        PendingCookLedger.observeFurnace(OW, 7L, IRON, 5, null, 0);
+        PendingCookLedger.observeFurnace(OW, 7L, null, 0, RAW_IRON, 8);
+        assertFalse(PendingCookLedger.hasEntry(bot, OW, 7L));
+    }
+
+    @Test
+    void takingRawItemsBackLowersWhatIsOwedButNotTheBaseline() {
+        PendingCookLedger.record(bot, OW, 7L, RAW_IRON, IRON, 5, 100L);
+        PendingCookLedger.observeFurnace(OW, 7L, IRON, 2, RAW_IRON, 3);
+        PendingCookLedger.debitRaw(bot, OW, 7L, 3);
+        PendingCookLedger.observeFurnace(OW, 7L, IRON, 2, null, 0);
+        assertEquals(2, PendingCookLedger.owed(bot, OW, 7L, IRON));
+        PendingCookLedger.debitRaw(bot, OW, 7L, 2);
+        assertFalse(PendingCookLedger.hasEntry(bot, OW, 7L));
+    }
+
+    @Test
+    void afterARestartTheBotOwnsNothing() {
+        PendingCookLedger.record(bot, OW, 7L, RAW_IRON, IRON, 5, 100L);
+        PendingCookLedger.clear();
+        PendingCookLedger.observeFurnace(OW, 7L, IRON, 5, null, 0);
+        assertEquals(0, FurnaceOutputOwnershipPolicy.preloadTake(5, PendingCookLedger.owed(bot, OW, 7L, IRON)));
+    }
 }

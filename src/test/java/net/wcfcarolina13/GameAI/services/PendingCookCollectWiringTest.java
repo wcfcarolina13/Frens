@@ -35,9 +35,9 @@ class PendingCookCollectWiringTest {
         int batch = src.indexOf("private static boolean startBatchCookInternal(");
         int end = src.indexOf("public static List<net.minecraft.util.Identifier> listCookableIds(", batch);
         String body = src.substring(batch, end);
-        assertTrue(body.contains("recordPendingFood(liveBot, liveWorld, furnacePos, input.getItem(), topped);"), "top-up records");
-        assertTrue(body.contains("recordPendingFood(liveBot, liveWorld, furnacePos, raw, count)"), "fresh load records");
-        assertTrue(body.contains("debitPendingFood(liveBot, liveWorld, furnacePos, output.getItem(),"), "pre-load sweep debits");
+        assertTrue(body.contains("recordPendingCook(liveBot, liveWorld, furnacePos, input.getItem(), topped);"), "top-up records");
+        assertTrue(body.contains("recordPendingCook(liveBot, liveWorld, furnacePos, raw, count)"), "fresh load records");
+        assertTrue(body.contains("debitPendingCook(liveBot, liveWorld, furnacePos, output.getItem(),"), "pre-load sweep debits");
     }
 
     /** #161: the hungry collect took any food output nearby, the player's too; it now goes through the ledger. */
@@ -55,7 +55,7 @@ class PendingCookCollectWiringTest {
         int pending = at(src, "private static boolean tryCollectPendingBatch(");
         int backoff = src.indexOf("if (nowTick < NEXT_PENDING_TICK.getOrDefault(id, 0L)) {", pending);
         int hungry = src.indexOf("pendingDecisionForHunger(waitOrNot, hunger, view.outputCooked())", pending);
-        int trip = src.indexOf("SmeltingService.startCollectPendingFood(", pending);
+        int trip = src.indexOf("SmeltingService.startCollectPendingCook(", pending);
         assertTrue(backoff > pending && hungry > backoff && trip > hungry,
                 "the hungry take sits after the retry back-off and goes through the pending trip");
     }
@@ -83,7 +83,7 @@ class PendingCookCollectWiringTest {
     void h2SequentialNextRawQueueingRunsOnlyAfterFinishedAutoCookCollect() throws IOException {
         String auto = read("GameAI/services/BotAutoCookingService.java");
         int collect = auto.indexOf("private static boolean tryCollectPendingBatch(");
-        int done = auto.indexOf("SmeltingService.startCollectPendingFood(", collect);
+        int done = auto.indexOf("SmeltingService.startCollectPendingCook(", collect);
         int end = auto.indexOf("public static boolean canCookRawMeatSoon(", done);
         String body = auto.substring(done, end);
         assertTrue(body.contains("PendingCookCollectPolicy.shouldQueueNextAutoCookBatch("),
@@ -100,5 +100,18 @@ class PendingCookCollectWiringTest {
                 "H2 loader must honour foreign-output #163 policy");
         assertTrue(nextBody.contains("PendingCookLedger.record(") && nextBody.contains(", true)"),
                 "H2 loader must record the new batch in PendingCookLedger as autoCook=true");
+    }
+
+    /** #163 owner ruling (1.1.324): ore cooks go through the ledger too, output and input alike. */
+    @Test
+    void anOreCookTakesOnlyWhatTheLedgerSaysIsTheBots() throws IOException {
+        String src = read("GameAI/services/SmeltingService.java");
+        int batch = at(src, "private static boolean startBatchCookInternal(");
+        String body = src.substring(batch, at(src, "public static List<net.minecraft.util.Identifier> listCookableIds(", batch));
+        assertTrue(!body.contains("evacuateInput(liveBot, source, input.copy()"),
+                "the whole input stack is never taken: it may be the player's ore");
+        int record = at(src, "private static void recordPending");
+        String recordBody = src.substring(record, at(src, "\n    }\n", record));
+        assertTrue(!recordBody.contains("DataComponentTypes.FOOD"), "ore loads are recorded as well as food");
     }
 }
