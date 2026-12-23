@@ -6,13 +6,13 @@ Open work is a `- [ ]` line (`grep -n '^\- \[ \]' RALPH_TASK.md`). Superseded ha
 
 ## Session Handoff 2026-12-22 (1.1.323) — next session starts here
 
-**State:** 1.1.323 = 1.1.322 plus fixes for the four minor findings of its last review (`8763b163`..`a5cd892d`): closing a carved hole now asks who would lose their way out, wherever they stand, the wait counts per person and per hole, chat gives the last reason really found, and the older callers of the forced placement look for people too. Details, rulings and known limits in `changelog.md` "1.1.323". Local branch only: not merged, not pushed, not on Nirn, not on Modrinth. The docs commit `a3c20134` under it isn't pushed either.
+**State:** 1.1.323 = 1.1.322 plus fixes for the four minor findings of its last review (`8763b163`..`a5cd892d`): closing a carved hole now asks who would lose their way out, wherever they stand, the wait counts per person and per hole, chat gives the last reason really found, and the older callers of the forced placement look for people too. Details, rulings and known limits in `changelog.md` "1.1.323". Pushed to `main` (`3120deb5..4b773df5`, CI green), deployed to Nirn on 2026-12-22 (not yet started there) and live on Modrinth (`c3GPWwYy`). Not announced on Discord.
 
 **Verification:** Clean build **5,103 Java tests** across 501 suites, 0 failures; wiki export zero drift; Python log-tool tests 31 passed; both server smoke checks PASS. Independent Opus review of every code commit, the last one safe to merge. Sandbox: findings 1 to 3 PASS and reproduced on 1.1.322, finding 4 PASS (old fault by unit test only), all 1.1.322 carve cases PASS again. Jar `frens-1.1.323-release+1.21.11.jar` (md5 `176f248cc8e267af08e8ce18600b5e26`) staged in `.superpowers/releases/` with `Frens 1.1.323 Modrinth notes DRAFT.md`.
 
 **Out of scope / still open:** the known limits in the changelog, an unrelated settings sync on a server older than 1.1.321 can still undo a quick second click, plus everything listed as open under 1.1.321.
 
-**Needs Bradley:** the merge and push, Nirn, and the OK for the Modrinth notes.
+**Needs Bradley:** the OK for the Discord post (draft in `.superpowers/releases/`).
 
 ## Session Handoff 2026-12-22 (1.1.322) — superseded by 1.1.323 above
 
