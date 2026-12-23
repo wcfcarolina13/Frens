@@ -598,11 +598,11 @@ public final class CraftingHelper {
             case "leather_boots" -> craftLeatherArmor(bot, source, commander, amount, Items.LEATHER_BOOTS, 4);
             case "carrot_on_a_stick" -> craftCarrotOnStick(bot, source, commander, amount);
             case "warped_fungus_on_a_stick" -> craftWarpedFungusOnStick(bot, source, commander, amount);
-            case "axe" -> craftToolMaterialAware(bot, source, commander, amount, ToolKind.AXE, effectiveMaterial, strictMaterial);
-            case "shovel" -> craftToolMaterialAware(bot, source, commander, amount, ToolKind.SHOVEL, effectiveMaterial, strictMaterial);
-            case "pickaxe" -> craftToolMaterialAware(bot, source, commander, amount, ToolKind.PICKAXE, effectiveMaterial, strictMaterial);
-            case "hoe" -> craftToolMaterialAware(bot, source, commander, amount, ToolKind.HOE, effectiveMaterial, strictMaterial);
-            case "sword" -> craftToolMaterialAware(bot, source, commander, amount, ToolKind.SWORD, effectiveMaterial, strictMaterial);
+            case "axe" -> craftToolForRequest(bot, source, commander, amount, ToolKind.AXE, effectiveMaterial, strictMaterial);
+            case "shovel" -> craftToolForRequest(bot, source, commander, amount, ToolKind.SHOVEL, effectiveMaterial, strictMaterial);
+            case "pickaxe" -> craftToolForRequest(bot, source, commander, amount, ToolKind.PICKAXE, effectiveMaterial, strictMaterial);
+            case "hoe" -> craftToolForRequest(bot, source, commander, amount, ToolKind.HOE, effectiveMaterial, strictMaterial);
+            case "sword" -> craftToolForRequest(bot, source, commander, amount, ToolKind.SWORD, effectiveMaterial, strictMaterial);
             case "shield" -> craftShield(bot, source, commander, amount);
             case "fishing_rod", "rod" -> craftFishingRod(bot, source, commander, amount);
             case "bucket" -> craftSimple(bot, source, commander, amount, Items.BUCKET, Items.IRON_INGOT, 3);
@@ -1677,18 +1677,14 @@ public final class CraftingHelper {
         boolean packFull;
     }
 
-    /**
-     * @param strictMaterial the material came from the item name ("stone_axe"): craft only that
-     *                       material and report exactly what is missing. Otherwise
-     *                       {@code materialPreference} only orders the fallback list.
-     */
-    private static int craftToolMaterialAware(ServerPlayerEntity bot,
-                                              ServerCommandSource source,
-                                              ServerPlayerEntity commander,
-                                              int amount,
-                                              ToolKind kind,
-                                              String materialPreference,
-                                              boolean strictMaterial) {
+    /** {@link #craftToolMaterialAware} for one request; the recipe check's refusals are logged once at its end. */
+    private static int craftToolForRequest(ServerPlayerEntity bot,
+                                           ServerCommandSource source,
+                                           ServerPlayerEntity commander,
+                                           int amount,
+                                           ToolKind kind,
+                                           String materialPreference,
+                                           boolean strictMaterial) {
         ToolRecipeCheckPolicy.Refusals refusals = new ToolRecipeCheckPolicy.Refusals();
         try {
             return craftToolMaterialAware(bot, source, commander, amount, kind, materialPreference, strictMaterial, refusals);
@@ -1698,6 +1694,11 @@ public final class CraftingHelper {
         }
     }
 
+    /**
+     * @param strictMaterial the material came from the item name ("stone_axe"): craft only that
+     *                       material and report exactly what is missing. Otherwise
+     *                       {@code materialPreference} only orders the fallback list.
+     */
     private static int craftToolMaterialAware(ServerPlayerEntity bot,
                                               ServerCommandSource source,
                                               ServerPlayerEntity commander,
