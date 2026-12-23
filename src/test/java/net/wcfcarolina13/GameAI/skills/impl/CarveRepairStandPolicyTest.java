@@ -417,6 +417,32 @@ class CarveRepairStandPolicyTest {
         }
     }
 
+    /** A passage one wide goes up two steps to the hole. A ladder to the open roof stands beside the steps. */
+    @Test
+    void stepsBesideALadderAreAWayUp() {
+        Set<Cell> solid = new HashSet<>();
+        for (int x = -3; x <= 3; x++) {
+            for (int z = -2; z <= 2; z++) {
+                for (int y = 1; y <= 6; y++) {
+                    solid.add(new Cell(x, y, z));
+                }
+            }
+        }
+        for (int x = -2; x <= 2; x++) {
+            int floor = x <= 0 ? 1 : x + 1;
+            solid.removeAll(List.of(new Cell(x, floor, 0), new Cell(x, floor + 1, 0)));
+        }
+        solid.remove(new Cell(0, 3, 0)); // room to jump
+        Set<Cell> ladder = new HashSet<>();
+        for (int y = 1; y <= 6; y++) {
+            solid.remove(new Cell(0, y, 1));
+            ladder.add(new Cell(0, y, 1));
+        }
+        List<Cell> gap = List.of(new Cell(3, 3, 0), new Cell(3, 4, 0));
+        solid.removeAll(gap);
+        assertTrue(CarveRepairStandPolicy.shutsIn(new Cell(-2, 1, 0), gap.get(0), gap, withLadder(ground(solid), ladder), false));
+    }
+
     /** Inside a village wall without a roof nobody is shut in, or no hole in the wall would ever be closed. */
     @Test
     void aWalledYardUnderTheSkyIsNoClosedSpace() {

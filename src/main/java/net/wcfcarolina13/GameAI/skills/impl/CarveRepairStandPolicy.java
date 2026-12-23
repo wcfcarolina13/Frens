@@ -213,7 +213,7 @@ final class CarveRepairStandPolicy {
             }
             for (int[] n : NEIGHBOURS) {
                 Cell next = new Cell(at.x() + n[0], at.y() + n[1], at.z() + n[2]);
-                if (n[1] > 0 && !upLadders && (inLadderShaft(at, grid) || inLadderShaft(next, grid))) {
+                if (n[1] > 0 && !upLadders && onlyByLadder(at, next, grid)) {
                     continue;
                 }
                 if (grid.clear(next.x(), next.y(), next.z())) {
@@ -231,8 +231,13 @@ final class CarveRepairStandPolicy {
         return seen;
     }
 
-    /** On a ladder or in the opening right beside it: the way up from here is the ladder. */
-    private static boolean inLadderShaft(Cell at, Grid grid) {
+    /** The way up is on a ladder, or in the air of the opening right beside one. Steps next to a ladder are still steps. */
+    private static boolean onlyByLadder(Cell at, Cell up, Grid grid) {
+        return grid.climbs(at.x(), at.y(), at.z()) || grid.climbs(up.x(), up.y(), up.z())
+                || !grid.supports(at.x(), at.y() - 1, at.z()) && (besideLadder(at, grid) || besideLadder(up, grid));
+    }
+
+    private static boolean besideLadder(Cell at, Grid grid) {
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 if (grid.climbs(at.x() + dx, at.y(), at.z() + dz)) {
