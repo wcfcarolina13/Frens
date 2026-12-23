@@ -229,6 +229,6 @@ class PendingCookLedgerTest {
         PendingCookLedger.record(bot, OW, 7L, RAW_IRON, IRON, 5, 100L);
         PendingCookLedger.clear();
         PendingCookLedger.observeFurnace(OW, 7L, IRON, 5, null, 0);
-        assertEquals(0, FurnaceOutputOwnershipPolicy.preloadTake(5, PendingCookLedger.owed(bot, OW, 7L, IRON)));
+        assertEquals(0, FurnaceOutputOwnershipPolicy.ownCooked(5, PendingCookLedger.owed(bot, OW, 7L, IRON), 0));
     }
 }

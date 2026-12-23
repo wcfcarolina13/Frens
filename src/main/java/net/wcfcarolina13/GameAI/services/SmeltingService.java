@@ -700,7 +700,7 @@ public final class SmeltingService {
                         || outputNow.getComponents().get(net.minecraft.component.DataComponentTypes.FOOD) != null;
                 if (AutoCookFurnaceInputPolicy.furnaceBusyWithOtherWork(foodOnly,
                         itemFilter == null || itemFilter.isBlank(), inputIsBotsFood, outputIsFood)) {
-                    LOGGER.info("Food cook: {} left the furnace at {} alone, it holds {} / {}",
+                    LOGGER.info("Cook: {} left the furnace at {} alone, it holds {} / {}",
                             liveBot.getName().getString(), furnacePos.toShortString(),
                             inputNow.getItem().getName().getString(), outputNow.getItem().getName().getString());
                     ChatUtils.sendSystemMessage(source, "That furnace is busy with something else.");
@@ -716,7 +716,11 @@ public final class SmeltingService {
                     int owedHere = PendingCookLedger.owed(liveBot.getUuid(), dimensionId(liveWorld), furnacePos.asLong(),
                             itemId(output.getItem()));
                     int outputCount = output.getCount();
-                    int want = FurnaceOutputOwnershipPolicy.preloadTake(outputCount, owedHere);
+                    PendingCookLedger.Entry ownHere = PendingCookLedger.get(liveBot.getUuid(), dimensionId(liveWorld), furnacePos.asLong());
+                    ItemStack inputHere = furnace.getStack(0);
+                    int ownRawLeft = ownHere != null && !inputHere.isEmpty() && ownHere.rawItem().equals(itemId(inputHere.getItem()))
+                            ? inputHere.getCount() : 0;
+                    int want = FurnaceOutputOwnershipPolicy.ownCooked(outputCount, owedHere, ownRawLeft);
                     if (want > 0) {
                         ItemStack remaining = evacuateOutput(liveBot, source, output.copyWithCount(want), STATION_REACH_SQ);
                         int taken = remaining == null ? 0 : want - remaining.getCount();
@@ -738,7 +742,7 @@ public final class SmeltingService {
                                 ? furnace.getStack(0).getItem() : pickDesiredCookable(cookables);
                         ItemStack batchCooked = cookedResultFor(liveWorld, furnacePos, batchRaw);
                         boolean sameItem = batchCooked != null && ItemStack.areItemsAndComponentsEqual(batchCooked, output);
-                        LOGGER.info("Food cook: {} left {} {} in the furnace output at {}, not its own (owed {}), batch stacks onto it: {}",
+                        LOGGER.info("Cook: {} left {} {} in the furnace output at {}, not its own (owed {}), batch stacks onto it: {}",
                                 liveBot.getName().getString(), foreignLeft, output.getItem().getName().getString(),
                                 furnacePos.toShortString(), owedHere, sameItem);
                         if (FurnaceOutputOwnershipPolicy.foreignOutputBlocksBatch(foreignLeft, sameItem)) {
@@ -1027,7 +1031,9 @@ public final class SmeltingService {
         if (!outputIsCooked) {
             return 0;
         }
-        int want = PendingCookCollectPolicy.take(owed, output.getCount());
+        ItemStack inputNow = furnace.getStack(FurnaceTakeBackPolicy.INPUT_SLOT);
+        int rawLeft = !inputNow.isEmpty() && itemId(inputNow.getItem()).equals(rawItemId) ? inputNow.getCount() : 0;
+        int want = PendingCookCollectPolicy.take(owed, FurnaceOutputOwnershipPolicy.ownCooked(output.getCount(), owed, rawLeft));
         if (want <= 0) {
             return 0;
         }

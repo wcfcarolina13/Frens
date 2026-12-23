@@ -367,11 +367,12 @@ public final class BotAutoCookingService {
                 continue;
             }
             int owed = PendingCookLedger.owed(id, entry.dimension(), entry.pos(), entry.cookedItem());
-            PendingCookCollectPolicy.Decision waitOrNot = PendingCookCollectPolicy.decide(owed, view.outputCooked() > 0,
-                    view.outputCooked(), view.outputMax(), view.inputRaw() > 0, view.lit());
+            int ready = FurnaceOutputOwnershipPolicy.ownCooked(view.outputCooked(), owed, view.inputRaw());
+            PendingCookCollectPolicy.Decision waitOrNot = PendingCookCollectPolicy.decide(owed, ready > 0,
+                    ready, view.outputMax(), view.inputRaw() > 0, view.lit());
             // Hunger is no reason to fetch ingots early.
             PendingCookCollectPolicy.Decision decision = view.outputIsFood()
-                    ? pendingDecisionForHunger(waitOrNot, hunger, view.outputCooked()) : waitOrNot;
+                    ? pendingDecisionForHunger(waitOrNot, hunger, ready) : waitOrNot;
             if (decision == PendingCookCollectPolicy.Decision.DROP) {
                 PendingCookLedger.remove(id, entry.dimension(), entry.pos());
                 LOGGER.info("Auto-cook: pending batch dropped for {} at {}: none of its {} is left in the furnace",
@@ -381,7 +382,7 @@ public final class BotAutoCookingService {
             if (decision != PendingCookCollectPolicy.Decision.TAKE || !PendingCookLedger.beginTrip(id)) {
                 continue;
             }
-            int take = PendingCookCollectPolicy.take(owed, view.outputCooked());
+            int take = PendingCookCollectPolicy.take(owed, ready);
             String entryDimension = entry.dimension();
             long entryPos = entry.pos();
             boolean wasAutoCook = entry.autoCook();

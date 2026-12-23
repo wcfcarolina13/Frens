@@ -13,13 +13,15 @@ public final class FurnaceOutputOwnershipPolicy {
     }
 
     /**
-     * How many output items the bot takes before loading.
+     * How many of the cooked items in the output are the bot's own. What it is owed may still be raw
+     * in the input, and then the cooked ones are somebody else's: they are not taken in its place.
      *
      * @param outputCount  the output stack's count
      * @param owedToBot    cooked items of that exact item the ledger says the bot is owed here
+     * @param inputRaw     how many of the bot's raw item are still in the input
      */
-    public static int preloadTake(int outputCount, int owedToBot) {
-        return Math.min(Math.max(0, outputCount), Math.max(0, owedToBot));
+    public static int ownCooked(int outputCount, int owedToBot, int inputRaw) {
+        return Math.min(Math.max(0, outputCount), Math.max(0, owedToBot - Math.max(0, inputRaw)));
     }
 
     /**

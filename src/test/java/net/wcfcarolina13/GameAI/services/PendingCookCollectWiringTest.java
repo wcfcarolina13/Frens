@@ -54,7 +54,7 @@ class PendingCookCollectWiringTest {
                 "the tick starts no collect of its own");
         int pending = at(src, "private static boolean tryCollectPendingBatch(");
         int backoff = src.indexOf("if (nowTick < NEXT_PENDING_TICK.getOrDefault(id, 0L)) {", pending);
-        int hungry = src.indexOf("pendingDecisionForHunger(waitOrNot, hunger, view.outputCooked())", pending);
+        int hungry = src.indexOf("pendingDecisionForHunger(waitOrNot, hunger, ready)", pending);
         int trip = src.indexOf("SmeltingService.startCollectPendingCook(", pending);
         assertTrue(backoff > pending && hungry > backoff && trip > hungry,
                 "the hungry take sits after the retry back-off and goes through the pending trip");
@@ -113,5 +113,14 @@ class PendingCookCollectWiringTest {
         int record = at(src, "private static void recordPending");
         String recordBody = src.substring(record, at(src, "\n    }\n", record));
         assertTrue(!recordBody.contains("DataComponentTypes.FOOD"), "ore loads are recorded as well as food");
+    }
+
+    @Test
+    void everyTakeCountsOnlyWhatTheBotsOwnRawItemsHaveBecome() throws IOException {
+        String smelt = Files.readString(Path.of("src/main/java/net/wcfcarolina13/GameAI/services/SmeltingService.java"));
+        String auto = Files.readString(Path.of("src/main/java/net/wcfcarolina13/GameAI/services/BotAutoCookingService.java"));
+        assertTrue(smelt.contains("int want = FurnaceOutputOwnershipPolicy.ownCooked(outputCount, owedHere, ownRawLeft);"));
+        assertTrue(smelt.contains("take(owed, FurnaceOutputOwnershipPolicy.ownCooked(output.getCount(), owed, rawLeft));"));
+        assertTrue(auto.contains("int ready = FurnaceOutputOwnershipPolicy.ownCooked(view.outputCooked(), owed, view.inputRaw());"));
     }
 }
