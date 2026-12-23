@@ -2,6 +2,43 @@
 
 Historical record and reasoning. `RALPH_TASK.md` is the source of truth for what’s next (active lineup at the top, backlog at the bottom).
 
+## 1.1.323 (2026-12-22): Fewer people get shut in when a carved hole is closed
+
+On top of `1.1.322` (`3120deb5`, docs `a3c20134`). Fixes the four minor findings of the last 1.1.322 review. Clean build: **5,103 Java tests** across 501 XML suites (5,078 -> 5,103), 0 failures, 0 errors, 0 skipped; Python log-tool tests: **31 tests** passed; `./gradlew wikiExport` zero drift; the `serverSmoke` check: **PASS in 29 s**; the `serverSmokeOnline` check: **PASS in 80 s**. No PRs were merged since the last release.
+
+### Fortify carve repairs (`8763b163`, `b1b5f665`, `a9732112`, `a5cd892d`)
+
+- One question decides whether a hole may be closed: can somebody get out now who couldn't afterwards? It is asked for every player, fren, villager and tamed pet nearby, wherever they stand. That covers a villager on a closed middle floor of a tower with a ladder, and somebody in the same closed room as the bot. Both used to be shut in. Somebody who can't get out through the hole anyway doesn't keep it open.
+- Villagers and pets don't climb ladders. Steps beside a ladder still count for them.
+- The 10 second wait counts per person and per hole, and only while the bot stands by. It used to run on during the wait at another hole, so a second hole could be given up at once. All waiting at one gap together is at most 30 seconds.
+- The reason in chat is the last one the bot really found for that hole. New: "I had to stop before I got to it", for a hole it never reached.
+- The older callers of the forced placement look for people too: two in `FortifyVillageSkill`, one in `BlockReplacementService`. The pillar a bot builds under its own feet to escape a shaft keeps the old behaviour, so a pet in the shaft can't trap it.
+- The end-of-job loop moved out of `FortifyCleanupProcessor` into `CarveSettleLoop`, which has no Minecraft types and is tested with its own clock.
+
+### Rulings
+
+- Somebody who already can't get out doesn't keep a hole open. Cost if wrong: they stay as closed in as they were.
+- The wait at one gap ends after 30 seconds, also when time is left. Cost if wrong: one constant (`LONGEST_WAIT_MS`), and the next job tries again.
+- Doors, gates and trapdoors count as a way out for villagers and pets. Cost if wrong: one behind a closed trapdoor can still be shut in.
+
+### Review
+
+Independent review (Opus) after each round of changes. `8763b163`: three important findings (failed walks could use up the whole 60 seconds, a wrong reason when time ran out on the way, an opening wider than the ladder was missed), fixed in `b1b5f665`. `b1b5f665`: one important finding (steps beside a ladder no longer counted), fixed in `a9732112`. `a9732112`, and then `a5cd892d` with the whole range: safe to merge, nothing critical or important.
+
+Known limits: an opening that reaches two or more cells past a ladder is judged as if the ladder weren't there. A doorless room without a roof, or a closed space over 1,500 cells, counts as outside. Swimmers in water two or more deep aren't noticed. Somebody in the inner block of a two-thick wall gets no wait. Two holes straight above each other share the 30 seconds.
+
+### Sandbox check
+
+Muted, hidden sandbox, no replay recorded. Every case below passed on the final jar.
+
+- Villager on the closed middle floor of a tower with a ladder: the holes stay open. 1.1.322: closed, villager shut in.
+- Villager in the same closed room as the bot: the holes stay open. 1.1.322: closed from inside.
+- Controls that must close, and do: a villager on the open roof, a fren on the middle floor with the ladder, and a villager in a closed room where the hole leads to a dead end.
+- Two holes with a villager in each, and a new one stepping into the second after 8 s: the second hole is closed once that one leaves. 1.1.322: left open.
+- New villagers stepping into both holes every 7 s: the bot stops after 60 s and says somebody was standing in them. This one could not be made to fail in the game on 1.1.322, so the wrong reason is shown by unit test only.
+- A job stopped halfway: "I had to stop before I got to them."
+- The 1.1.322 cases again: nobody (closed), villager behind the hole with and without a ladder (open), fren with a ladder (closed), villager leaving after 3 s (closed), villager who stays (open, right reason), villager in a wall gap (open, and closed by the next job after they left).
+
 ## 1.1.322 (2026-12-22): Five small fixes from the last 1.1.321 review
 
 On top of `1.1.321` (`e2f8ec31`, docs `d4467aa8`). Clean build: **5,078 Java tests** across 500 XML suites (5,065 -> 5,078, +13, none removed), 0 failures, 0 errors, 0 skipped; Python log-tool tests: **31 tests** passed; `./gradlew wikiExport` zero drift; the `serverSmoke` check: **PASS in 21 s**; the `serverSmokeOnline` check: **PASS in 64 s**. No PRs were merged since the last release.
@@ -25,7 +62,7 @@ On top of `1.1.321` (`e2f8ec31`, docs `d4467aa8`). Clean build: **5,078 Java tes
 
 ### Review
 
-Independent review (Opus): no critical findings, two important (a ladder counted for villagers and pets too, held settings never showed while a screen was open) and four minor. `47ee5433` fixed both, two of the minor ones and the older-server half of the first fix. A second pass by another reviewer found three important gaps in that commit (a villager at or past a ladder was taken for outside, the wait clock included the walk, and the older-server limit below) and three minor ones. `caa102c8` fixed all but the limit. Nobody has reviewed `caa102c8` independently.
+Independent review (Opus): no critical findings, two important (a ladder counted for villagers and pets too, held settings never showed while a screen was open) and four minor. `47ee5433` fixed both, two of the minor ones and the older-server half of the first fix. A second pass by another reviewer found three important gaps in that commit (a villager at or past a ladder was taken for outside, the wait clock included the walk, and the older-server limit below) and three minor ones. `caa102c8` fixed all but the limit. An independent review of `caa102c8` before the merge: safe to merge, four minor findings (fixed in 1.1.323).
 
 Known limit: a server older than 1.1.321 doesn't number its answers. If a bot spawns or another operator saves there between two quick clicks, the second click can still be undone.
 
