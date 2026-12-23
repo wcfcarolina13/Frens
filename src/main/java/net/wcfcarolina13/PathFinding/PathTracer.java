@@ -242,6 +242,12 @@ public final class PathTracer {
         return manager.completionFuture();
     }
 
+    /** Whether this bot is walking a traced path (not just any bot, as {@link BotSegmentManager#getBotMovementStatus}). */
+    public static boolean isMoving(UUID botUuid) {
+        BotSegmentManager manager = botUuid != null ? ACTIVE_MANAGERS.get(botUuid) : null;
+        return manager != null && manager.isMoving();
+    }
+
     public static void flushAllMovementTasks() {
         ACTIVE_MANAGERS.keySet().forEach(uuid -> {
             BotSegmentManager manager = ACTIVE_MANAGERS.remove(uuid);

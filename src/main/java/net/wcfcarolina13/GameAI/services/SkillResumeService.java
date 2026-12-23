@@ -28,7 +28,7 @@ public final class SkillResumeService {
      * and a unique id, so an undo or a drop only ever removes the arm it made, never a request
      * another thread armed in the same millisecond.
      */
-    private record Arm(long atMs, long id) {}
+    private record Arm(long atMs, long id, boolean byThreat) {}
 
     /** Bots a threat paused, mapped to their auto-resume request. Every put stores a new {@link Arm}. */
     private static final Map<UUID, Arm> AUTO_RESUME_PENDING = new ConcurrentHashMap<>();
@@ -216,7 +216,7 @@ public final class SkillResumeService {
         if (uuid == null || !LAST_SKILL_BY_BOT.containsKey(uuid)) {
             return;
         }
-        AUTO_RESUME_PENDING.put(uuid, newArm());
+        AUTO_RESUME_PENDING.put(uuid, newArm(false));
         AWAITING_DECISION.remove(uuid);
     }
 
@@ -244,7 +244,7 @@ public final class SkillResumeService {
         if (!owns) {
             return pause.getAsBoolean();
         }
-        Arm arm = newArm();
+        Arm arm = newArm(true);
         Arm previous = AUTO_RESUME_PENDING.put(uuid, arm);
         boolean paused = pause.getAsBoolean();
         if (paused) {
@@ -284,7 +284,7 @@ public final class SkillResumeService {
     /**
      * Hostiles-cleared path: resumes the task a threat paused, but only within
      * {@link ResumeFreshnessPolicy#AUTO_RESUME_WINDOW_MS} of the pause. A stale request is dropped
-     * (logged once) together with its task record, so a later threat pausing some other task cannot
+     * (logged, and said in chat by the bot, once) together with its task record, so a later threat pausing some other task cannot
      * re-arm it; the record stays only while the player is being asked about it. A request a sunset
      * stop holds for sunrise is left to the sunrise path, and the sunrise record and zone override
      * are never touched here.
@@ -319,12 +319,23 @@ public final class SkillResumeService {
                         (now - pausedAtMs) / 1000L,
                         ResumeFreshnessPolicy.AUTO_RESUME_WINDOW_MS / 1000L,
                         dropRecord ? "; dropped its resume record" : "");
+                if (dropRecord) {
+                    ChatUtils.sendChatMessages(bot.getCommandSource().withSilent()
+                                    .withPermissions(net.wcfcarolina13.Frens.OPERATOR_PERMISSIONS),
+                            ResumeFreshnessPolicy.droppedJobLine(pending.skillName()));
+                }
             }
         }
     }
 
-    private static Arm newArm() {
-        return new Arm(System.currentTimeMillis(), ARM_IDS.incrementAndGet());
+    /** True while a job a threat paused waits to be taken up again. */
+    public static boolean hasThreatPausedJob(UUID botUuid) {
+        Arm arm = botUuid != null ? AUTO_RESUME_PENDING.get(botUuid) : null;
+        return arm != null && arm.byThreat();
+    }
+
+    private static Arm newArm(boolean byThreat) {
+        return new Arm(System.currentTimeMillis(), ARM_IDS.incrementAndGet(), byThreat);
     }
 
     public static void saveSunriseResume(UUID botUuid, String skillName, String rawArgs,

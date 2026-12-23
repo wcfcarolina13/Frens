@@ -117,4 +117,54 @@ class ResumeFreshnessPolicyTest {
         assertFalse(ResumeFreshnessPolicy.pausedTaskOwnsRecord("skill:woodcut", false, null));
         assertFalse(ResumeFreshnessPolicy.pausedTaskOwnsRecord("skill:", false, ""));
     }
+
+    @Test
+    void aJobAThreatPausedComesBackBesideADropOrWhileAnotherBotWorks() {
+        // Review of 1.1.324: a bot that stopped at an edge, or while another bot had a long job, waited for a calm tick.
+        assertTrue(ResumeFreshnessPolicy.asksForJob(false, false, false, true));
+        assertTrue(ResumeFreshnessPolicy.asksForJob(false, false, true, true));
+    }
+
+    @Test
+    void aPausedJobStillWaitsForHostilesAndForTheBotsOwnWork() {
+        for (boolean calm : new boolean[]{true, false}) {
+            assertFalse(ResumeFreshnessPolicy.asksForJob(true, false, calm, true), "hostiles near");
+            assertFalse(ResumeFreshnessPolicy.asksForJob(false, true, calm, true), "refused as busy, and lost");
+        }
+    }
+
+    @Test
+    void aResumeNoThreatAskedForStillWaitsForACalmTick() {
+        assertFalse(ResumeFreshnessPolicy.asksForJob(false, false, false, false));
+        assertTrue(ResumeFreshnessPolicy.asksForJob(false, false, true, false));
+    }
+
+    @Test
+    void theBotSaysWhichJobItDropped() {
+        assertEquals("I've been held up too long, so I'm not going back to my collect dirt job. Ask me again if you still want it.",
+                ResumeFreshnessPolicy.droppedJobLine("collect_dirt"));
+    }
+
+    @Test
+    void aDroppedJobIsSaidOnceAndOnlyWhenItsRecordIsGone() throws java.io.IOException {
+        String src = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/net/wcfcarolina13/GameAI/services/SkillResumeService.java"));
+        int start = net.wcfcarolina13.SourceText.at(src, "public static void tryAutoResumeAfterThreat(");
+        String body = src.substring(start, net.wcfcarolina13.SourceText.at(src, "\n    }\n", start));
+        // The request is gone before the line, so the next tick finds nothing to say.
+        net.wcfcarolina13.SourceText.assertBefore(body, "if (!AUTO_RESUME_PENDING.remove(uuid, arm)) {", "droppedJobLine(");
+        net.wcfcarolina13.SourceText.assertBefore(body, "if (dropRecord) {", "droppedJobLine(");
+    }
+
+    @Test
+    void theResumeIsAskedAfterEveryFacingBranchNotInsideTheCalmOne() throws java.io.IOException {
+        String src = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/net/wcfcarolina13/Entity/AutoFaceEntity.java"));
+        int danger = net.wcfcarolina13.SourceText.at(src, "Triggering handler for danger zone case");
+        int resume = net.wcfcarolina13.SourceText.at(src, "\n        resumePausedWork(bot, server, calm);\n    }\n", danger);
+        assertFalse(src.substring(danger, resume).contains("return;"), "the danger and busy branches reach the resume");
+        String step = src.substring(net.wcfcarolina13.SourceText.at(src, "private static void resumePausedWork("));
+        assertTrue(step.contains("TaskService.hasActiveTask(bot.getUuid()) || PathTracer.isMoving(bot.getUuid())"),
+                "the bot's own work, not the flags all bots share");
+    }
 }

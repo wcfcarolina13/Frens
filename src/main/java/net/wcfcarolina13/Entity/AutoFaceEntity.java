@@ -23,6 +23,7 @@ import net.wcfcarolina13.GameAI.services.HealingService;
 import net.wcfcarolina13.GameAI.services.LogThrottle;
 import net.wcfcarolina13.GameAI.services.SneakLockService;
 import net.wcfcarolina13.GameAI.services.TaskService;
+import net.wcfcarolina13.GameAI.services.ResumeFreshnessPolicy;
 import net.wcfcarolina13.GameAI.services.SkillResumeService;
 import net.wcfcarolina13.GameAI.skills.SkillManager;
 import net.wcfcarolina13.PlayerUtils.BlockDistanceLimitedSearch;
@@ -243,6 +244,7 @@ public class AutoFaceEntity {
 
         BlockDistanceLimitedSearch blockDistanceLimitedSearch = new BlockDistanceLimitedSearch(bot, 3, 5);
         List<String> nearbyBlocks = blockDistanceLimitedSearch.detectNearbyBlocks();
+        boolean calm = false;
         boolean hasSculkNearby = nearbyBlocks.stream()
                 .anyMatch(block -> block.contains("Sculk Sensor") || block.contains("Sculk Shrieker"));
 
@@ -337,7 +339,8 @@ public class AutoFaceEntity {
                 LOGGER.debug("Danger zone triggered but no hostile entity present.");
             }
 
-            if (PathTracer.BotSegmentManager.getBotMovementStatus() || isBotMoving || isBotExecutingTask()) {
+            // This bot's own path only: another bot's walk must not pause this one's job.
+            if (PathTracer.isMoving(bot.getUuid())) {
                 LOGGER.debug("Stopping movement since danger zone is detected.");
                 boolean paused = SkillResumeService.pauseWithAutoResume(bot,
                         () -> SkillManager.requestSkillPause(bot, null));
@@ -365,20 +368,41 @@ public class AutoFaceEntity {
                 FaceClosestEntity.faceClosestEntity(bot, nearbyEntities);
 
                 maybePerformAmbientEmote(bot, server, nearbyEntities);
-                if (BotFleeService.tryResumeInterruptedSurvival(bot, server)) {
-                    return;
-                }
-                // Surface recovery runs off-thread; a resumed skill would fight it for movement.
-                if (BotFleeService.isSurfaceRecoveryActive(bot.getUuid())) {
-                    return;
-                }
-                // A golem is no hostile, so "hostiles cleared" says nothing about one: a job its flee
-                // paused waits until the bot has been clear of it for 5 s.
-                if (BotEventHandler.golemFleeHoldsResume(bot, server)) {
-                    return;
-                }
-                // Hostiles cleared: resume a threat-paused task only within 10 min of the pause.
-                SkillResumeService.tryAutoResumeAfterThreat(bot);
+                calm = true;
+            }
+        }
+        resumePausedWork(bot, server, calm);
+    }
+
+    /**
+     * Takes up what a threat interrupted: the survival workflow first, then the paused job. In a calm
+     * tick as ever; beside a drop or lava, or while another bot is busy, only for a job a threat paused
+     * ({@link ResumeFreshnessPolicy#asksForJob}).
+     */
+    private static void resumePausedWork(ServerPlayerEntity bot, MinecraftServer server, boolean calm) {
+        boolean pausedByThreat = SkillResumeService.hasThreatPausedJob(bot.getUuid());
+        if (!calm && (!pausedByThreat || !hostileEntities.isEmpty())) {
+            return;
+        }
+        if (BotFleeService.tryResumeInterruptedSurvival(bot, server)) {
+            return;
+        }
+        // Surface recovery runs off-thread; a resumed skill would fight it for movement.
+        if (BotFleeService.isSurfaceRecoveryActive(bot.getUuid())) {
+            return;
+        }
+        // A golem is no hostile, so "hostiles cleared" says nothing about one: a job its flee
+        // paused waits until the bot has been clear of it for 5 s.
+        if (BotEventHandler.golemFleeHoldsResume(bot, server)) {
+            return;
+        }
+        boolean ownWork = TaskService.hasActiveTask(bot.getUuid()) || PathTracer.isMoving(bot.getUuid());
+        if (ResumeFreshnessPolicy.asksForJob(!hostileEntities.isEmpty(), ownWork, calm, pausedByThreat)) {
+            // Hostiles cleared: resume a threat-paused task only within 10 min of the pause.
+            SkillResumeService.tryAutoResumeAfterThreat(bot);
+            if (!calm && !SkillResumeService.hasThreatPausedJob(bot.getUuid())) {
+                LOGGER.info("{}'s paused job was settled beside a danger or while another bot is busy",
+                        bot.getName().getString());
             }
         }
     }

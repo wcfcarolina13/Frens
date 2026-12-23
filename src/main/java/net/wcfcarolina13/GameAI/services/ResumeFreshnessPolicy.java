@@ -66,6 +66,28 @@ public final class ResumeFreshnessPolicy {
     }
 
     /**
+     * Whether the bot asks for its paused job in this tick. Only the bot's own state holds a job a
+     * threat paused: hostiles near it, or something it is doing itself. A drop or lava beside it does
+     * not (the head stays turned to the drop, so that wait had no end), and neither do the busy flags
+     * all bots share (another bot's long job kept them set). A resume that was only requested, with no
+     * threat pause behind it, still waits for a calm tick.
+     *
+     * @param hostilesNear     hostiles are in the bot's scan box
+     * @param ownWork          this bot has a task or is walking a path of its own; a resume now would be refused as busy and lost
+     * @param calm             nothing around the bot and no bot's busy flag holds it
+     * @param pausedByThreat   its pending resume comes from a threat pause
+     */
+    public static boolean asksForJob(boolean hostilesNear, boolean ownWork, boolean calm, boolean pausedByThreat) {
+        return !hostilesNear && !ownWork && (calm || pausedByThreat);
+    }
+
+    /** What the bot says when its paused job is dropped for good. */
+    public static String droppedJobLine(String skillName) {
+        return "I've been held up too long, so I'm not going back to my " + skillName.replace('_', ' ')
+                + " job. Ask me again if you still want it.";
+    }
+
+    /**
      * Whether a threat pause of the bot's active task may arm the auto-resume of its recorded
      * {@code /bot skill}. Only when the task being paused is that skill (ticket {@code "skill:" + name})
      * and not an idle hobby running under the same skill name: a pause of anything else must not
