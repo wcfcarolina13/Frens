@@ -292,6 +292,130 @@ class CarveSettleLoopTest {
         assertEquals(List.of(), w.open, "it leads nowhere, so nobody loses a way out");
     }
 
+    /** Walks to {@code hole}'s side never arrive. */
+    private static Relay blockedAt(World w, Cell hole) {
+        return new Relay(w) {
+            @Override
+            public boolean walk(List<Cell> path, long deadline) {
+                if (Math.abs(path.get(path.size() - 1).z() - hole.z()) <= 4) {
+                    w.now = Math.min(deadline, w.now + 2_500);
+                    return false;
+                }
+                return super.walk(path, deadline);
+            }
+        };
+    }
+
+    @Test
+    void aHoleTheBotCantGetToDoesNotUseUpTheTimeOfTheOthers() {
+        World w = new World(wall(), BOT, FAR);
+        w.visits.add(new Visit("stays", FAR, 0, FOREVER));
+        assertEquals(Map.of(FAR, "OCCUPIED"), new CarveSettleLoop(blockedAt(w, FAR)).run(CarveSettleLoop.BUDGET_MS));
+        assertTrue(w.now < 15_000, "walks that get nowhere are waiting too: " + w.now);
+    }
+
+    @Test
+    void aStreamOfPeopleHoldsTheBotUpForHalfAMinuteAtMost() {
+        World w = new World(wall(), BOT, A, FAR);
+        w.visits.add(new Visit("slow", A, 0, 5_000)); // seen first, and then the bot goes on to the other one
+        for (int i = 0; i < 20; i++) {
+            w.visits.add(new Visit("passer-by " + i, FAR, i * 5_000L, (i + 1) * 5_000L));
+        }
+        Map<Cell, String> left = w.settle();
+        assertEquals("OCCUPIED", left.get(FAR));
+        assertTrue(w.closedAt.containsKey(A), "never came back: " + left + " at " + w.now);
+    }
+
+    /** Cut short on the way there, by the clock or by a stop, the bot doesn't know whether it could have walked there. */
+    @Test
+    void aWalkThatIsCutShortSaysNothingAboutTheHole() {
+        World w = new World(wall(), BOT, FAR);
+        assertEquals(Map.of(), new CarveSettleLoop(w).run(2_000L));
+
+        World stopped = new World(wall(), BOT, FAR);
+        assertEquals(Map.of(), new CarveSettleLoop(new Relay(stopped) {
+            private boolean stop;
+
+            @Override
+            public boolean aborted() {
+                return stop;
+            }
+
+            @Override
+            public boolean walk(List<Cell> path, long deadline) {
+                stop = true;
+                return false;
+            }
+        }).run(CarveSettleLoop.BUDGET_MS));
+    }
+
+    @Test
+    void aHoleNoWalkGetsToIsUnreachable() {
+        World w = new World(wall(), BOT, FAR);
+        assertEquals(Map.of(FAR, "UNREACHABLE"), new CarveSettleLoop(blockedAt(w, FAR)).run(CarveSettleLoop.BUDGET_MS));
+        assertTrue(w.now < 20_000, "five tries, not the whole minute: " + w.now);
+    }
+
+    @Test
+    void aSecondStandIsTriedWhenTheFirstIsNoGood() {
+        World w = new World(wall(), BOT, A);
+        w.stuck.put(A, 450L);
+        w.settle();
+        assertEquals(List.of(), w.open);
+    }
+
+    /** Gone between two looks: the same stand is good again, and none of the tries is used up. */
+    @Test
+    void whoeverJustLeftCostsNoTry() {
+        World w = new World(wall(), BOT, A);
+        int[] looks = {0};
+        new CarveSettleLoop(new Relay(w) {
+            @Override
+            public Map<Cell, Sighting> closeFromHere(List<Cell> open, List<Cell> hopeful, Grid grid) {
+                return looks[0]++ < 8 ? Map.of(A, new Sighting(Occupied.IN_THE_HOLE, Set.of("in and out")))
+                        : super.closeFromHere(open, hopeful, grid);
+            }
+        }).run(CarveSettleLoop.BUDGET_MS);
+        assertEquals(List.of(), w.open);
+    }
+
+    @Test
+    void aServerThatDoesNotAnswerIsWaitedForTenSeconds() {
+        World w = new World(wall(), BOT, A);
+        Map<Cell, String> left = new CarveSettleLoop(new Relay(w) {
+            @Override
+            public Map<Cell, Sighting> closeFromHere(List<Cell> open, List<Cell> hopeful, Grid grid) {
+                return Map.of(A, Sighting.NO_ANSWER);
+            }
+
+            @Override
+            public Sighting look(Cell hole, List<Cell> open) {
+                return Sighting.NO_ANSWER;
+            }
+        }).run(CarveSettleLoop.BUDGET_MS);
+        assertEquals(Map.of(A, "FAILED"), left);
+        assertTrue(w.now >= CarveRepairStandPolicy.PASSER_BY_WAIT_MS && w.now < 13_000, "took " + w.now);
+    }
+
+    /** A hole that was given up on and then closed from the next one's stand doesn't end the round early. */
+    @Test
+    void aHoleClosedAfterAllIsNoLongerCounted() {
+        World w = new World(wall(), BOT, A, B, FAR);
+        w.stuck.put(A, FOREVER);
+        w.stuck.put(B, FOREVER);
+        int[] walks = {0};
+        new CarveSettleLoop(new Relay(w) {
+            @Override
+            public boolean walk(List<Cell> path, long deadline) {
+                if (++walks[0] > CarveSettleLoop.MAX_STANDS) {
+                    w.stuck.clear();
+                }
+                return super.walk(path, deadline);
+            }
+        }).run(CarveSettleLoop.BUDGET_MS);
+        assertEquals(List.of(), w.open);
+    }
+
     private static class Relay implements CarveSettleLoop.Site {
         private final CarveSettleLoop.Site to;
 

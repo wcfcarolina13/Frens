@@ -22,6 +22,8 @@ final class CarveSettleLoop {
     static final long BUDGET_MS = 60_000L;
     static final int MAX_STANDS = 5;
     static final long POLL_MS = 500L;
+    /** The longest the bot stands by at one hole, however many people pass through it. The others get their turn too. */
+    static final long LONGEST_WAIT_MS = 3 * CarveRepairStandPolicy.PASSER_BY_WAIT_MS;
     /** Stands for somebody the server couldn't name. */
     static final Object UNKNOWN = "?";
 
@@ -70,6 +72,7 @@ final class CarveSettleLoop {
     private final Set<Cell> waitLogged = new HashSet<>();
     /** Per hole, who is in it and since when the bot has watched them there without a break. */
     private final Map<Cell, Map<Object, Long>> watched = new HashMap<>();
+    private final Map<Cell, Long> stoodBy = new HashMap<>();
     /** Time spent walking from one place to another. It is no waiting. */
     private long walked;
 
@@ -103,8 +106,12 @@ final class CarveSettleLoop {
             Cell stand = choice.path().get(choice.path().size() - 1);
             stands.add(stand);
             long setsOff = site.now();
+            long before = standingTime();
             boolean arrived = site.walk(choice.path(), deadline);
-            if (choice.path().size() > 1) {
+            if (!arrived && (site.now() >= deadline || site.aborted())) {
+                break; // cut short, which says nothing about the hole
+            }
+            if (arrived && choice.path().size() > 1) {
                 walked += site.now() - setsOff;
             }
             Map<Cell, Sighting> seen = Map.of();
@@ -125,20 +132,23 @@ final class CarveSettleLoop {
             Set<Cell> watching = new HashSet<>(seen.keySet());
             watching.add(hole);
             watched.keySet().retainAll(watching); // whoever is seen again later may have been away
-            Occupied before = seen.getOrDefault(hole, Sighting.NOBODY).who();
-            boolean gone = there.who() == Occupied.NOBODY && before != Occupied.NOBODY;
-            soFar.put(hole, CarveRepairStandPolicy.soFar(gone ? before : there.who(), reached.contains(hole)));
+            Occupied first = seen.getOrDefault(hole, Sighting.NOBODY).who();
+            boolean gone = there.who() == Occupied.NOBODY && first != Occupied.NOBODY;
+            soFar.put(hole, CarveRepairStandPolicy.soFar(gone ? first : there.who(), reached.contains(hole)));
             String why = gone ? null // so it can be closed from here after all
                     : CarveRepairStandPolicy.givesUp(there.who(), soFar.get(hole), stands.size() >= MAX_STANDS, waited(hole));
             if (why != null) {
                 left.put(hole, why);
             } else if (gone || there.who() != Occupied.NOBODY) {
                 if (waitLogged.add(hole)) {
-                    site.waitsAt(hole, gone ? before : there.who());
+                    site.waitsAt(hole, gone ? first : there.who());
                 }
                 waiting.add(hole);
                 stands.remove(stand); // nothing wrong with where the bot stood
                 site.pause(POLL_MS);
+                if (stoodBy.merge(hole, standingTime() - before, Long::sum) >= LONGEST_WAIT_MS) {
+                    left.put(hole, soFar.get(hole));
+                }
             }
         }
         Map<Cell, String> reasons = new HashMap<>(soFar);

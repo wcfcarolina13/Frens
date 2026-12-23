@@ -371,7 +371,7 @@ class CarveRepairStandPolicyTest {
      * A tower without a door: ground floor with a carved hole, a closed middle floor, an open roof, and a ladder in the
      * corner past all of them. Floors are 5x5, two high.
      */
-    private static Grid tower() {
+    private static Grid tower(Cell... wider) {
         Set<Cell> solid = new HashSet<>();
         for (int x = -3; x <= 3; x++) {
             for (int z = -3; z <= 3; z++) {
@@ -389,6 +389,7 @@ class CarveRepairStandPolicyTest {
             ladder.add(new Cell(-2, y, -2));
         }
         solid.removeAll(TOWER_GAP);
+        solid.removeAll(List.of(wider));
         return withLadder(ground(solid), ladder);
     }
 
@@ -404,6 +405,34 @@ class CarveRepairStandPolicyTest {
         for (int y : new int[] {1, 4, 7}) {
             assertFalse(CarveRepairStandPolicy.shutsIn(new Cell(0, y, 0), gap, TOWER_GAP, tower(), true), "a player climbs out");
         }
+    }
+
+    @Test
+    void theOpeningBesideTheLadderIsNoWayUpEither() {
+        for (Cell beside : List.of(new Cell(-1, 3, -2), new Cell(-1, 3, -1))) {
+            Grid grid = tower(beside, new Cell(beside.x(), 6, beside.z()));
+            for (int y : new int[] {1, 4}) {
+                assertTrue(CarveRepairStandPolicy.shutsIn(new Cell(1, y, 0), TOWER_GAP.get(0), TOWER_GAP, grid, false), "from y " + y);
+            }
+        }
+    }
+
+    /** Inside a village wall without a roof nobody is shut in, or no hole in the wall would ever be closed. */
+    @Test
+    void aWalledYardUnderTheSkyIsNoClosedSpace() {
+        Set<Cell> solid = new HashSet<>();
+        for (int x = -8; x <= 8; x++) {
+            for (int z = -8; z <= 8; z++) {
+                for (int y = 1; y <= 5 && (Math.abs(x) == 8 || Math.abs(z) == 8); y++) {
+                    solid.add(new Cell(x, y, z));
+                }
+            }
+        }
+        List<Cell> gap = List.of(new Cell(8, 1, 0), new Cell(8, 2, 0));
+        solid.removeAll(gap);
+        Grid yard = withLadder(ground(solid), Set.of(new Cell(-7, 1, 0), new Cell(-7, 2, 0), new Cell(-7, 3, 0)));
+        assertFalse(CarveRepairStandPolicy.shutsIn(new Cell(0, 1, 0), gap.get(0), gap, yard, false));
+        assertFalse(CarveRepairStandPolicy.shutsIn(new Cell(-7, 1, 0), gap.get(0), gap, yard, false), "at the ladder");
     }
 
     /** A closed room keeps its other holes from being left open for somebody who can't get out through them anyway. */
