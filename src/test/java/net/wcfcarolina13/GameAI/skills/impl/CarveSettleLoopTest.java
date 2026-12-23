@@ -145,6 +145,7 @@ class CarveSettleLoopTest {
     private static final Cell A_HEAD = new Cell(0, 2, 0);
     private static final Cell B = new Cell(0, 1, 3);
     private static final Cell FAR = new Cell(0, 1, 20);
+    private static final Cell FAR_HEAD = new Cell(0, 2, 20);
     private static final Cell BOT = new Cell(2, 1, 0);
 
     @Test
@@ -316,13 +317,14 @@ class CarveSettleLoopTest {
 
     @Test
     void aStreamOfPeopleHoldsTheBotUpForHalfAMinuteAtMost() {
-        World w = new World(wall(), BOT, A, FAR);
+        World w = new World(wall(), BOT, A, FAR, FAR_HEAD);
         w.visits.add(new Visit("slow", A, 0, 5_000)); // seen first, and then the bot goes on to the other one
         for (int i = 0; i < 20; i++) {
             w.visits.add(new Visit("passer-by " + i, FAR, i * 5_000L, (i + 1) * 5_000L));
         }
         Map<Cell, String> left = w.settle();
         assertEquals("OCCUPIED", left.get(FAR));
+        assertEquals("OCCUPIED", left.get(FAR_HEAD), "the same people, so no wait of its own");
         assertTrue(w.closedAt.containsKey(A), "never came back: " + left + " at " + w.now);
     }
 

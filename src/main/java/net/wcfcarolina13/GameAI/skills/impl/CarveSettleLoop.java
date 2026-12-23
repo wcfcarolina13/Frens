@@ -22,7 +22,7 @@ final class CarveSettleLoop {
     static final long BUDGET_MS = 60_000L;
     static final int MAX_STANDS = 5;
     static final long POLL_MS = 500L;
-    /** The longest the bot stands by at one hole, however many people pass through it. The others get their turn too. */
+    /** The longest the bot stands by at one gap, all its blocks together, however many people pass through it. The others get their turn too. */
     static final long LONGEST_WAIT_MS = 3 * CarveRepairStandPolicy.PASSER_BY_WAIT_MS;
     /** Stands for somebody the server couldn't name. */
     static final Object UNKNOWN = "?";
@@ -72,6 +72,7 @@ final class CarveSettleLoop {
     private final Set<Cell> waitLogged = new HashSet<>();
     /** Per hole, who is in it and since when the bot has watched them there without a break. */
     private final Map<Cell, Map<Object, Long>> watched = new HashMap<>();
+    /** By column: a gap is two or three blocks high, and whoever walks through is in all of them. */
     private final Map<Cell, Long> stoodBy = new HashMap<>();
     /** Time spent walking from one place to another. It is no waiting. */
     private long walked;
@@ -146,7 +147,7 @@ final class CarveSettleLoop {
                 waiting.add(hole);
                 stands.remove(stand); // nothing wrong with where the bot stood
                 site.pause(POLL_MS);
-                if (stoodBy.merge(hole, standingTime() - before, Long::sum) >= LONGEST_WAIT_MS) {
+                if (stoodBy.merge(new Cell(hole.x(), 0, hole.z()), standingTime() - before, Long::sum) >= LONGEST_WAIT_MS) {
                     left.put(hole, soFar.get(hole));
                 }
             }
