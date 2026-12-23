@@ -1689,6 +1689,23 @@ public final class CraftingHelper {
                                               ToolKind kind,
                                               String materialPreference,
                                               boolean strictMaterial) {
+        ToolRecipeCheckPolicy.Refusals refusals = new ToolRecipeCheckPolicy.Refusals();
+        try {
+            return craftToolMaterialAware(bot, source, commander, amount, kind, materialPreference, strictMaterial, refusals);
+        } finally {
+            refusals.summary(bot.getName().getString()).ifPresent(refused ->
+                    LOGGER.info("Recipe check: refused {}: the server's recipe differs from the tool table", refused));
+        }
+    }
+
+    private static int craftToolMaterialAware(ServerPlayerEntity bot,
+                                              ServerCommandSource source,
+                                              ServerPlayerEntity commander,
+                                              int amount,
+                                              ToolKind kind,
+                                              String materialPreference,
+                                              boolean strictMaterial,
+                                              ToolRecipeCheckPolicy.Refusals refusals) {
         List<ToolMaterial> materials = List.of(
                 new ToolMaterial(Items.DIAMOND, 3, "diamond"),
                 new ToolMaterial(Items.IRON_INGOT, 3, "iron"),
@@ -1728,7 +1745,7 @@ public final class CraftingHelper {
         String lockedLine = null;
         int lockedMaterials = 0;
         for (ToolMaterial mat : toTry) {
-            int crafts = craftToolWithMaterial(bot, source, commander, kind, amount, mat, shortfall);
+            int crafts = craftToolWithMaterial(bot, source, commander, kind, amount, mat, shortfall, refusals);
             if (crafts > 0) {
                 return crafts;
             }
@@ -1842,7 +1859,8 @@ public final class CraftingHelper {
                                              ToolKind kind,
                                              int amount,
                                              ToolMaterial mat,
-                                             ToolShortfall shortfall) {
+                                             ToolShortfall shortfall,
+                                             ToolRecipeCheckPolicy.Refusals refusals) {
         int stickCount = switch (kind) {
             case SWORD -> 1;
             case SHOVEL -> 2;
@@ -1855,7 +1873,7 @@ public final class CraftingHelper {
         }
         // A datapack may have changed the tool's recipe: craft from the fixed table only while the
         // server's recipes still turn the table's grid into this tool (C-recipe).
-        if (!serverRecipeMatchesTable(bot, kind, mat)) {
+        if (!serverRecipeMatchesTable(bot, kind, mat, refusals)) {
             RECIPE_REFUSAL_LINE.set(ToolRecipeCheckPolicy.refusalLine(toolLabel(kind, mat)));
             return RECIPE_LOCKED;
         }
@@ -1985,9 +2003,11 @@ public final class CraftingHelper {
     /**
      * Whether the server's crafting recipes still make {@code toolOutput(kind, mat)} from the grid
      * the fixed table assumes ({@link ToolRecipeCheckPolicy#layout}). The lookup runs on the server
-     * thread (inline when already there); a timeout allows the craft. Logs a refusal.
+     * thread (inline when already there); a timeout allows the craft. A refusal is added to
+     * {@code refusals}, which the request logs once.
      */
-    private static boolean serverRecipeMatchesTable(ServerPlayerEntity bot, ToolKind kind, ToolMaterial mat) {
+    private static boolean serverRecipeMatchesTable(ServerPlayerEntity bot, ToolKind kind, ToolMaterial mat,
+                                                    ToolRecipeCheckPolicy.Refusals refusals) {
         MinecraftServer server = serverOf(bot);
         if (server == null || !(bot.getEntityWorld() instanceof ServerWorld world)) {
             return true;
@@ -2010,8 +2030,7 @@ public final class CraftingHelper {
             return result.isOf(output) ? ToolRecipeCheckPolicy.Lookup.MAKES_TOOL : ToolRecipeCheckPolicy.Lookup.MAKES_OTHER;
         }, CHEST_PULL_SCAN_HOP_MS, ToolRecipeCheckPolicy.Lookup.TIMED_OUT);
         if (!ToolRecipeCheckPolicy.allows(lookup)) {
-            LOGGER.info("Recipe check: refused {} for {} ({}): the server's recipe differs from the tool table",
-                    Registries.ITEM.getId(output), bot.getName().getString(), lookup);
+            refusals.add(Registries.ITEM.getId(output).toString(), lookup);
             return false;
         }
         if (lookup == ToolRecipeCheckPolicy.Lookup.TIMED_OUT) {

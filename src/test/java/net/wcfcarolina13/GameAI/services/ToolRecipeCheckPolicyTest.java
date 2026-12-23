@@ -49,4 +49,30 @@ class ToolRecipeCheckPolicyTest {
         assertEquals("The stone pickaxe recipe here isn't the one I know, so I won't craft it.",
                 ToolRecipeCheckPolicy.refusalLine("stone pickaxe"));
     }
+
+    @Test
+    void theRefusalIsLoggedPerRequestNotPerHeadMaterial() throws java.io.IOException {
+        // "stone" is three head items (cobblestone, deepslate, blackstone), so one request logged 3 times.
+        String src = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/net/wcfcarolina13/GameAI/services/CraftingHelper.java"));
+        int check = net.wcfcarolina13.SourceText.at(src, "private static boolean serverRecipeMatchesTable(");
+        String body = src.substring(check, net.wcfcarolina13.SourceText.at(src, "\n    }\n", check));
+        assertFalse(body.contains("LOGGER.info(\"Recipe check: refused"),
+                "the per-material check must not log the refusal itself");
+    }
+
+    @Test
+    void oneRequestMakesOneRefusalLine() {
+        ToolRecipeCheckPolicy.Refusals request = new ToolRecipeCheckPolicy.Refusals();
+        assertTrue(request.summary("Bob").isEmpty(), "nothing refused, nothing logged");
+        for (int head = 0; head < 3; head++) {
+            request.add("minecraft:stone_pickaxe", ToolRecipeCheckPolicy.Lookup.NO_MATCH);
+        }
+        assertEquals("minecraft:stone_pickaxe for Bob (NO_MATCH)", request.summary("Bob").orElseThrow());
+        request.add("minecraft:iron_pickaxe", ToolRecipeCheckPolicy.Lookup.MAKES_OTHER);
+        assertEquals("minecraft:stone_pickaxe, minecraft:iron_pickaxe for Bob (NO_MATCH, MAKES_OTHER)",
+                request.summary("Bob").orElseThrow());
+        // The next request starts empty, so it logs its own line.
+        assertTrue(new ToolRecipeCheckPolicy.Refusals().summary("Bob").isEmpty());
+    }
 }
