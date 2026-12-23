@@ -509,6 +509,24 @@ class SoulGroupConversationServiceTest {
     }
 
     @Test
+    void aBotTheCallCapCutsOffAfterAWrongTagStillSpeaks() throws Exception {
+        UUID okie = UUID.randomUUID();
+        List<SoulGroupTypes.SceneParticipant> four = new ArrayList<>(threeBotTurn(SoulGroupTypes.SceneKind.PLAYER, "x").roster());
+        four.add(new SoulGroupTypes.SceneParticipant(okie, "frens:jake", "Okie", grounding(okie, "Okie")));
+        // Sara 1 call, Milo 2, Okie 1: the cap of four leaves no call for Okie's retry.
+        replies("Jake: Mining tonight.", "Sara: Fishing is safer.", "Jake: one", "Jake: two", "Jake: three", "unused");
+        assertEquals(SoulGroupConversationService.Submission.SCENE_STARTED,
+                service.submit(new SoulGroupTypes.GroupSceneTurn(SoulGroupTypes.SceneKind.PLAYER, OWNER_ID, "Bradley",
+                        four, "bots, what next?", Instant.EPOCH, UUID.randomUUID())).get(2, SECONDS));
+
+        assertEquals(1 + SoulGroupConversationService.MAX_TOP_UP_CALLS, provider.requests.size());
+        List<String> spoken = spoken(player.enqueued.get(0));
+        assertEquals(4, spoken.size(), spoken.toString());
+        assertTrue(spoken.get(3).startsWith("3:"), spoken.toString());
+        assertTrue(SoulTopUpFallback.LINES.contains(spoken.get(3).substring(2)), spoken.toString());
+    }
+
+    @Test
     void theStockLineIsOneNobodyUsedYetAndNoneIsForced() {
         java.util.UUID scene = java.util.UUID.randomUUID();
         String first = SoulTopUpFallback.pick(scene, 1, line -> true).orElseThrow();

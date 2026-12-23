@@ -56,4 +56,24 @@ class FurnaceOutputOwnershipPolicyTest {
         // The player added ore on top: the bot waits longer rather than take one too many.
         assertEquals(0, FurnaceOutputOwnershipPolicy.ownCooked(6, 3, 4));
     }
+
+    @Test
+    void afterARestartTheBotTakesNothingOutOfTheFurnace() {
+        java.util.UUID bot = java.util.UUID.randomUUID();
+        String world = "minecraft:overworld", ore = "minecraft:raw_iron", ingot = "minecraft:iron_ingot";
+        PendingCookLedger.clear();
+        PendingCookLedger.record(bot, world, 7L, ore, ingot, 4, 100L);
+        assertEquals(4, FurnaceOutputOwnershipPolicy.ownInput(PendingCookLedger.get(bot, world, 7L), ore, 6, ingot, 0));
+        PendingCookLedger.clear(); // the ledger is in memory
+        assertEquals(0, FurnaceOutputOwnershipPolicy.ownInput(PendingCookLedger.get(bot, world, 7L), ore, 6, ingot, 0));
+        assertEquals(0, FurnaceOutputOwnershipPolicy.ownCooked(5, PendingCookLedger.owed(bot, world, 7L, ingot), 0));
+    }
+
+    @Test
+    void theCookAsksWhatIsItsOwnBeforeItEmptiesTheInput() throws java.io.IOException {
+        String src = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/net/wcfcarolina13/GameAI/services/SmeltingService.java"));
+        net.wcfcarolina13.SourceText.assertBefore(src, "FurnaceOutputOwnershipPolicy.ownInput(own, itemId(input.getItem()),",
+                "evacuateInput(liveBot, source, input.copyWithCount(ownInput)");
+    }
 }

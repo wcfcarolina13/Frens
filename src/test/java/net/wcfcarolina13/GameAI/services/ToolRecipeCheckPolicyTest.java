@@ -59,6 +59,10 @@ class ToolRecipeCheckPolicyTest {
         String body = src.substring(check, net.wcfcarolina13.SourceText.at(src, "\n    }\n", check));
         assertFalse(body.contains("LOGGER.info(\"Recipe check: refused"),
                 "the per-material check must not log the refusal itself");
+        assertTrue(body.contains("refusals.add("), "it hands the refusal to the request");
+        int request = net.wcfcarolina13.SourceText.at(src, "private static int craftToolForRequest(");
+        String logs = src.substring(request, net.wcfcarolina13.SourceText.at(src, "\n    }\n", request));
+        net.wcfcarolina13.SourceText.assertBefore(logs, "refusals.summary(", "LOGGER.info(\"Recipe check: refused");
     }
 
     @Test

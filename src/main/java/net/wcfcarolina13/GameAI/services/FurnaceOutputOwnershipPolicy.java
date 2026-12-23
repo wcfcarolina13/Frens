@@ -41,6 +41,16 @@ public final class FurnaceOutputOwnershipPolicy {
     }
 
     /**
+     * {@link #ownInput(boolean, int, int, int)} for the bot's ledger entry at this furnace. No entry
+     * (it loaded nothing here, or the game restarted since) means none of the input is its own.
+     */
+    public static int ownInput(PendingCookLedger.Entry own, String inputItem, int inputCount,
+                               String outputItem, int outputCount) {
+        return own == null ? 0 : ownInput(own.rawItem().equals(inputItem), inputCount, own.owed(),
+                own.cookedItem().equals(outputItem) ? outputCount : 0);
+    }
+
+    /**
      * True when output the bot left in place (someone else's) stops its batch from cooking: a
      * furnace only cooks into an empty output or one holding the same item.
      *

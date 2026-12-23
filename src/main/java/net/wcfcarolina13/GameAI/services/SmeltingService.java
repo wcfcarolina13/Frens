@@ -765,9 +765,8 @@ public final class SmeltingService {
                         if (desired == null || !input.isOf(desired)) {
                             PendingCookLedger.Entry own = PendingCookLedger.get(liveBot.getUuid(), dimensionId(liveWorld), furnacePos.asLong());
                             ItemStack outputLeft = furnace.getStack(2);
-                            int ownInput = own == null ? 0 : FurnaceOutputOwnershipPolicy.ownInput(
-                                    own.rawItem().equals(itemId(input.getItem())), input.getCount(), own.owed(),
-                                    own.cookedItem().equals(itemId(outputLeft.getItem())) ? outputLeft.getCount() : 0);
+                            int ownInput = FurnaceOutputOwnershipPolicy.ownInput(own, itemId(input.getItem()),
+                                    input.getCount(), itemId(outputLeft.getItem()), outputLeft.getCount());
                             if (ownInput < input.getCount()) {
                                 // Someone else's raw items are in the slot, so this batch can't go in:
                                 // leave all of it cooking (#163).
